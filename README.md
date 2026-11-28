@@ -1,7 +1,5 @@
 # खाता वाणी · Khata Vaani
 
-*Formerly "Bolo-Khata" in Round 1. Renamed because an unrelated app uses a similar name.*
-
 **A voice-first udhaar (credit) ledger for kirana shops.** The shopkeeper speaks in Hindi, Hinglish, English, Marathi, Bengali or Tamil.
 The app reads the entry back in the same language and saves it only after a spoken "haan".
 
@@ -135,5 +133,3 @@ dictate into the text box and the same parser handles it.
   numbers, but they have been tested only on typed sentences. They need native speakers and real recordings next.
 - Single shop, no login, no offline mode yet. Reminders are sent by the shopkeeper; the WhatsApp Business API and SMS (DLT) are future work.
 - Browser speech recognition needs internet and Chrome; Sarvam STT is more robust for code-mixed speech.
-
-Team: Ajeet Kumar (lead) and teammate.
