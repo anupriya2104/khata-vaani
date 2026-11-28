@@ -1,0 +1,22 @@
+# Start everything with:  docker compose up --build   ->  open http://localhost:3000
+# Works with NO .env file and NO keys (browser speech + built-in Hinglish parser).
+services:
+  app:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      - SARVAM_API_KEY=${SARVAM_API_KEY:-}
+      - SARVAM_STT_MODEL=${SARVAM_STT_MODEL:-saaras:v3}
+      - SARVAM_TTS_MODEL=${SARVAM_TTS_MODEL:-bulbul:v3}
+      - SARVAM_TTS_SPEAKER=${SARVAM_TTS_SPEAKER:-}
+      - LLM_BASE_URL=${LLM_BASE_URL:-https://api.sarvam.ai/v1}
+      - LLM_API_KEY=${LLM_API_KEY:-}
+      - LLM_MODEL=${LLM_MODEL:-sarvam-105b}
+      - SHOP_NAME=${SHOP_NAME:-Apna Kirana Store}
+      - DEMO_MODE=${DEMO_MODE:-true}
+    volumes:
+      - kv_data:/data
+    restart: unless-stopped
+volumes:
+  kv_data:

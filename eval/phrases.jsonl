@@ -1,0 +1,72 @@
+{"group": "hinglish", "text": "Anup ko 200 ka udhaar likho", "expect": {"intent": "entry", "customer": "Anup", "amount": 200, "type": "credit_given", "quantity": null, "unit": null}}
+{"group": "hinglish", "text": "Anup ko dedh sau ka udhaar", "expect": {"intent": "entry", "customer": "Anup", "amount": 150, "type": "credit_given", "quantity": null, "unit": null}}
+{"group": "hinglish", "text": "Ramesh ne 500 diye", "expect": {"intent": "entry", "customer": "Ramesh", "amount": 500, "type": "credit_received", "quantity": null, "unit": null}}
+{"group": "hinglish", "text": "Ramesh ne dhai sau jama kiye", "expect": {"intent": "entry", "customer": "Ramesh", "amount": 250, "type": "credit_received", "quantity": null, "unit": null}}
+{"group": "hinglish", "text": "Anup paune do kilo cheeni le gaye, 85 rupaye udhaar", "expect": {"intent": "entry", "customer": "Anup", "amount": 85, "type": "credit_given", "quantity": 1.75, "unit": "kg"}}
+{"group": "hinglish", "text": "Lakshmi ko sava do sau ka saaman udhaar pe diya", "expect": {"intent": "entry", "customer": "Lakshmi", "amount": 225, "type": "credit_given", "quantity": null, "unit": null}}
+{"group": "hinglish", "text": "Suresh bhai ko saade teen sau udhaar", "expect": {"intent": "entry", "customer": "Suresh", "amount": 350, "type": "credit_given", "quantity": null, "unit": null}}
+{"group": "hinglish", "text": "Priya ne 3 kilo aata liya 135 rupaye", "expect": {"intent": "entry", "customer": "Priya", "amount": 135, "type": "credit_given", "quantity": 3, "unit": "kg"}}
+{"group": "hinglish", "text": "2 kilo chawal 120 rupaye cash", "expect": {"intent": "entry", "customer": null, "amount": 120, "type": "sale", "quantity": 2, "unit": "kg"}}
+{"group": "hinglish", "text": "ek packet doodh 30 rupaye nakad", "expect": {"intent": "entry", "customer": null, "amount": 30, "type": "sale", "quantity": 1, "unit": "packet"}}
+{"group": "hinglish", "text": "Anup ne 100 wapas kiye", "expect": {"intent": "entry", "customer": "Anup", "amount": 100, "type": "credit_received", "quantity": null, "unit": null}}
+{"group": "hinglish", "text": "Ramesh ji ka 1500 baaki likh do", "expect": {"intent": "entry", "customer": "Ramesh", "amount": 1500, "type": "credit_given", "quantity": null, "unit": null}}
+{"group": "hinglish", "text": "Anup ka kitna baaki hai", "expect": {"intent": "query", "customer": "Anup", "amount": null, "type": null, "quantity": null, "unit": null}}
+{"group": "hinglish", "text": "aaj kitna udhaar baaki hai", "expect": {"intent": "query", "customer": null, "amount": null, "type": null, "quantity": null, "unit": null}}
+{"group": "hinglish", "text": "pichla hata do", "expect": {"intent": "undo", "customer": null, "amount": null, "type": null, "quantity": null, "unit": null}}
+{"group": "hinglish", "text": "Ramesh ne sab chukta kar diya", "expect": {"intent": "settle", "customer": "Ramesh", "amount": null, "type": null, "quantity": null, "unit": null}}
+{"group": "hinglish", "text": "Lakshmi ko reminder bhejo", "expect": {"intent": "remind", "customer": "Lakshmi", "amount": null, "type": null, "quantity": null, "unit": null}}
+{"group": "hinglish", "text": "Anup ko do hazaar paanch sau ka udhaar", "expect": {"intent": "entry", "customer": "Anup", "amount": 2500, "type": "credit_given", "quantity": null, "unit": null}}
+{"group": "hinglish", "text": "Kavya ne paune sau diye", "expect": {"intent": "entry", "customer": "Kavya", "amount": 75, "type": "credit_received", "quantity": null, "unit": null}}
+{"group": "hinglish", "text": "Ramesh chai stall wale ko 60 ka udhaar", "expect": {"intent": "entry", "customer": "Ramesh", "amount": 60, "type": "credit_given", "quantity": null, "unit": null}}
+{"group": "hindi", "text": "अनूप को 200 रुपये उधार", "expect": {"intent": "entry", "customer": "Anup", "amount": 200, "type": "credit_given", "quantity": null, "unit": null}}
+{"group": "hindi", "text": "रमेश ने 500 रुपये दिए", "expect": {"intent": "entry", "customer": "Ramesh", "amount": 500, "type": "credit_received", "quantity": null, "unit": null}}
+{"group": "hindi", "text": "अनूप को डेढ़ सौ का उधार लिखो", "expect": {"intent": "entry", "customer": "Anup", "amount": 150, "type": "credit_given", "quantity": null, "unit": null}}
+{"group": "hindi", "text": "रमेश ने ढाई सौ जमा किए", "expect": {"intent": "entry", "customer": "Ramesh", "amount": 250, "type": "credit_received", "quantity": null, "unit": null}}
+{"group": "hindi", "text": "लक्ष्मी को पौने दो सौ उधार", "expect": {"intent": "entry", "customer": "Lakshmi", "amount": 175, "type": "credit_given", "quantity": null, "unit": null}}
+{"group": "hindi", "text": "सुरेश को साढ़े तीन सौ उधार दिए", "expect": {"intent": "entry", "customer": "Suresh", "amount": 350, "type": "credit_given", "quantity": null, "unit": null}}
+{"group": "hindi", "text": "2 किलो चीनी 90 रुपये नकद", "expect": {"intent": "entry", "customer": null, "amount": 90, "type": "sale", "quantity": 2, "unit": "kg"}}
+{"group": "hindi", "text": "अनूप का कितना बाकी है", "expect": {"intent": "query", "customer": "Anup", "amount": null, "type": null, "quantity": null, "unit": null}}
+{"group": "hindi", "text": "आज कुल कितना उधार है", "expect": {"intent": "query", "customer": null, "amount": null, "type": null, "quantity": null, "unit": null}}
+{"group": "hindi", "text": "पिछली एंट्री हटा दो", "expect": {"intent": "undo", "customer": null, "amount": null, "type": null, "quantity": null, "unit": null}}
+{"group": "hindi", "text": "रमेश ने पूरा हिसाब साफ कर दिया", "expect": {"intent": "settle", "customer": "Ramesh", "amount": null, "type": null, "quantity": null, "unit": null}}
+{"group": "hindi", "text": "प्रिया ने दो हज़ार रुपये वापस किए", "expect": {"intent": "entry", "customer": "Priya", "amount": 2000, "type": "credit_received", "quantity": null, "unit": null}}
+{"group": "english", "text": "Anup took 200 on credit", "expect": {"intent": "entry", "customer": "Anup", "amount": 200, "type": "credit_given", "quantity": null, "unit": null}}
+{"group": "english", "text": "Ramesh paid 500 rupees", "expect": {"intent": "entry", "customer": "Ramesh", "amount": 500, "type": "credit_received", "quantity": null, "unit": null}}
+{"group": "english", "text": "Add 250 to Suresh account", "expect": {"intent": "entry", "customer": "Suresh", "amount": 250, "type": "credit_given", "quantity": null, "unit": null}}
+{"group": "english", "text": "Sold 2 kg rice for 120 cash", "expect": {"intent": "entry", "customer": null, "amount": 120, "type": "sale", "quantity": 2, "unit": "kg"}}
+{"group": "english", "text": "How much does Ramesh owe", "expect": {"intent": "query", "customer": "Ramesh", "amount": null, "type": null, "quantity": null, "unit": null}}
+{"group": "english", "text": "What is the total udhaar today", "expect": {"intent": "query", "customer": null, "amount": null, "type": null, "quantity": null, "unit": null}}
+{"group": "english", "text": "Undo the last entry", "expect": {"intent": "undo", "customer": null, "amount": null, "type": null, "quantity": null, "unit": null}}
+{"group": "english", "text": "Ramesh paid in full", "expect": {"intent": "settle", "customer": "Ramesh", "amount": null, "type": null, "quantity": null, "unit": null}}
+{"group": "english", "text": "Priya returned two hundred and fifty rupees", "expect": {"intent": "entry", "customer": "Priya", "amount": 250, "type": "credit_received", "quantity": null, "unit": null}}
+{"group": "english", "text": "Send reminder to Anup", "expect": {"intent": "remind", "customer": "Anup", "amount": null, "type": null, "quantity": null, "unit": null}}
+{"group": "tamil", "text": "Lakshmi 200 kuduthaar", "expect": {"intent": "entry", "customer": "Lakshmi", "amount": 200, "type": "credit_received", "quantity": null, "unit": null}}
+{"group": "tamil", "text": "Lakshmi akka irunooru rubai kuduthaanga", "expect": {"intent": "entry", "customer": "Lakshmi", "amount": 200, "type": "credit_received", "quantity": null, "unit": null}}
+{"group": "tamil", "text": "Ramesh anna ku 300 kadan", "expect": {"intent": "entry", "customer": "Ramesh", "amount": 300, "type": "credit_given", "quantity": null, "unit": null}}
+{"group": "tamil", "text": "Lakshmi evvalavu baakki", "expect": {"intent": "query", "customer": "Lakshmi", "amount": null, "type": null, "quantity": null, "unit": null}}
+{"group": "tamil", "text": "லட்சுமி 200 ரூபாய் கொடுத்தாங்க", "expect": {"intent": "entry", "customer": "Lakshmi", "amount": 200, "type": "credit_received", "quantity": null, "unit": null}}
+{"group": "tamil", "text": "ரமேஷ் 500 ரூபாய் கடன்", "expect": {"intent": "entry", "customer": "Ramesh", "amount": 500, "type": "credit_given", "quantity": null, "unit": null}}
+{"group": "tamil", "text": "லட்சுமி எவ்வளவு மீதி", "expect": {"intent": "query", "customer": "Lakshmi", "amount": null, "type": null, "quantity": null, "unit": null}}
+{"group": "tamil", "text": "ainooru rubai kadan Priya ku", "expect": {"intent": "entry", "customer": "Priya", "amount": 500, "type": "credit_given", "quantity": null, "unit": null}}
+{"group": "hard", "text": "haan bhai Anup ko woh dedh sau wala udhaar likh dena", "expect": {"intent": "entry", "customer": "Anup", "amount": 150, "type": "credit_given", "quantity": null, "unit": null}}
+{"group": "hard", "text": "Rs 1,250 Ramesh ka udhaar", "expect": {"intent": "entry", "customer": "Ramesh", "amount": 1250, "type": "credit_given", "quantity": null, "unit": null}}
+{"group": "hard", "text": "Anup ne udhaar ke 200 chukaye", "expect": {"intent": "entry", "customer": "Anup", "amount": 200, "type": "credit_received", "quantity": null, "unit": null}}
+{"group": "hard", "text": "Ramesh ko 300", "expect": {"intent": "entry", "customer": "Ramesh", "amount": 300, "type": null, "quantity": null, "unit": null}}
+{"group": "hard", "text": "aadha kilo ghee Anup ko 350 udhaar", "expect": {"intent": "entry", "customer": "Anup", "amount": 350, "type": "credit_given", "quantity": 0.5, "unit": "kg"}}
+{"group": "hard", "text": "Ramesh ne 5 hazaar diye", "expect": {"intent": "entry", "customer": "Ramesh", "amount": 5000, "type": "credit_received", "quantity": null, "unit": null}}
+{"group": "marathi", "text": "अनुपला दीडशे रुपये उधार", "expect": {"intent": "entry", "customer": "Anup", "amount": 150, "type": "credit_given", "quantity": null, "unit": null}}
+{"group": "marathi", "text": "रमेशने पाचशे रुपये दिले", "expect": {"intent": "entry", "customer": "Ramesh", "amount": 500, "type": "credit_received", "quantity": null, "unit": null}}
+{"group": "marathi", "text": "सुरेशला अडीचशे उधारी लिहा", "expect": {"intent": "entry", "customer": "Suresh", "amount": 250, "type": "credit_given", "quantity": null, "unit": null}}
+{"group": "marathi", "text": "लक्ष्मीकडून तीनशे रुपये मिळाले", "expect": {"intent": "entry", "customer": "Lakshmi", "amount": 300, "type": "credit_received", "quantity": null, "unit": null}}
+{"group": "marathi", "text": "दोन किलो साखर नव्वद रुपये रोख", "expect": {"intent": "entry", "customer": null, "amount": 90, "type": "sale", "quantity": 2, "unit": "kg"}}
+{"group": "marathi", "text": "अनुपचे किती बाकी आहे", "expect": {"intent": "query", "customer": "Anup", "amount": null, "type": null, "quantity": null, "unit": null}}
+{"group": "marathi", "text": "मागची नोंद काढा", "expect": {"intent": "undo", "customer": null, "amount": null, "type": null, "quantity": null, "unit": null}}
+{"group": "marathi", "text": "रमेशने पूर्ण हिशोब चुकता केला", "expect": {"intent": "settle", "customer": "Ramesh", "amount": null, "type": null, "quantity": null, "unit": null}}
+{"group": "bengali", "text": "অনুপকে দেড়শো টাকা ধার", "expect": {"intent": "entry", "customer": "Anup", "amount": 150, "type": "credit_given", "quantity": null, "unit": null}}
+{"group": "bengali", "text": "রমেশ পাঁচশো টাকা দিল", "expect": {"intent": "entry", "customer": "Ramesh", "amount": 500, "type": "credit_received", "quantity": null, "unit": null}}
+{"group": "bengali", "text": "সুরেশকে আড়াইশো টাকা বাকিতে লিখে দাও", "expect": {"intent": "entry", "customer": "Suresh", "amount": 250, "type": "credit_given", "quantity": null, "unit": null}}
+{"group": "bengali", "text": "লক্ষ্মীর থেকে ২০০ টাকা পেলাম", "expect": {"intent": "entry", "customer": "Lakshmi", "amount": 200, "type": "credit_received", "quantity": null, "unit": null}}
+{"group": "bengali", "text": "দুই কেজি চিনি নব্বই টাকা নগদ", "expect": {"intent": "entry", "customer": null, "amount": 90, "type": "sale", "quantity": 2, "unit": "kg"}}
+{"group": "bengali", "text": "অনুপের কত বাকি", "expect": {"intent": "query", "customer": "Anup", "amount": null, "type": null, "quantity": null, "unit": null}}
+{"group": "bengali", "text": "আগের এন্ট্রি মুছে দাও", "expect": {"intent": "undo", "customer": null, "amount": null, "type": null, "quantity": null, "unit": null}}
+{"group": "bengali", "text": "রমেশদা ৩০০ টাকা ধার", "expect": {"intent": "entry", "customer": "Ramesh", "amount": 300, "type": "credit_given", "quantity": null, "unit": null}}

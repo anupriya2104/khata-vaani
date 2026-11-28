@@ -1,0 +1,137 @@
+"""Optional LLM extraction through any OpenAI-compatible endpoint (Sarvam, Gemini, Groq, OpenAI...).
+
+The LLM only helps *understand* an utterance the rules could not fully parse.
+Guard rails:
+  * Never used for what the app says back (templates in replies.py do that).
+  * A money amount from the LLM is accepted only if the rule parser heard the
+    same number; otherwise the app asks the shopkeeper for the amount.
+  * Any error/timeout silently falls back to the rule parser.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+
+import httpx
+
+from .nlu import Parsed, _match_known
+from .textnorm import normalize
+
+SYSTEM_PROMPT = """You turn ONE spoken sentence from an Indian kirana shopkeeper into a ledger action.
+The sentence may be Hindi, English, Tamil, or a mix, in Devanagari, Tamil or Roman script.
+Reply with ONLY one JSON object, no prose:
+{"intent":"entry|query|undo|fix|remind|settle|unknown","customer":null,"item":null,"quantity":null,
+ "unit":null,"amount":null,"type":null,"language":"hi|en|ta","confidence":0.0}
+- amount: rupees as a number. Indian spoken numbers: dedh sau=150, dhai sau=250, sava do sau=225,
+  saade teen sau=350, paune do sau=175, sava sau=125, irunooru=200, ainooru=500, do hazaar=2000.
+- quantity/unit: goods amount, unit one of kg,g,l,ml,packet,dozen,piece,bottle,bori (paune do kilo = 1.75 kg).
+- type: credit_given (goods/money given on udhaar/credit/khata), credit_received (customer paid back:
+  "X ne 200 diye", "jama", "paid", "kuduthaar"), sale (cash sale, no customer needed).
+- customer: the person's name exactly as spoken, without ji/bhai/didi/anna/akka. null if no name.
+- Never invent a name or number that is not in the sentence; use null instead.
+- confidence: how sure you are about customer, amount and type together (0 to 1)."""
+
+FEW_SHOT = [
+    ("Anu ko dedh sau ka udhaar likho", {"intent": "entry", "customer": "Anu", "item": None, "quantity": None,
+     "unit": None, "amount": 150, "type": "credit_given", "language": "hi", "confidence": 0.95}),
+    ("रमेश ने पाँच सौ जमा किए", {"intent": "entry", "customer": "रमेश", "item": None, "quantity": None,
+     "unit": None, "amount": 500, "type": "credit_received", "language": "hi", "confidence": 0.95}),
+    ("Lakshmi akka irunooru rubai kuduthaanga", {"intent": "entry", "customer": "Lakshmi", "item": None,
+     "quantity": None, "unit": None, "amount": 200, "type": "credit_received", "language": "ta", "confidence": 0.9}),
+]
+
+
+def config() -> dict:
+    return {
+        "base": os.environ.get("LLM_BASE_URL", "https://api.sarvam.ai/v1").rstrip("/"),
+        "key": os.environ.get("LLM_API_KEY", "").strip(),
+        "model": os.environ.get("LLM_MODEL", "sarvam-105b").strip(),
+    }
+
+
+def enabled() -> bool:
+    return bool(config()["key"])
+
+
+def _extract_json(content: str) -> dict | None:
+    content = re.sub(r"<think>.*?</think>", "", content or "", flags=re.S)
+    m = re.search(r"\{.*\}", content, flags=re.S)
+    if not m:
+        return None
+    try:
+        return json.loads(m.group(0))
+    except json.JSONDecodeError:
+        return None
+
+
+def llm_extract(text: str, timeout: float = 12.0) -> dict | None:
+    cfg = config()
+    if not cfg["key"]:
+        return None
+    messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+    for u, a in FEW_SHOT:
+        messages += [{"role": "user", "content": u}, {"role": "assistant", "content": json.dumps(a, ensure_ascii=False)}]
+    messages.append({"role": "user", "content": text})
+    headers = {"Authorization": f"Bearer {cfg['key']}", "Content-Type": "application/json"}
+    if "sarvam.ai" in cfg["base"]:
+        headers["api-subscription-key"] = cfg["key"]
+    body = {"model": cfg["model"], "messages": messages, "temperature": 0, "max_tokens": 300,
+            "response_format": {"type": "json_object"}}
+    try:
+        with httpx.Client(timeout=timeout) as client:
+            r = client.post(f"{cfg['base']}/chat/completions", headers=headers, json=body)
+            if r.status_code == 400:  # provider without response_format support
+                body.pop("response_format")
+                r = client.post(f"{cfg['base']}/chat/completions", headers=headers, json=body)
+            r.raise_for_status()
+            return _extract_json(r.json()["choices"][0]["message"]["content"])
+    except Exception:
+        return None
+
+
+def enhance(p: Parsed, customers: list[dict]) -> Parsed:
+    """Fill gaps in the rule parse using the LLM, without letting it invent money."""
+    if not enabled():
+        return p
+    needs = (p.intent == "unknown" and len(p.text.strip()) > 3) or (p.intent == "entry" and p.confidence < 0.8)
+    if not needs:
+        return p
+    j = llm_extract(p.text)
+    if not j:
+        return p
+    p.source = "hybrid"
+    if p.intent == "unknown" and j.get("intent") in {"entry", "query", "undo", "fix", "remind", "settle"}:
+        p.intent = j["intent"]
+    if p.type is None and j.get("type") in {"sale", "credit_given", "credit_received"}:
+        p.type = j["type"]
+        p.confidence = min(0.95, p.confidence + 0.1)
+    amt = j.get("amount")
+    if isinstance(amt, (int, float)) and amt > 0:
+        heard = any(abs(v - amt) < 0.01 for v in p.number_values)
+        if p.amount is None and heard:
+            p.amount = float(amt)
+            p.confidence = min(0.95, p.confidence + 0.15)
+        elif p.amount is None:
+            p.amount = float(amt)               # unverified: dialog will ask for the amount
+            p.confidence = min(p.confidence, 0.6)
+            p.amount_explicit = False
+            p.amount_unverified = True
+        elif abs(p.amount - amt) > 0.01:
+            p.confidence = max(0.0, p.confidence - 0.1)  # disagreement: rules win, readback will confirm
+    if not p.customer and j.get("customer"):
+        name = str(j["customer"]).strip()
+        toks = normalize(name).split()
+        span, cands = _match_known(toks, customers, set())
+        p.customer = name
+        p.customer_candidates = cands
+        p.new_name = not cands
+    if p.item is None and j.get("item"):
+        p.item = str(j["item"])
+    if p.quantity is None and isinstance(j.get("quantity"), (int, float)):
+        p.quantity, p.unit = float(j["quantity"]), j.get("unit")
+    if p.language is None and j.get("language") in {"hi", "en", "ta"}:
+        p.language = j["language"]
+    if p.intent == "unknown" and p.amount is not None:
+        p.intent = "entry"
+    return p

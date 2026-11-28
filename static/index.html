@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#7a1f12">
+  <title>खाता वाणी · Khata Vaani</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;700;800&family=Noto+Sans+Tamil:wght@400;600&family=Noto+Sans+Bengali:wght@400;600;800&family=Tiro+Devanagari+Hindi&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%237a1f12'/><text x='50' y='68' font-size='54' text-anchor='middle' fill='%23f6c453'>ख</text></svg>">
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <span class="brand-mark">ख</span>
+      <div>
+        <h1 data-i18n="app_name">खाता वाणी</h1>
+        <p class="shop" id="shop">Khata Vaani</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button class="lang-btn" id="langBtn" aria-label="Language">🌐 <span id="langBtnText">भाषा</span></button>
+      <button class="icon-btn" id="settingsBtn" aria-label="Settings">⚙</button>
+    </div>
+  </header>
+
+  <section class="summary" aria-live="polite">
+    <div class="total">
+      <small data-i18n="total_due">कुल उधार बाकी</small>
+      <strong id="totalDue">₹0</strong>
+      <span id="owingCount" class="muted"></span>
+    </div>
+    <div class="today">
+      <div><small data-i18n="today_given">आज उधार</small><b id="todayGiven" class="red">₹0</b></div>
+      <div><small data-i18n="today_recv">आज मिले</small><b id="todayRecv" class="green">₹0</b></div>
+    </div>
+  </section>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab-btn active" data-tab="talk" role="tab" data-i18n="tab_talk">🎙 बोलो</button>
+    <button class="tab-btn" data-tab="khata" role="tab" data-i18n="tab_khata">📒 खाते</button>
+    <button class="tab-btn" data-tab="remind" role="tab"><span data-i18n="tab_remind">🔔 याद दिलाओ</span> <span id="remindCount" class="badge"></span></button>
+    <button class="tab-btn" data-tab="bahi" role="tab" data-i18n="tab_bahi">🧾 बही</button>
+  </nav>
+
+  <main>
+    <section class="tab active" id="tab-talk">
+      <div class="chat" id="chat" aria-live="polite"></div>
+      <div id="card"></div>
+      <details class="debug" id="debugBox">
+        <summary data-i18n="json_summary">AI ने क्या समझा (JSON)</summary>
+        <pre id="parsed">—</pre>
+      </details>
+    </section>
+
+    <section class="tab" id="tab-khata">
+      <div class="section-head"><h2 data-i18n="h_customers">ग्राहक खाते</h2><button class="ghost" id="addManual" data-i18n="manual_btn">+ हाथ से लिखें</button></div>
+      <ul class="list" id="custList"></ul>
+    </section>
+
+    <section class="tab" id="tab-remind">
+      <div class="section-head"><h2 data-i18n="h_remind">याद दिलाओ</h2></div>
+      <p class="note" data-i18n="remind_note"></p>
+      <ul class="list" id="remindList"></ul>
+    </section>
+
+    <section class="tab" id="tab-bahi">
+      <div class="section-head"><h2 data-i18n="h_bahi">बही</h2><span class="lock" data-i18n="lock">🔒 append-only</span></div>
+      <p class="note" data-i18n="bahi_note"></p>
+      <ul class="list ledger" id="entryList"></ul>
+    </section>
+  </main>
+
+  <footer class="dock">
+    <div class="langs"><span class="engine" id="engine"></span></div>
+    <div class="live" id="live"></div>
+    <div class="dock-row">
+      <form id="typeForm" class="type-form" autocomplete="off">
+        <input id="typeIn" type="text" placeholder="या लिखें / Wispr Flow से डिक्टेट करें…" data-i18n-ph="type_ph" aria-label="Type or dictate">
+        <button type="submit" aria-label="Send">➤</button>
+      </form>
+      <button id="mic" class="mic" aria-label="बोलने के लिए दबाएँ · Tap to speak">
+        <span class="mic-ring"></span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2Z"/></svg>
+      </button>
+    </div>
+    <p class="mic-hint" id="micHint"></p>
+  </footer>
+</div>
+
+<dialog id="custSheet" class="sheet">
+  <form method="dialog" class="sheet-close"><button aria-label="Close">✕</button></form>
+  <div id="custBody"></div>
+</dialog>
+
+<dialog id="formSheet" class="sheet">
+  <form method="dialog" class="sheet-close"><button aria-label="Close">✕</button></form>
+  <h2 data-i18n="manual_title">हाथ से एंट्री</h2>
+  <form id="manualForm" class="mform">
+    <label><span data-i18n="f_customer">ग्राहक</span>
+      <select id="mCust"></select>
+    </label>
+    <div id="mNewBox" class="grid2" hidden>
+      <label><span data-i18n="f_name">नाम</span><input id="mName" maxlength="60"></label>
+      <label><span data-i18n="f_phone">मोबाइल</span><input id="mPhone" inputmode="numeric" maxlength="10" pattern="[6-9][0-9]{9}"></label>
+    </div>
+    <fieldset class="seg">
+      <label><input type="radio" name="mType" value="credit_given" checked> <span data-i18n="f_given">उधार दिया</span></label>
+      <label><input type="radio" name="mType" value="credit_received"> <span data-i18n="f_recv">पैसे मिले</span></label>
+      <label><input type="radio" name="mType" value="sale"> <span data-i18n="f_sale">नकद बिक्री</span></label>
+    </fieldset>
+    <div class="grid2">
+      <label><span data-i18n="f_amount">रकम ₹</span><input id="mAmount" type="number" min="1" step="0.01" required inputmode="decimal"></label>
+      <label><span data-i18n="f_item">सामान</span><input id="mItem" maxlength="60"></label>
+    </div>
+    <div class="grid2">
+      <label><span data-i18n="f_qty">मात्रा</span><input id="mQty" type="number" min="0" step="0.01" inputmode="decimal"></label>
+      <label><span data-i18n="f_unit">इकाई</span>
+        <select id="mUnit"><option value="">—</option><option>kg</option><option>g</option><option>l</option><option>packet</option><option>dozen</option><option>piece</option><option>bottle</option></select>
+      </label>
+    </div>
+    <button class="primary" type="submit" data-i18n="f_save">सेव करें</button>
+    <p class="note" data-i18n="f_note"></p>
+  </form>
+</dialog>
+
+<dialog id="settingsSheet" class="sheet">
+  <form method="dialog" class="sheet-close"><button aria-label="Close">✕</button></form>
+  <h2 data-i18n="settings">सेटिंग</h2>
+  <button class="ghost wide" id="settingsLang" data-i18n="s_lang">भाषा बदलें</button>
+  <label class="toggle"><input type="checkbox" id="handsFree" checked> <span data-i18n="s_hands"></span></label>
+  <label class="toggle"><input type="checkbox" id="speakOn" checked> <span data-i18n="s_speak"></span></label>
+  <label class="toggle"><input type="checkbox" id="showJson"> <span data-i18n="s_json"></span></label>
+  <div class="status" id="statusBox"></div>
+  <button class="ghost danger" id="resetDemo" data-i18n="s_reset">डेमो डेटा रीसेट करें</button>
+</dialog>
+
+<dialog id="langSheet" class="sheet lang-sheet">
+  <form method="dialog" class="sheet-close" id="langClose"><button aria-label="Close">✕</button></form>
+  <h2 class="lang-title">भाषा चुनिए · Choose your language · மொழி தேர்வு</h2>
+  <p class="note lang-sub">ऐप इसी भाषा में सुनेगा और बोलेगा · The app listens and speaks in this language · இந்த மொழியில் கேட்கும், பேசும்</p>
+  <div class="lang-grid" id="langGrid"></div>
+</dialog>
+
+<div class="toast" id="toast" role="status"></div>
+<script src="/static/i18n.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

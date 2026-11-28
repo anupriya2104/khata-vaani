@@ -1,0 +1,388 @@
+"""Word lists for Hindi / Hinglish, English and Tamil / Tanglish.
+
+All entries are run through `normalize()` at import time, so Devanagari nukta
+and chandrabindu variants (ज़/ज, हाँ/हां) match whatever the STT engine returns.
+"""
+from __future__ import annotations
+
+from .textnorm import normalize
+
+
+def _n(words) -> frozenset[str]:
+    return frozenset(normalize(w) for w in words if normalize(w))
+
+
+# ----------------------------------------------------------------- numbers
+_NUMBER_SPELLINGS: dict[int, list[str]] = {
+    0: ["zero", "shunya", "शून्य"],
+    1: ["ek", "ekk", "one", "एक", "onnu", "ondru", "ஒன்று", "ஒன்னு"],
+    2: ["do", "two", "दो", "rendu", "irandu", "ரெண்டு", "இரண்டு"],
+    3: ["teen", "tin", "three", "तीन", "moonu", "munu", "moondru", "மூணு", "மூன்று"],
+    4: ["char", "chaar", "four", "चार", "naalu", "nalu", "நாலு", "நான்கு"],
+    5: ["paanch", "panch", "paach", "five", "पांच", "पाँच", "पाच", "anju", "ainthu", "அஞ்சு", "ஐந்து"],
+    6: ["chhe", "chhah", "chah", "che", "chheh", "six", "छह", "छः", "छे", "छै", "aaru", "ஆறு"],
+    7: ["saat", "seven", "सात", "ezhu", "elu", "ஏழு"],
+    8: ["aath", "aat", "eight", "आठ", "ettu", "எட்டு"],
+    9: ["nau", "nine", "नौ", "onbathu", "ombathu", "ஒன்பது"],
+    10: ["das", "dus", "ten", "दस", "pathu", "paththu", "பத்து"],
+    11: ["gyarah", "gyara", "giyarah", "eleven", "ग्यारह"],
+    12: ["barah", "baarah", "bara", "twelve", "बारह"],
+    13: ["terah", "tera", "thirteen", "तेरह"],
+    14: ["chaudah", "chouda", "chauda", "fourteen", "चौदह"],
+    15: ["pandrah", "pandra", "fifteen", "पंद्रह", "पन्द्रह"],
+    16: ["solah", "sola", "sixteen", "सोलह"],
+    17: ["satrah", "satra", "seventeen", "सत्रह"],
+    18: ["atharah", "athara", "attharah", "eighteen", "अठारह"],
+    19: ["unnis", "unees", "nineteen", "उन्नीस"],
+    20: ["bees", "bis", "twenty", "बीस", "irupathu", "இருபது"],
+    21: ["ikkis", "ikees", "इक्कीस"], 22: ["baais", "bais", "बाईस"], 23: ["teis", "tes", "तेईस"],
+    24: ["chaubis", "chobis", "चौबीस"], 25: ["pachchis", "pachis", "pacchis", "पच्चीस"],
+    26: ["chhabbis", "chabbis", "छब्बीस"], 27: ["sattais", "sattaees", "सत्ताईस"],
+    28: ["atthais", "athais", "अट्ठाईस", "अठाईस"], 29: ["untees", "untis", "उनतीस", "उन्तीस"],
+    30: ["tees", "tis", "thirty", "तीस", "muppathu", "முப்பது"],
+    31: ["ikattis", "iktees", "इकतीस", "इकत्तीस"], 32: ["battis", "battees", "बत्तीस"],
+    33: ["taintis", "tetis", "तैंतीस", "तेंतीस"], 34: ["chautis", "chontis", "चौंतीस", "चौतीस"],
+    35: ["paintis", "paitis", "पैंतीस"], 36: ["chhattis", "chattis", "छत्तीस"],
+    37: ["saintis", "setis", "सैंतीस"], 38: ["adtis", "artis", "अड़तीस"],
+    39: ["untalis", "unchalis", "उनतालीस", "उनचालीस"],
+    40: ["chalis", "chaalis", "forty", "चालीस", "naarpathu", "நாற்பது"],
+    41: ["iktalis", "iktaalis", "इकतालीस"], 42: ["bayalis", "byalis", "बयालीस", "बियालीस"],
+    43: ["taintalis", "tetalis", "तैंतालीस", "तेंतालीस"], 44: ["chavalis", "chauvalis", "चवालीस", "चौवालीस"],
+    45: ["paintalis", "pentalis", "पैंतालीस"], 46: ["chhiyalis", "chiyalis", "छियालीस"],
+    47: ["saintalis", "setalis", "सैंतालीस"], 48: ["adtalis", "artalis", "अड़तालीस"],
+    49: ["unchas", "unachas", "उनचास"],
+    50: ["pachas", "pachaas", "fifty", "पचास", "aimbathu", "ambathu", "ஐம்பது"],
+    51: ["ikyavan", "ikyawan", "इक्यावन"], 52: ["bavan", "baavan", "बावन"],
+    53: ["tirpan", "tirepan", "तिरेपन", "तिरपन"], 54: ["chauvan", "chouvan", "चौवन"],
+    55: ["pachpan", "पचपन"], 56: ["chhappan", "chappan", "छप्पन"],
+    57: ["sattavan", "sattawan", "सत्तावन"], 58: ["atthavan", "athavan", "अट्ठावन"],
+    59: ["unsath", "unsaath", "उनसठ"],
+    60: ["saath", "sixty", "साठ", "arubathu", "அறுபது"],
+    61: ["iksath", "इकसठ"], 62: ["basath", "baasath", "बासठ"], 63: ["tirsath", "तिरसठ"],
+    64: ["chausath", "chaunsath", "चौंसठ", "चौसठ"], 65: ["painsath", "pensath", "पैंसठ"],
+    66: ["chhiyasath", "chiyasath", "छियासठ"], 67: ["sadsath", "sarsath", "सड़सठ"],
+    68: ["adsath", "arsath", "अड़सठ"], 69: ["unhattar", "उनहत्तर"],
+    70: ["sattar", "seventy", "सत्तर", "ezhubathu", "எழுபது"],
+    71: ["ikhattar", "इकहत्तर"], 72: ["bahattar", "बहत्तर"], 73: ["tihattar", "तिहत्तर"],
+    74: ["chauhattar", "चौहत्तर"], 75: ["pachhattar", "pachattar", "पचहत्तर"],
+    76: ["chhihattar", "chihattar", "छिहत्तर"], 77: ["sathattar", "satattar", "सतहत्तर"],
+    78: ["athhattar", "athattar", "अठहत्तर"], 79: ["unasi", "unaasi", "उन्यासी", "उनासी"],
+    80: ["assi", "eighty", "अस्सी", "embathu", "எண்பது"],
+    81: ["ikyasi", "इक्यासी"], 82: ["bayasi", "बयासी"], 83: ["tirasi", "तिरासी"],
+    84: ["chaurasi", "चौरासी"], 85: ["pachasi", "पचासी"], 86: ["chhiyasi", "chiyasi", "छियासी"],
+    87: ["sattasi", "सत्तासी"], 88: ["athasi", "atthasi", "अट्ठासी"],
+    89: ["navasi", "nawasi", "नवासी"],
+    90: ["nabbe", "nabbey", "ninety", "नब्बे", "thonnooru", "தொண்ணூறு"],
+    91: ["ikyanve", "इक्यानवे"], 92: ["banve", "baanve", "बानवे"], 93: ["tiranve", "तिरानवे"],
+    94: ["chauranve", "चौरानवे"], 95: ["pachanve", "पचानवे"], 96: ["chhiyanve", "छियानवे"],
+    97: ["sattanve", "सत्तानवे"], 98: ["atthanve", "अट्ठानवे"], 99: ["ninyanve", "निन्यानवे"],
+}
+NUMBER_WORDS: dict[str, int] = {}
+for _v, _ws in _NUMBER_SPELLINGS.items():
+    for _w in _ws:
+        NUMBER_WORDS[normalize(_w)] = _v
+
+# words that are numbers only when followed by a multiplier / unit / currency
+# ("likh do" = "write it", "do sau" = 200; "saath" = "with" or 60)
+AMBIGUOUS_NUMBER_WORDS = _n(["do", "दो", "saath", "one", "bis", "tin", "tera", "bara", "che", "tes", "tis"])
+
+MULTIPLIERS: dict[str, int] = {}
+for _w in ["sau", "sou", "hundred", "सौ", "nooru", "நூறு"]:
+    MULTIPLIERS[normalize(_w)] = 100
+for _w in ["hazaar", "hazar", "hajar", "hajaar", "thousand", "हजार", "हज़ार", "aayiram", "ayiram", "ஆயிரம்"]:
+    MULTIPLIERS[normalize(_w)] = 1000
+for _w in ["lakh", "lac", "lakhs", "लाख"]:
+    MULTIPLIERS[normalize(_w)] = 100000
+AMBIGUOUS_MULTIPLIERS = _n(["so"])  # English "so" — only after a number word ("do so")
+MULTIPLIERS["so"] = 100
+
+# Tamil compound hundreds (irunooru = 200 ...)
+COMPOUND_HUNDREDS: dict[str, int] = {}
+for _w, _v in [("irunooru", 200), ("munnooru", 300), ("naanooru", 400), ("ainooru", 500),
+               ("arunooru", 600), ("ezhunooru", 700), ("ennooru", 800), ("tholaayiram", 900),
+               ("இருநூறு", 200), ("முந்நூறு", 300), ("நானூறு", 400), ("ஐநூறு", 500),
+               ("அறுநூறு", 600), ("எழுநூறு", 700), ("எண்ணூறு", 800), ("தொள்ளாயிரம்", 900)]:
+    COMPOUND_HUNDREDS[normalize(_w)] = _v
+
+# fraction prefixes: sava = +1/4, saade = +1/2, paune = -1/4 (applied to the next number)
+FRACTION_PREFIX: dict[str, float] = {}
+for _w in ["sava", "savaa", "sawa", "savva", "सवा"]:
+    FRACTION_PREFIX[normalize(_w)] = 0.25
+for _w in ["saade", "saadhe", "sade", "sadhe", "saare", "साढ़े", "साढे", "साडे"]:
+    FRACTION_PREFIX[normalize(_w)] = 0.5
+for _w in ["paune", "pone", "pauney", "पौने"]:
+    FRACTION_PREFIX[normalize(_w)] = -0.25
+
+# fixed fractional numbers
+FIXED_FRACTIONS: dict[str, float] = {}
+for _w in ["dedh", "derh", "dedd", "डेढ़", "डेढ", "देढ़"]:
+    FIXED_FRACTIONS[normalize(_w)] = 1.5
+for _w in ["dhai", "dhaai", "adhai", "adhaai", "ढाई", "अढ़ाई", "अढाई"]:
+    FIXED_FRACTIONS[normalize(_w)] = 2.5
+for _w in ["aadha", "adha", "aadhaa", "aadhi", "adhi", "half", "आधा", "आधी", "arai", "அரை"]:
+    FIXED_FRACTIONS[normalize(_w)] = 0.5
+
+NUMBER_JOINERS = _n(["and", "aur", "और"])
+
+# ----------------------------------------------------------------- money & units
+CURRENCY_AFTER = _n(["rs", "rupees", "rupee", "rupaye", "rupay", "rupaiye", "rupiya", "rupye", "rupya",
+                     "rupaya", "ruppee", "bucks", "रुपये", "रुपए", "रुपया", "रूपये", "रु",
+                     "ரூபாய்", "ரூபா", "rubai", "roopai", "rooba", "ruba", "rupa", "₹"])
+CURRENCY_BEFORE = _n(["₹", "rs", "inr", "rupees", "रु"])
+AMOUNT_PARTICLES = _n(["ka", "ki", "ke", "का", "की", "के"])  # "200 ka saaman"
+
+UNITS: dict[str, str] = {}
+for _canon, _ws in {
+    "kg": ["kilo", "kg", "kgs", "kilogram", "kilos", "किलो", "கிலோ"],
+    "g": ["gram", "grams", "gm", "gms", "ग्राम", "கிராம்"],
+    "l": ["litre", "liter", "litres", "liters", "ltr", "लीटर", "லிட்டர்"],
+    "ml": ["ml"],
+    "packet": ["packet", "packets", "pkt", "packat", "पैकेट", "பாக்கெட்"],
+    "dozen": ["dozen", "darjan", "दर्जन", "டஜன்"],
+    "piece": ["piece", "pieces", "pcs", "pc", "पीस", "nag", "नग"],
+    "bottle": ["bottle", "bottles", "botal", "बोतल"],
+    "bori": ["bori", "bag", "बोरी"],
+}.items():
+    for _w in _ws:
+        UNITS[normalize(_w)] = _canon
+
+ITEMS = _n([
+    "cheeni", "chini", "sugar", "चीनी", "sakkarai", "சர்க்கரை",
+    "aata", "atta", "flour", "आटा", "maida", "मैदा",
+    "chawal", "chaawal", "rice", "चावल", "arisi", "அரிசி",
+    "dal", "daal", "दाल", "paruppu", "பருப்பு",
+    "doodh", "dudh", "milk", "दूध", "paal", "பால்",
+    "tel", "oil", "तेल", "ennai", "எண்ணெய்",
+    "sabun", "saabun", "soap", "साबुन", "sopu", "சோப்பு",
+    "chai", "chaipatti", "tea", "चाय", "patti", "पत्ती", "டீ",
+    "namak", "salt", "नमक", "uppu", "உப்பு",
+    "ande", "anda", "eggs", "egg", "अंडे", "अंडा", "muttai", "முட்டை",
+    "biscuit", "biscuits", "बिस्कुट", "maggi", "मैगी", "bread", "ब्रेड", "pav",
+    "masala", "मसाला", "haldi", "हल्दी", "mirch", "मिर्च", "ghee", "घी", "dahi", "दही",
+    "paneer", "पनीर", "besan", "बेसन", "poha", "पोहा", "suji", "सूजी", "rava",
+    "coffee", "kaapi", "காபி", "detergent", "surf", "sarf", "सर्फ", "shampoo",
+    "pyaz", "pyaaz", "प्याज", "aloo", "आलू", "tamatar", "टमाटर", "vengayam", "வெங்காயம்",
+])
+GOODS_WORDS = _n(["saaman", "samaan", "saman", "maal", "सामान", "माल", "saamaan", "items", "groceries",
+                  "porul", "பொருள்", "சாமான்"])
+
+# ----------------------------------------------------------------- transaction type cues
+RECEIVED_VERBS = _n([
+    "diye", "diya", "dia", "diye", "de", "dediye", "jama", "chukaye", "chukaya", "chukai",
+    "lautaye", "lautaya", "wapas", "wapis", "vapas", "mile", "mila", "aaye", "aaya", "bhare", "bhara",
+    "paid", "pays", "pay", "gave", "returned", "deposited", "received", "repaid", "cleared",
+    "दिए", "दिये", "दिया", "दे", "जमा", "चुकाए", "चुकाया", "लौटाए", "लौटाया", "वापस", "मिले", "मिला", "आए", "आये", "भरे",
+    "kuduthaar", "kuduthanga", "koduthaar", "koduthanga", "koduthaanga", "kuduthaanga", "thanthaar",
+    "thanthanga", "kattinaar", "kattinanga", "kattunaanga", "vanthathu", "vandhuchu", "vanthuchu",
+    "கொடுத்தார்", "கொடுத்தாங்க", "கொடுத்தார்கள்", "தந்தார்", "தந்தாங்க", "கட்டினார்", "கட்டினாங்க", "வந்தது", "வந்துச்சு",
+])
+GIVEN_WORDS = _n([
+    "udhaar", "udhar", "udhaari", "udhari", "udaar", "udar", "उधार", "उधारी",
+    "credit", "khata", "khate", "khaate", "khaata", "खाता", "खाते",
+    "likh", "likho", "likhna", "likhdo", "likhiye", "लिख", "लिखो", "लिखिए", "लिखना",
+    "borrowed", "borrow", "owes", "owe", "loan",
+    "kadan", "kadana", "கடன்", "kanakku", "கணக்கு", "ezhuthu", "ezhuthunga", "எழுது", "எழுதுங்க",
+])
+PURCHASE_VERBS = _n([
+    "liya", "liye", "li", "lia", "le", "gaye", "gaya", "gayi", "took", "taken", "bought", "purchased",
+    "लिया", "लिए", "लिये", "ली", "ले", "गए", "गये", "गया", "गई",
+    "vaanginaar", "vanginaar", "vaanginaanga", "vanginanga", "vaangunaanga", "வாங்கினார்", "வாங்கினாங்க",
+])
+GAVE_BY_ME = _n(["kuduthen", "koduthen", "கொடுத்தேன்", "gave him", "lent", "lend", "diye the"])
+SALE_WORDS = _n([
+    "nakad", "naqad", "nagad", "cash", "नकद", "नगद", "becha", "bechi", "beche", "bikri", "sold", "sale",
+    "बेचा", "बेची", "बिक्री", "rokkam", "ரொக்கம்", "virpanai", "விற்பனை", "vithen", "வித்தேன்",
+])
+
+# ----------------------------------------------------------------- dialogue cues
+YES_WORDS = _n([
+    "haan", "han", "ha", "haa", "haanji", "hanji", "ji", "jee", "theek", "thik", "thick", "sahi", "bilkul",
+    "yes", "yeah", "yep", "yup", "ok", "okay", "okk", "correct", "right", "done", "save", "sure", "confirm",
+    "हां", "हाँ", "हा", "जी", "ठीक", "सही", "बिल्कुल", "हांजी",
+    "aama", "aamaa", "aam", "amam", "aamam", "sari", "seri", "சரி", "ஆமா", "ஆமாம்", "ஆம்",
+])
+NO_WORDS = _n([
+    "nahi", "nahin", "nai", "na", "no", "nope", "galat", "wrong", "incorrect",
+    "नहीं", "नही", "ना", "गलत",
+    "illa", "illai", "illey", "இல்லை", "இல்ல", "thappu", "தப்பு",
+])
+CANCEL_WORDS = _n([
+    "cancel", "rehne", "rehnedo", "rahne", "chhodo", "chodo", "chhod", "stop", "band",
+    "रहने", "छोड़ो", "छोडो", "रद्द", "बंद", "vendaam", "vendam", "வேண்டாம்", "venaam",
+])
+SKIP_WORDS = _n(["skip", "chhodo", "chodo", "chhod", "baad", "later", "nahi hai", "छोड़ो", "छोडो", "बाद",
+                 "vendaam", "vendam", "வேண்டாம்", "next", "aage", "आगे"])
+NEW_CUSTOMER_WORDS = _n(["naya", "nayi", "new", "नया", "नई", "naye", "pudhu", "puthu", "புது", "புதிய"])
+
+LAST_WORDS = _n(["pichla", "pichli", "pichhla", "pichhli", "pichle", "last", "previous", "पिछला", "पिछली", "पिछले",
+                 "kadaisi", "kadasi", "கடைசி", "aakhri", "आखिरी"])
+REMOVE_WORDS = _n(["hata", "hatao", "hatado", "hataiye", "delete", "cancel", "remove", "mita", "mitao", "nikalo",
+                   "हटा", "हटाओ", "हटाइए", "मिटा", "मिटाओ", "रद्द", "neekku", "neekkunga", "நீக்கு", "நீக்குங்க",
+                   "azhi", "அழி"])
+UNDO_WORDS = _n(["undo", "अनडू"])
+WRONG_WORDS = _n(["galat", "wrong", "badlo", "badal", "change", "correct", "sudhaaro", "sudharo",
+                  "गलत", "बदलो", "बदल", "सुधारो", "thappu", "தப்பு", "maathu", "மாத்து", "fix"])
+
+QUERY_WORDS = _n(["what", "kitna", "kitne", "kitni", "kitnaa", "how", "much", "balance", "owes", "owe", "outstanding",
+                  "कितना", "कितने", "कितनी", "evvalavu", "evlo", "evalo", "எவ்வளவு", "எவ்ளோ", "bata", "batao",
+                  "बताओ", "बताइए", "dikhao", "show"])
+TOTAL_WORDS = _n(["aaj", "total", "kul", "sab", "sabka", "sabhi", "overall", "today", "all",
+                  "आज", "कुल", "सब", "सबका", "सभी", "mottham", "motham", "மொத்தம்", "inniki", "இன்னிக்கு", "இன்று"])
+BALANCE_WORDS = _n(["baaki", "baki", "bakaya", "baqaya", "बाकी", "बकाया", "pending", "due", "dues",
+                    "meedhi", "meethi", "மீதி", "baakki", "பாக்கி"])
+REMIND_WORDS = _n(["remind", "reminder", "yaad", "याद", "रिमाइंडर", "whatsapp", "message", "msg",
+                   "nyabagam", "ninaivu", "நினைவூட்டு", "நினைவூட்டல்", "tagada", "तगादा"])
+SETTLE_WORDS = _n(["chukta", "chuktaa", "चुकता", "settled", "settle", "nil"])
+FULL_WORDS = _n(["pura", "poora", "pure", "poore", "puri", "full", "poori", "पूरा", "पूरे", "पूरी", "sab", "सब",
+                 "muzhusa", "muzhuvathum", "முழுசா", "முழுவதும்", "ellam", "எல்லாம்"])
+CLEAR_WORDS = _n(["saaf", "saf", "barabar", "clear", "साफ", "बराबर", "hisaab", "hisab", "हिसाब"])
+
+ORDINALS: dict[str, int] = {}
+for _v, _ws in {1: ["pehla", "pahla", "pehle", "pahle", "pehli", "first", "पहला", "पहले", "पहली", "mudhal", "முதல்", "1"],
+                2: ["doosra", "dusra", "doosri", "dusri", "second", "दूसरा", "दूसरी", "irandaavathu", "இரண்டாவது", "2"],
+                3: ["teesra", "tisra", "teesri", "third", "तीसरा", "तीसरी", "moonaavathu", "மூன்றாவது", "3"]}.items():
+    for _w in _ws:
+        ORDINALS[normalize(_w)] = _v
+
+PARTICLES = _n(["ne", "ko", "ka", "ke", "ki", "se", "ji", "ने", "को", "का", "के", "की", "से",
+                "kitta", "கிட்ட", "ku", "kku", "kitte", "idam", "இடம்"])
+HONORIFICS = _n(["ji", "जी", "bhai", "bhaiya", "bhaiyya", "didi", "sahab", "saab", "sir", "madam", "aunty",
+                 "uncle", "anna", "akka", "amma", "appa", "भाई", "भैया", "दीदी", "साहब", "அண்ணா", "அக்கா", "அம்மா",
+                 "wale", "wala", "wali", "वाले", "वाला", "वाली", "mr", "mrs", "ms", "shri", "smt"])
+
+# Words that are never a customer name.
+FILLER = _n([
+    "hai", "hain", "tha", "the", "thi", "a", "an", "is", "are", "was", "of", "in", "on", "at", "mein", "me", "main",
+    "aur", "and", "to", "for", "from", "by", "with", "please", "plz", "abhi", "ab", "aaj", "kal", "account",
+    "entry", "add", "karo", "kar", "kardo", "kariye", "kijiye", "do", "dena", "dijiye", "rakho", "daal", "daalo",
+    "jodo", "likh", "it", "this", "that", "my", "his", "her", "their", "him", "them", "i", "we", "you", "aap",
+    "maine", "mujhe", "humne", "unka", "unke", "unki", "inka", "iska", "uska", "yeh", "ye", "woh", "wo", "vo",
+    "hai", "है", "हैं", "था", "थे", "थी", "में", "और", "को", "अभी", "अब", "कल", "करो", "कर", "दो", "दीजिए", "मैंने",
+    "पर", "par", "pe", "upar", "wapas", "baad", "rupees", "paise", "paisa", "पैसे", "पैसा", "payment",
+    "gave", "got", "has", "have", "had", "will", "be", "been", "sold", "just", "only", "sirf", "सिर्फ",
+    "naam", "नाम", "number", "नंबर", "mobile", "phone", "fon", "hello", "namaste", "नमस्ते", "sun", "suno",
+    "enna", "ennoda", "oru", "ippo", "inga", "anga", "aachu", "irukku", "irukka", "இருக்கு", "என்ன", "ஒரு",
+    "ivlo", "ithu", "athu", "kitta", "kudunga", "kodunga", "panni", "pannunga", "போடு", "podu", "podunga",
+    "credit", "debit", "cash", "today", "yesterday", "kitna", "total", "kul", "rupaye", "what", "entry", "एंट्री",
+    "एंट्रि", "kya", "क्या", "wala", "woh", "वो", "वह", "dena", "देना", "kiye", "kiya", "किए", "किये", "किया",
+])
+
+
+# ======================================================================= Marathi + Bengali
+# Marathi shares Devanagari (and many words) with Hindi; Bengali has its own script and uses "taka" for rupee.
+for _v, _ws in {
+    1: ["एक", "এক", "একটা", "একটি"], 2: ["दोन", "দুই", "দু", "দুটো", "দুটি"], 3: ["तीन", "তিন", "তিনটে"],
+    4: ["चार", "চার", "চারটে"], 5: ["पाच", "পাঁচ", "পাঁচটা"], 6: ["सहा", "ছয়", "ছ"], 7: ["सात", "সাত"],
+    8: ["आठ", "আট"], 9: ["नऊ"], 10: ["दहा", "দশ"], 11: ["अकरा", "এগারো"], 12: ["बारा", "বারো"],
+    13: ["तेरा", "তেরো"], 14: ["चौदा", "চোদ্দ", "চৌদ্দ"], 15: ["पंधरा", "পনেরো"], 16: ["सोळा", "ষোলো"],
+    17: ["सतरा", "সতেরো"], 18: ["अठरा", "আঠারো"], 19: ["एकोणीस", "উনিশ"], 20: ["वीस", "কুড়ি", "বিশ"],
+    21: ["एकवीस", "একুশ"], 22: ["बावीस", "বাইশ"], 25: ["पंचवीस", "পঁচিশ"], 30: ["तीस", "তিরিশ", "ত্রিশ"],
+    35: ["पस्तीस", "পঁয়ত্রিশ"], 40: ["चाळीस", "চল্লিশ"], 45: ["पंचेचाळीस", "পঁয়তাল্লিশ"], 50: ["पन्नास", "পঞ্চাশ"],
+    60: ["साठ", "ষাট"], 70: ["सत्तर", "সত্তর"], 75: ["पंचाहत्तर", "পঁচাত্তর"], 80: ["ऐंशी", "আশি"],
+    90: ["नव्वद", "নব্বই"], 99: ["नव्याण्णव", "নিরানব্বই"],
+}.items():
+    for _w in _ws:
+        NUMBER_WORDS[normalize(_w)] = _v
+AMBIGUOUS_NUMBER_WORDS = AMBIGUOUS_NUMBER_WORDS | _n(["নয়"])   # Bengali "noy" = 9 or "is not"
+NUMBER_WORDS[normalize("নয়")] = 9
+for _w in ["शे", "শো", "শ", "শত"]:
+    MULTIPLIERS[normalize(_w)] = 100
+for _w in ["হাজার"]:
+    MULTIPLIERS[normalize(_w)] = 1000
+for _w in ["লাখ", "লক্ষ"]:
+    MULTIPLIERS[normalize(_w)] = 100000
+for _w, _v in [("शंभर", 100), ("दोनशे", 200), ("तीनशे", 300), ("चारशे", 400), ("पाचशे", 500), ("सहाशे", 600),
+               ("सातशे", 700), ("आठशे", 800), ("नऊशे", 900), ("दीडशे", 150), ("अडीचशे", 250),
+               ("একশো", 100), ("একশ", 100), ("দুশো", 200), ("দুশ", 200), ("তিনশো", 300), ("চারশো", 400),
+               ("পাঁচশো", 500), ("ছশো", 600), ("সাতশো", 700), ("আটশো", 800), ("নশো", 900),
+               ("দেড়শো", 150), ("দেড়শ", 150), ("আড়াইশো", 250), ("আড়াইশ", 250)]:
+    COMPOUND_HUNDREDS[normalize(_w)] = _v
+for _w in ["सव्वा", "সোয়া"]:
+    FRACTION_PREFIX[normalize(_w)] = 0.25
+for _w in ["সাড়ে"]:
+    FRACTION_PREFIX[normalize(_w)] = 0.5
+for _w in ["पावणे", "পৌনে"]:
+    FRACTION_PREFIX[normalize(_w)] = -0.25
+for _w, _v in [("दीड", 1.5), ("अडीच", 2.5), ("अर्धा", 0.5), ("अर्धी", 0.5),
+               ("দেড়", 1.5), ("আড়াই", 2.5), ("আধা", 0.5), ("আধ", 0.5)]:
+    FIXED_FRACTIONS[normalize(_w)] = _v
+CURRENCY_AFTER = CURRENCY_AFTER | _n(["रुपयांचे", "रुपयांचा", "रुपयांची", "रुपयाचे", "टका", "টাকা", "টাকার",
+                                      "রুপি", "রুপিয়া", "রুপী"])
+for _canon, _ws in {"kg": ["কেজি", "কিলো"], "g": ["ग्रॅम", "গ্রাম"], "l": ["লিটার"], "packet": ["पाकीट", "প্যাকেট"],
+                    "dozen": ["डझन", "ডজন"], "piece": ["নগ", "পিস"]}.items():
+    for _w in _ws:
+        UNITS[normalize(_w)] = _canon
+ITEMS = ITEMS | _n(["साखर", "तांदूळ", "पीठ", "डाळ", "साबण", "चहा", "मीठ", "अंडी", "शेंगदाणे",
+                    "চিনি", "চাল", "ডাল", "দুধ", "তেল", "আটা", "সাবান", "চা", "নুন", "লবণ", "ডিম", "বিস্কুট", "মুড়ি"])
+GOODS_WORDS = GOODS_WORDS | _n(["জিনিস", "মাল", "সামান"])
+RECEIVED_VERBS = RECEIVED_VERBS | _n(["दिले", "दिली", "दिला", "দিল", "দিলেন", "দিয়েছে", "দিয়েছেন", "দিয়ে", "দিয়ে গেল"])
+MR_BN_STRONG_RECEIVED = _n(["मिळाले", "मिळाली", "परत", "भरले", "भरली", "चुकवले", "फेडले", "जमा",
+                            "পেলাম", "পেয়েছি", "জমা", "ফেরত", "শোধ", "মিটিয়ে", "মেটালেন", "মেটাল"])
+RECEIVED_VERBS = RECEIVED_VERBS | MR_BN_STRONG_RECEIVED
+GIVEN_WORDS = GIVEN_WORDS | _n(["उधारी", "खात्यात", "लिहा", "लिहून", "लिही", "मांडा",
+                                "ধার", "বাকিতে", "খাতায়", "লেখো", "লিখুন", "লিখে", "লিখে দাও"])
+GAVE_BY_ME = GAVE_BY_ME | _n(["দিলাম", "দিয়েছি", "दिलेत"])
+PURCHASE_VERBS = PURCHASE_VERBS | _n(["घेतले", "घेतली", "नेले", "नेली", "নিল", "নিলেন", "নিয়েছে", "কিনল", "কিনলেন"])
+SALE_WORDS = SALE_WORDS | _n(["रोख", "विकले", "विक्री", "নগদ", "বিক্রি", "ক্যাশ"])
+YES_WORDS = YES_WORDS | _n(["हो", "होय", "बरोबर", "चालेल", "হ্যাঁ", "হ্যা", "হুঁ", "ঠিক", "আচ্ছা"])
+NO_WORDS = NO_WORDS | _n(["नाही", "नको", "चूक", "না", "নাহ", "ভুল"])
+CANCEL_WORDS = CANCEL_WORDS | _n(["नको", "राहू", "বাতিল", "থাক"])
+SKIP_WORDS = SKIP_WORDS | _n(["सोडा", "नको", "नंतर", "বাদ", "থাক", "পরে"])
+NEW_CUSTOMER_WORDS = NEW_CUSTOMER_WORDS | _n(["नवीन", "नवा", "नवी", "নতুন"])
+LAST_WORDS = LAST_WORDS | _n(["मागचा", "मागची", "मागील", "शेवटचा", "शेवटची", "আগের", "শেষ", "শেষের"])
+REMOVE_WORDS = REMOVE_WORDS | _n(["काढा", "काढून", "खोडा", "মুছে", "মুছো", "কাটো", "সরাও", "বাতিল"])
+WRONG_WORDS = WRONG_WORDS | _n(["चूक", "चुकीचा", "चुकीची", "बदला", "दुरुस्त", "ভুল", "বদলাও", "পাল্টাও"])
+QUERY_WORDS = QUERY_WORDS | _n(["किती", "কত", "কতো"])
+TOTAL_WORDS = TOTAL_WORDS | _n(["एकूण", "सगळे", "सगळ्यांचे", "सर्व", "মোট", "সব", "সবার", "আজ"])
+BALANCE_WORDS = BALANCE_WORDS | _n(["थकबाकी", "येणे", "বাকি", "পাওনা"])
+REMIND_WORDS = REMIND_WORDS | _n(["आठवण", "মনে", "রিমাইন্ডার", "তাগাদা"])
+FULL_WORDS = FULL_WORDS | _n(["पूर्ण", "सगळे", "পুরো", "সব"])
+CLEAR_WORDS = CLEAR_WORDS | _n(["हिशोब", "চুকতা", "হিসাব", "পরিষ্কার"])
+for _v, _ws in {1: ["पहिला", "पहिली", "প্রথম"], 2: ["दुसरा", "दुसरी", "দ্বিতীয়"], 3: ["तिसरा", "तिसरी", "তৃতীয়"]}.items():
+    for _w in _ws:
+        ORDINALS[normalize(_w)] = _v
+HONORIFICS = HONORIFICS | _n(["राव", "ताई", "भाऊ", "काका", "मावशी", "साहेब", "दादा", "দা", "দাদা", "দি", "দিদি",
+                              "বাবু", "কাকু", "মাসি", "ভাই"])
+FILLER = FILLER | _n(["आहे", "आहेत", "होते", "केले", "केली", "करा", "द्या", "आणि", "मध्ये", "त्यांचे", "त्यांना",
+                      "आता", "आज", "আছে", "হয়েছে", "করো", "করুন", "দাও", "দিন", "এবং", "আর", "টা", "টি",
+                      "এখন", "এন্ট্রি", "एंट्री", "नोंद", "नोंदी", "আমি", "আমার", "ওর", "ওনার", "থেকে", "কাছে", "কাছ", "টাকা", "গেল", "করে"])
+PARTICLES = PARTICLES | _n(["कडे", "कडून", "থেকে"])
+
+MARATHI_MARKERS = _n(["आहे", "नाही", "किती", "दिले", "दिली", "उधारी", "मिळाले", "हो", "होय", "बरोबर", "आणि",
+                      "घेतले", "परत", "खात्यात", "एकूण", "सगळे", "दीडशे", "अडीचशे", "शंभर", "दोन", "पाच", "दहा",
+                      "लिहा", "नको", "मागचा", "काढा", "आठवण", "रोख", "थकबाकी", "दोनशे", "तीनशे", "पाचशे"])
+HINDI_DEV_MARKERS = _n(["है", "हैं", "नहीं", "कितना", "कितने", "दिए", "दिया", "को", "का", "की", "के", "लिखो",
+                        "मिले", "हां", "और", "दो", "पांच", "सौ", "डेढ़", "ढाई", "पिछला", "हटा", "याद", "नकद", "बाकी"])
+MARATHI_SUFFIXES = tuple(normalize(x) for x in ("च्या", "कडून", "कडे", "ला", "ने", "चे", "चा", "ची", "ना"))
+BENGALI_SUFFIXES = tuple(normalize(x) for x in ("দের", "কে", "ের", "দা", "দি", "বাবু", "র"))
+TO_SUFFIXES = {"mr": (normalize("ला"), normalize("ना")), "bn": (normalize("কে"),)}
+
+
+def all_keywords() -> frozenset[str]:
+    keys: set[str] = set(NUMBER_WORDS) | set(MULTIPLIERS) | set(COMPOUND_HUNDREDS) | set(FRACTION_PREFIX)
+    keys |= set(FIXED_FRACTIONS) | set(UNITS) | set(ORDINALS)
+    for s in (CURRENCY_AFTER, CURRENCY_BEFORE, ITEMS, GOODS_WORDS, RECEIVED_VERBS, GIVEN_WORDS, PURCHASE_VERBS,
+              SALE_WORDS, YES_WORDS, NO_WORDS, CANCEL_WORDS, SKIP_WORDS, LAST_WORDS, REMOVE_WORDS, UNDO_WORDS,
+              WRONG_WORDS, QUERY_WORDS, TOTAL_WORDS, BALANCE_WORDS, REMIND_WORDS, SETTLE_WORDS, FULL_WORDS,
+              CLEAR_WORDS, PARTICLES, HONORIFICS, FILLER, NUMBER_JOINERS, NEW_CUSTOMER_WORDS, AMOUNT_PARTICLES,
+              GAVE_BY_ME):
+        keys |= set(s)
+    return frozenset(keys)
+
+
+STOPWORDS = all_keywords()
+
+# ----------------------------------------------------------------- language markers (Roman script)
+HINGLISH_MARKERS = _n(["ne", "ko", "ka", "ki", "ke", "hai", "hain", "diye", "diya", "udhaar", "udhar", "baaki",
+                       "baki", "rupaye", "kitna", "kitne", "sab", "aaj", "likh", "likho", "haan", "nahi", "mile",
+                       "jama", "sau", "hazaar", "dedh", "dhai", "paune", "sava", "saade", "liya", "gaye", "karo",
+                       "pichla", "hata", "chukta", "kilo", "wala", "ji", "bhai", "khata", "se", "mein", "aur"])
+TANGLISH_MARKERS = _n(["kadan", "kuduthaar", "kuduthanga", "koduthaar", "koduthanga", "evvalavu", "evlo",
+                       "enna", "aama", "aamaa", "illa", "illai", "sari", "rubai", "roopai", "kanakku", "nooru",
+                       "aayiram", "vanthathu", "vandhuchu", "meedhi", "baakki", "vaanginaar", "kitta", "anna",
+                       "akka", "irukku", "ezhuthu", "mottham", "inniki", "vendaam", "kadaisi", "neekku",
+                       "irunooru", "munnooru", "ainooru", "naanooru", "thanthaar", "kattinaar"])
+ENGLISH_MARKERS = _n(["the", "paid", "credit", "owes", "how", "much", "add", "took", "yes", "no", "for", "to",
+                      "sold", "rupees", "gave", "account", "balance", "remind", "undo", "last", "entry",
+                      "cash", "sugar", "rice", "milk", "oil", "kg", "of", "and", "please", "is", "what", "does",
+                      "returned", "full", "settled", "wrong", "cancel", "delete", "who", "owe", "today"])
