@@ -39,6 +39,10 @@ def _context_follows(toks: list[str], j: int) -> bool:
     t = toks[j]
     return (t in MULTIPLIERS and t not in AMBIGUOUS_MULTIPLIERS) or t in UNITS or t in CURRENCY_AFTER
 
+def _saath_amount(toks: list[str], j: int) -> bool:
+    """'saath ka udhaar' = 60, but 'Ramesh ke saath' = with Ramesh."""
+    return toks[j] in ("saath", "साठ") and j + 1 < len(toks) and toks[j + 1] in AMOUNT_PARTICLES \
+        and not (j > 0 and toks[j - 1] in AMOUNT_PARTICLES)
 
 def _parse_at(toks: list[str], i: int) -> tuple[float, int, bool] | None:
     n = len(toks)
@@ -59,7 +63,8 @@ def _parse_at(toks: list[str], i: int) -> tuple[float, int, bool] | None:
             j += 1
             continue
         if t in NUMBER_WORDS:
-            if t in AMBIGUOUS_NUMBER_WORDS and frac is None and not _context_follows(toks, j + 1):
+            if t in AMBIGUOUS_NUMBER_WORDS and frac is None and not _context_follows(toks, j + 1) \
+                    and not _saath_amount(toks, j):
                 break
             if have_current and not after_mult:
                 break
@@ -104,7 +109,14 @@ def _parse_at(toks: list[str], i: int) -> tuple[float, int, bool] | None:
     if not consumed:
         return None
     if frac is not None and have_current:
-        current += frac
+                # "paune 200" / "saadhe 400": dictation writes "do sau" as 200, so scale the fraction.
+        if current >= 100 and current == int(current):
+            scale = 1
+            while current % (scale * 10) == 0:
+                scale *= 10
+            current += frac * scale
+        else:
+            current += frac
     value = total + (current if have_current else 0.0)
     return value, j, ambiguous
 

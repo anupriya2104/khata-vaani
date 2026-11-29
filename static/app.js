@@ -568,6 +568,27 @@
     if (!v) return;
     $("#typeIn").value = "";
     send(v, { typed: true, noAuto: true });
+    $("#typeIn").focus(); // ready for the next dictation, no click needed
+  });
+
+  // Wispr Flow (or any dictation app) drops a whole sentence into the box at once.
+  // Detect that burst and send it after a short pause: the shopkeeper only speaks,
+  // no click and no Enter. Normal key-by-key typing is never auto-sent.
+  let autoSendTimer = null, recent = [];
+  $("#typeIn").addEventListener("input", (ev) => {
+    clearTimeout(autoSendTimer);
+    const now = ev.timeStamp || performance.now();
+    recent = recent.filter((r) => now - r.t < 300);
+    recent.push({ t: now, n: (ev.data || "").length || 1 });
+    const burstChars = recent.reduce((a, r) => a + r.n, 0);
+    const dictated = ev.inputType === "insertFromPaste" || ev.inputType === "insertReplacementText"
+      || (ev.data && ev.data.length > 2) || burstChars >= 6;
+    if (!dictated) return;
+    const fire = () => {
+      if (S.busy) { autoSendTimer = setTimeout(fire, 400); return; }
+      if ($("#typeIn").value.trim()) $("#typeForm").requestSubmit();
+    };
+    autoSendTimer = setTimeout(fire, 900);
   });
   document.addEventListener("keydown", (e) => {
     if (e.code === "Space" && e.target === document.body) { e.preventDefault(); $("#mic").click(); }

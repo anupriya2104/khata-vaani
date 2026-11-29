@@ -1,0 +1,21 @@
+file,text,customer,amount,type
+clip01.wav,Anup ko dedh sau ka udhaar,Anup,150,credit_given
+clip02.wav,Anup ko 200 ka udhaar likho,Anup,200,credit_given
+clip03.wav,Ramesh ne 500 diye,Ramesh,500,credit_received
+clip04.wav,Lakshmi ko paune do sau ka udhaar,Lakshmi,175,credit_given
+clip05.wav,Anu ko 100 udhaar,Anu,100,credit_given
+clip06.wav,Ramesh ko dhai sau ka saamaan udhaar,Ramesh,250,credit_given
+clip07.wav,Anup ne saade teen sau diye,Anup,350,credit_received
+clip08.wav,Lakshmi ko sava do sau udhaar likh do,Lakshmi,225,credit_given
+clip09.wav,Ramesh paid 200,Ramesh,200,credit_received
+clip10.wav,Anup took 150 on credit,Anup,150,credit_given
+clip11.wav,Lakshmi gave 300 rupees,Lakshmi,300,credit_received
+clip12.wav,अनूप को डेढ़ सौ उधार,Anup,150,credit_given
+clip13.wav,रमेश ने पांच सौ रुपये दिए,Ramesh,500,credit_received
+clip14.wav,लक्ष्मी को तीन सौ उधार,Lakshmi,300,credit_given
+clip15.wav,Anu ko 80 rupaye udhaar,Anu,80,credit_given
+clip16.wav,Ramesh ne ek hazaar diye,Ramesh,1000,credit_received
+clip17.wav,paune do kilo cheeni 85 rupaye Anup ko udhaar,Anup,85,credit_given
+clip18.wav,Lakshmi ne dedh sau lautaaye,Lakshmi,150,credit_received
+clip19.wav,Anup ko 450 rupaye ka udhaar,Anup,450,credit_given
+clip20.wav,Ramesh ko 60 ka udhaar,Ramesh,60,credit_given

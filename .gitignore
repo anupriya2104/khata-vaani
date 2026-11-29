@@ -4,3 +4,7 @@ __pycache__/
 *.pyc
 .pytest_cache/
 eval/report.md.tmp
+
+.venv/
+eval/audio/*.wav
+eval/audio/*.m4a

@@ -110,12 +110,12 @@ for _w in ["sava", "savaa", "sawa", "savva", "सवा"]:
     FRACTION_PREFIX[normalize(_w)] = 0.25
 for _w in ["saade", "saadhe", "sade", "sadhe", "saare", "साढ़े", "साढे", "साडे"]:
     FRACTION_PREFIX[normalize(_w)] = 0.5
-for _w in ["paune", "pone", "pauney", "पौने"]:
+for _w in ["paune", "pone", "pauney", "paurne", "पौने"]:
     FRACTION_PREFIX[normalize(_w)] = -0.25
 
 # fixed fractional numbers
 FIXED_FRACTIONS: dict[str, float] = {}
-for _w in ["dedh", "derh", "dedd", "डेढ़", "डेढ", "देढ़"]:
+for _w in ["dedh", "derh", "dedd", "der", "dhed", "deadh", "डेढ़", "डेढ", "देढ़"]:
     FIXED_FRACTIONS[normalize(_w)] = 1.5
 for _w in ["dhai", "dhaai", "adhai", "adhaai", "ढाई", "अढ़ाई", "अढाई"]:
     FIXED_FRACTIONS[normalize(_w)] = 2.5
@@ -168,7 +168,7 @@ GOODS_WORDS = _n(["saaman", "samaan", "saman", "maal", "सामान", "म�
 
 # ----------------------------------------------------------------- transaction type cues
 RECEIVED_VERBS = _n([
-    "diye", "diya", "dia", "diye", "de", "dediye", "jama", "chukaye", "chukaya", "chukai",
+    "diye", "diya", "dia", "di", "दी", "de", "dediye", "jama", "chukaye", "chukaya", "chukai",
     "lautaye", "lautaya", "wapas", "wapis", "vapas", "mile", "mila", "aaye", "aaya", "bhare", "bhara",
     "paid", "pays", "pay", "gave", "returned", "deposited", "received", "repaid", "cleared",
     "दिए", "दिये", "दिया", "दे", "जमा", "चुकाए", "चुकाया", "लौटाए", "लौटाया", "वापस", "मिले", "मिला", "आए", "आये", "भरे",
@@ -177,7 +177,7 @@ RECEIVED_VERBS = _n([
     "கொடுத்தார்", "கொடுத்தாங்க", "கொடுத்தார்கள்", "தந்தார்", "தந்தாங்க", "கட்டினார்", "கட்டினாங்க", "வந்தது", "வந்துச்சு",
 ])
 GIVEN_WORDS = _n([
-    "udhaar", "udhar", "udhaari", "udhari", "udaar", "udar", "उधार", "उधारी",
+        "udhaar", "udhar", "udha", "kaudha", "kaudhaar", "kaudhar", "kowdha", "kodha", "udhaari", "udhari", "udaar", "udar", "उधार", "उधारी", "उधर", "उदार",
     "credit", "khata", "khate", "khaate", "khaata", "खाता", "खाते",
     "likh", "likho", "likhna", "likhdo", "likhiye", "लिख", "लिखो", "लिखिए", "लिखना",
     "borrowed", "borrow", "owes", "owe", "loan",
