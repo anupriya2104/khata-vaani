@@ -18,7 +18,8 @@ With no `.env` file the app still runs fully. Speech goes through the browser's 
 understanding uses the built-in Hinglish parser, and server features show "key not set". To use Sarvam AI speech and an LLM,
 copy `.env.example` to `.env` and add keys.
 
-> The microphone works only on `localhost` or HTTPS (a browser rule). You can also type, or dictate into the text box with Wispr Flow.
+> The microphone works only on `localhost` or HTTPS (a browser rule). You can also type, or dictate into the text box with Wispr Flow:
+> dictated text is sent automatically after about a second, so the shopkeeper does not need to click or press Enter.
 
 ## Choose the shop's language
 
@@ -84,8 +85,17 @@ python -m eval.run_eval             # 72-phrase development set (incl. Marathi, 
 | Held-out, first run | 29/30 (one miss, "mil gaye", fixed afterwards) |
 | Development (tuned on) | 72/72. Not a fair measure |
 
-These numbers are on typed transcripts. End-to-end speech accuracy on real recordings is measured with
-`eval/run_stt_eval.py` (see the file for the recording format). Results: *TODO: fill in after recording*.
+These numbers are on typed transcripts. Real speech was tested with Wispr Flow dictation (`eval/run_wispr_eval.py`):
+
+| Real-speech test (Wispr Flow dictation, Hinglish / Hindi / English) | Result |
+|---|---|
+| Fresh round: 10 unseen phrases, never tuned on | **6/10 fully correct** on the first try; **amount correct 9/10** |
+| Earlier round: 20 phrases, used to find and fix misses | 60% → 90% after fixes (tuned on, so not a fair measure on its own) |
+
+Every miss in the fresh round became a question or a visible read-back before saving. For example, Wispr heard
+"dedh hazaar" as "10,000", and the app read back ₹10,000 for the shopkeeper to reject. Nothing is saved without a spoken "haan".
+Reports: `eval/REPORT_wispr_final.md`, `eval/REPORT_wispr_round2.md`. Recorded-audio testing with Sarvam STT
+(`eval/run_stt_eval.py`) has not been run yet.
 
 ## Configuration (`.env.example`)
 
@@ -113,23 +123,25 @@ app/
   reminders.py   WhatsApp reminder drafts (wa.me)
   speech.py      Sarvam STT / TTS
 static/          mobile web app (vanilla JS, no build step)
-eval/            phrase sets, accuracy report, speech test on recordings
+eval/            phrase sets, accuracy reports, Wispr Flow dictation test, speech test on recordings
 tests/           pytest: numbers, ledger rules, dialogue flows
 ```
 
 ```bash
-pip install -r requirements.txt pytest && python -m pytest -q tests     # 29 tests
+pip install -r requirements.txt pytest && python -m pytest -q tests     # 32 tests
 uvicorn app.main:app --port 3000 --reload                               # dev server without Docker
 ```
 
 ## Built by voice with Wispr Flow
 
-We dictated prompts, docs and this README in Hinglish with Wispr Flow. In the app, Flow also works as an input method:
-dictate into the text box and the same parser handles it.
+We dictated prompts, docs and this README in Hinglish with Wispr Flow. In the app, Flow is the main input method:
+dictate into the text box, the text is sent automatically, and the same parser, read-back and "haan" confirmation run.
+Real Wispr transcripts shaped the parser: for example, Flow writes "do sau" as "200", so "paune 200" is read as ₹175, not ₹199.75.
 
 ## Limitations and next steps
 
 - Tamil, Marathi and Bengali are beta: replies and screens are fully translated, and parsing covers common phrasing and
   numbers, but they have been tested only on typed sentences. They need native speakers and real recordings next.
 - Single shop, no login, no offline mode yet. Reminders are sent by the shopkeeper; the WhatsApp Business API and SMS (DLT) are future work.
-- Browser speech recognition needs internet and Chrome; Sarvam STT is more robust for code-mixed speech.
+- Speech recognition (Wispr Flow, browser, or Sarvam) needs internet. A shopkeeper we visited asked for offline use; it is the first item on our roadmap.
+- New customers take three extra steps (name, phone, nickname). Making this faster at a busy counter is next.
