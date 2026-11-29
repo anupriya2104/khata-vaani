@@ -1,0 +1,11 @@
+file,text,customer,amount,type
+f01,Pappu ko saade chaar sau ka udhaar,Pappu,450,credit_given
+f02,Meena ne teen sau diye,Meena,300,credit_received
+f03,Rinku ko paune paanch sau ka saamaan udhaar,Rinku,475,credit_given
+f04,Sonu ne do hazaar jama kiye,Sonu,2000,credit_received
+f05,Kamla ko sava sau ka doodh udhaar,Kamla,125,credit_given
+f06,Bablu paid 750,Bablu,750,credit_received
+f07,Mohan ne dedh hazaar lautaye,Mohan,1500,credit_received
+f08,Pinki ko chhe sau pachaas ka udhaar likh do,Pinki,650,credit_given
+f09,Raju ne dhai sau wapas kiye,Raju,250,credit_received
+f10,Anjali ko nabbe rupaye ka udhaar,Anjali,90,credit_given

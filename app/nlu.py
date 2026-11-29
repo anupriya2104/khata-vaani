@@ -19,6 +19,7 @@ STRONG_RECEIVED = L._n(["mil", "मिल", "jama", "chukaye", "chukaya", "chuka
                         "cleared", "bhare", "bhara", "जमा", "चुकाए", "चुकाया", "लौटाए", "लौटाया", "वापस", "मिले",
                         "मिला", "भरे", "kattinaar", "kattinanga", "kattunaanga", "vanthathu", "vandhuchu", "vanthuchu",
                         "கட்டினார்", "கட்டினாங்க", "வந்தது", "வந்துச்சு"]) | L.MR_BN_STRONG_RECEIVED
+HINDI_CASE = L._n(["ne", "ko", "ka", "ke", "ki", "se", "ने", "को", "का", "के", "की", "से"])
 TO_PARTICLES = L._n(["ko", "को", "ku", "kku", "க்கு", "to"])
 NE_PARTICLES = L._n(["ne", "ने"])
 EXTRA_GIVEN = L._n(["add", "write", "jodo", "जोड़ो", "daal", "daalo", "dalo"])
@@ -159,7 +160,9 @@ def _guess_new_name(toks: list[str], used: set[int], lang: str | None = None) ->
         if t in L.PARTICLES and i > 0:
             for j in range(max(0, i - 3), i):
                 if ok(j):
-                    return _strip_suffix(toks[j], lang)
+                    # A Hindi particle already marks the case ("Rinku ko", "Pinku ne"), so keep
+                    # the name whole; strip Tamil/Marathi endings only when no Hindi particle follows.
+                    return toks[j] if t in HINDI_CASE else _strip_suffix(toks[j], lang)
     # English: "<name> paid/took/gave", "to/for/from <name>"
     for i, t in enumerate(toks):
         if t in {"paid", "took", "gave", "owes", "borrowed", "bought", "returned"} and i > 0 and ok(i - 1):

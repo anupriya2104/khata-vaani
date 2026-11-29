@@ -7,6 +7,8 @@ How to use:
    we want exactly what Wispr typed.
 3. Save it as eval/wispr/transcripts.txt (UTF-8).
 4. python -m eval.run_wispr_eval
+   Fresh held-out round:  python -m eval.run_wispr_eval final
+   (reads eval/wispr/labels_final.csv + eval/wispr/transcripts_final.txt, writes eval/REPORT_wispr_final.md)
 
 Prints what Wispr typed, what the app understood, and the accuracy per field.
 Also writes eval/REPORT_wispr.md for the README and deck.
@@ -31,8 +33,10 @@ HERE = Path(__file__).resolve().parent
 
 
 def main() -> None:
-    labels = list(csv.DictReader((HERE / "audio" / "labels.csv").open(encoding="utf-8")))
-    tfile = HERE / "wispr" / "transcripts.txt"
+    final = "final" in sys.argv[1:]
+    lfile = HERE / "wispr" / "labels_final.csv" if final else HERE / "audio" / "labels.csv"
+    labels = list(csv.DictReader(lfile.open(encoding="utf-8-sig")))
+    tfile = HERE / "wispr" / ("transcripts_final.txt" if final else "transcripts.txt")
     if not tfile.exists():
         sys.exit(f"Create {tfile} first (see the top of this file).")
     lines = [ln.strip() for ln in tfile.read_text(encoding="utf-8-sig").splitlines() if ln.strip()]
@@ -63,8 +67,9 @@ def main() -> None:
     misses = [r for r in rows if not (r[5] and r[6] and r[7])]
     md += [f"| {r[0]} | {r[1]} | {r[2]}, {r[3]}, {r[4]} |" for r in misses] or ["| — | — | none |"]
     md += ["", "Every entry is still read back and needs 'haan' before it is saved."]
-    (HERE / "REPORT_wispr.md").write_text("\n".join(md) + "\n", encoding="utf-8")
-    print("\nWrote eval/REPORT_wispr.md")
+    out = HERE / ("REPORT_wispr_final.md" if final else "REPORT_wispr.md")
+    out.write_text("\n".join(md) + "\n", encoding="utf-8")
+    print(f"\nWrote eval/{out.name}")
 
 
 if __name__ == "__main__":
