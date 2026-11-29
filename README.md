@@ -145,3 +145,5 @@ Real Wispr transcripts shaped the parser: for example, Flow writes "do sau" as "
 - Single shop, no login, no offline mode yet. Reminders are sent by the shopkeeper; the WhatsApp Business API and SMS (DLT) are future work.
 - Speech recognition (Wispr Flow, browser, or Sarvam) needs internet. A shopkeeper we visited asked for offline use; it is the first item on our roadmap.
 - New customers take three extra steps (name, phone, nickname). Making this faster at a busy counter is next.
+
+Team: Ajeet Kumar (lead) and Anu Priya.
