@@ -80,6 +80,20 @@ def db() -> sqlite3.Connection:
         return _conn
 
 
+def _all(sql: str, args: tuple = ()) -> list:
+    """Run a read and fetch every row while holding the lock.
+
+    All requests share one SQLite connection, and the web app loads four lists at once.
+    Unlocked reads from parallel threads could return mixed-up rows (an Internal Server Error)."""
+    with _lock:
+        return db().execute(sql, args).fetchall()
+
+
+def _one(sql: str, args: tuple = ()):
+    with _lock:
+        return db().execute(sql, args).fetchone()
+
+
 def reset_demo() -> None:
     """Recreate the database file (the triggers forbid deleting rows, by design)."""
     global _conn
@@ -106,10 +120,10 @@ def label(c: dict) -> str:
 
 
 def list_customers() -> list[dict]:
-    rows = db().execute("""
+    rows = _all("""
         SELECT c.*, COALESCE(SUM(e.effect_paise), 0) AS bal, MAX(e.created_at) AS last_at
         FROM customers c LEFT JOIN entries e ON e.customer_id = c.id
-        GROUP BY c.id ORDER BY bal DESC, c.name""").fetchall()
+        GROUP BY c.id ORDER BY bal DESC, c.name""")
     out = []
     for r in rows:
         d = dict(r)
@@ -120,12 +134,12 @@ def list_customers() -> list[dict]:
 
 
 def get_customer(cid: int) -> dict | None:
-    r = db().execute("SELECT * FROM customers WHERE id = ?", (cid,)).fetchone()
+    r = _one("SELECT * FROM customers WHERE id = ?", (cid,))
     return customer_row(r) if r else None
 
 
 def find_by_phone(phone: str) -> list[dict]:
-    return [customer_row(r) for r in db().execute("SELECT * FROM customers WHERE phone = ?", (phone,))]
+    return [customer_row(r) for r in _all("SELECT * FROM customers WHERE phone = ?", (phone,))]
 
 
 def create_customer(name: str, nickname: str | None = None, phone: str | None = None,
@@ -162,7 +176,7 @@ def match_keys(c: dict) -> list[str]:
 
 # ----------------------------------------------------------------- balances
 def balance(cid: int) -> float:
-    r = db().execute("SELECT COALESCE(SUM(effect_paise),0) FROM entries WHERE customer_id = ?", (cid,)).fetchone()
+    r = _one("SELECT COALESCE(SUM(effect_paise),0) FROM entries WHERE customer_id = ?", (cid,))
     return r[0] / 100
 
 
@@ -170,10 +184,10 @@ def summary() -> dict:
     custs = list_customers()
     owing = [c for c in custs if c["balance"] > 0]
     today = datetime.now().date().isoformat()
-    rows = db().execute("""SELECT type, COALESCE(SUM(amount_paise),0) AS s, COUNT(*) AS n FROM entries
+    rows = _all("""SELECT type, COALESCE(SUM(amount_paise),0) AS s, COUNT(*) AS n FROM entries
                            WHERE substr(created_at,1,10) = ? AND id NOT IN
                              (SELECT reverses_id FROM entries WHERE reverses_id IS NOT NULL)
-                           AND type != 'reversal' GROUP BY type""", (today,)).fetchall()
+                           AND type != 'reversal' GROUP BY type""", (today,))
     t = {r["type"]: (r["s"] / 100, r["n"]) for r in rows}
     return {
         "total_outstanding": round(sum(c["balance"] for c in owing), 2),
@@ -209,10 +223,9 @@ def add_entry(type_: str, amount: float, customer_id: int | None = None, item: s
 
 
 def get_entry(eid: int) -> dict | None:
-    r = db().execute("""SELECT e.*, c.name AS customer_name, c.nickname AS customer_nickname,
-                        (SELECT r.id FROM entries r WHERE r.reverses_id = e.id) AS reversed_by
-                        FROM entries e LEFT JOIN customers c ON c.id = e.customer_id WHERE e.id = ?""",
-                     (eid,)).fetchone()
+    r = _one("""SELECT e.*, c.name AS customer_name, c.nickname AS customer_nickname,
+                (SELECT r.id FROM entries r WHERE r.reverses_id = e.id) AS reversed_by
+                FROM entries e LEFT JOIN customers c ON c.id = e.customer_id WHERE e.id = ?""", (eid,))
     return _entry_dict(r) if r else None
 
 
@@ -232,14 +245,14 @@ def list_entries(customer_id: int | None = None, limit: int = 100) -> list[dict]
         q += " WHERE e.customer_id = ?"
         args = (customer_id,)
     q += " ORDER BY e.id DESC LIMIT ?"
-    return [_entry_dict(r) for r in db().execute(q, args + (limit,))]
+    return [_entry_dict(r) for r in _all(q, args + (limit,))]
 
 
 def last_reversible_entry() -> dict | None:
     """Latest confirmed entry that is not itself a reversal and not already reversed."""
-    r = db().execute("""SELECT id FROM entries e WHERE type != 'reversal'
-                        AND NOT EXISTS (SELECT 1 FROM entries r WHERE r.reverses_id = e.id)
-                        ORDER BY id DESC LIMIT 1""").fetchone()
+    r = _one("""SELECT id FROM entries e WHERE type != 'reversal'
+                AND NOT EXISTS (SELECT 1 FROM entries r WHERE r.reverses_id = e.id)
+                ORDER BY id DESC LIMIT 1""")
     return get_entry(r[0]) if r else None
 
 
