@@ -266,17 +266,17 @@
     $$("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
     $$("[data-i18n-ph]").forEach((el) => { el.placeholder = t(el.dataset.i18nPh); });
     const L = LANGS.find((x) => x.code === S.lang);
-    $("#langBtnText").textContent = L ? L.native : "भाषा";
+    $("#langBtnText").textContent = L ? L.native : "Language";
     setMic(S.listening ? "listening" : "idle");
     renderEngine();
   }
   function openLangPicker(firstRun) {
     $("#langGrid").innerHTML = LANGS.map((L) => `<button class="lang-card ${L.code === S.lang ? "selected" : ""}"
         data-code="${L.code}" ${L.ready ? "" : "disabled"} lang="${L.code}">
-        <span class="native">${esc(L.native)}</span><span class="eng">${esc(L.english)}</span>
-        ${L.ready ? `<span class="sample">${esc(L.sample)}</span>` : ""}
-        ${L.beta ? `<span class="tag">${esc((I18N[L.code] || I18N.en).beta)}</span>` : ""}
-        ${L.ready ? "" : `<span class="tag">${esc(t("soon"))}</span>`}</button>`).join("");
+        <span class="native">${esc(L.english)}</span>
+        ${L.ready ? `<span class="sample">${esc(L.example || L.sample)}</span>` : ""}
+        ${L.beta ? `<span class="tag">beta</span>` : ""}
+        ${L.ready ? "" : `<span class="tag">coming soon</span>`}</button>`).join("");
     $("#langGrid").querySelectorAll(".lang-card:not([disabled])").forEach((b) =>
       b.addEventListener("click", () => chooseLanguage(b.dataset.code)));
     $("#langClose").hidden = !!firstRun;

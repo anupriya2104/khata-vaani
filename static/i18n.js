@@ -1,11 +1,11 @@
 /* UI text in every supported shop language. The voice replies come from the server (app/replies.py)
    in the same language, so what the shopkeeper reads and hears always match. */
 window.BK_LANGS = [
-  { code: "hi", native: "हिंदी", english: "Hindi", bcp: "hi-IN", sample: "“अनूप को डेढ़ सौ उधार”", ready: true },
-  { code: "en", native: "English", english: "English", bcp: "en-IN", sample: "“Anup took 150 on credit”", ready: true },
-  { code: "ta", native: "தமிழ்", english: "Tamil", bcp: "ta-IN", sample: "“அனுப் 150 கடன்”", ready: true, beta: true },
-  { code: "mr", native: "मराठी", english: "Marathi", bcp: "mr-IN", sample: "“अनुपला दीडशे उधार”", ready: true, beta: true },
-  { code: "bn", native: "বাংলা", english: "Bengali", bcp: "bn-IN", sample: "“অনুপকে দেড়শো টাকা ধার”", ready: true, beta: true },
+  { code: "hi", native: "हिंदी", english: "Hindi", bcp: "hi-IN", sample: "“अनूप को डेढ़ सौ उधार”", example: "“Anup ko dedh sau udhaar”", ready: true },
+  { code: "en", native: "English", english: "English", bcp: "en-IN", sample: "“Anup took 150 on credit”", example: "“Anup took 150 on credit”", ready: true },
+  { code: "ta", native: "தமிழ்", english: "Tamil", bcp: "ta-IN", sample: "“அனுப் 150 கடன்”", example: "“Anup 150 kadan”", ready: true, beta: true },
+  { code: "mr", native: "मराठी", english: "Marathi", bcp: "mr-IN", sample: "“अनुपला दीडशे उधार”", example: "“Anupla deedshe udhaar”", ready: true, beta: true },
+  { code: "bn", native: "বাংলা", english: "Bengali", bcp: "bn-IN", sample: "“অনুপকে দেড়শো টাকা ধার”", example: "“Anupke dedsho taka dhaar”", ready: true, beta: true },
   { code: "te", native: "తెలుగు", english: "Telugu", ready: false },
   { code: "kn", native: "ಕನ್ನಡ", english: "Kannada", ready: false },
 ];
