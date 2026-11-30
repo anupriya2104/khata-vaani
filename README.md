@@ -98,8 +98,9 @@ These numbers are on typed transcripts. Real speech was tested with Wispr Flow d
 |---|---|
 | Fresh round: 10 unseen phrases, never tuned on | **6/10 fully correct** on the first try; **amount correct 9/10** |
 | Earlier round: 20 phrases, used to find and fix misses | 60% → 90% after fixes (tuned on, so not a fair measure on its own) |
-| Second fresh round: 15 new phrases; 9 customers already had accounts and their names were in Wispr's dictionary | **13/15 fully correct**; customer 15/15; amount 15/15 
-| Every miss in the first fresh round became a question or a visible read-back before saving. For example, Wispr heard "dedh hazaar" as "10,000", and the app read back ₹10,000 for the shopkeeper to reject. Nothing is saved without a spoken "haan".
+| Second fresh round: 15 new phrases; 9 customers already had accounts and their names were in Wispr's dictionary | **13/15 fully correct**; customer 15/15; amount 15/15 |
+
+Every miss in the first fresh round became a question or a visible read-back before saving. For example, Wispr heard "dedh hazaar" as "10,000", and the app read back ₹10,000 for the shopkeeper to reject. Nothing is saved without a spoken "haan".
 Reports: `eval/REPORT_wispr_final.md`, `eval/REPORT_wispr_round2.md`, `eval/REPORT_wispr_round3.md`. Recorded-audio testing with Sarvam STT
 (`eval/run_stt_eval.py`) has not been run yet.
 
