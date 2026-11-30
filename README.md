@@ -7,6 +7,7 @@ The app reads the entry back in the same language and saves it only after a spok
 
 Built for **India Runs on Voice** (Scaler × Wispr Flow), Small business track.
 
+**▶ Demo video:** https://youtu.be/i4tM-flPsFE · **Live app:** https://khata-vaani.onrender.com (free hosting: the first load can take about a minute; open it in Chrome and allow the microphone)
 
 <p align="center"><img src="docs/demo.gif" alt="Saying 'Ramesh ne 500 rupaye diye': the app reads it back, the shopkeeper says haan, and the balance updates" width="300"></p>
 
@@ -135,6 +136,7 @@ tests/           pytest: numbers, ledger rules, dialogue flows
 ```
 
 ```bash
+# Without Docker you need Python 3.10 or newer
 pip install -r requirements.txt pytest && python -m pytest -q tests     # 32 tests
 uvicorn app.main:app --port 3000 --reload                               # dev server without Docker
 ```
