@@ -155,4 +155,4 @@ Real Wispr transcripts shaped the parser: for example, Flow writes "do sau" as "
 - Speech recognition (Wispr Flow, browser, or Sarvam) needs internet. A shopkeeper we visited asked for offline use; it is the first item on our roadmap.
 - New customers take three extra steps (name, phone, nickname). Making this faster at a busy counter is next.
 
-Team: Ajeet Kumar and Anu Priya.
+Team: Ctrl Alt Victory by Ajeet Kumar and Anu Priya.
