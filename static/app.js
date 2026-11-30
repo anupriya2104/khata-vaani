@@ -22,7 +22,7 @@
   const LANG_BCP = { hi: "hi-IN", en: "en-IN", ta: "ta-IN", mr: "mr-IN", bn: "bn-IN" };
   const LANGS = window.BK_LANGS;
   const I18N = window.BK_I18N;
-  const uiLang = () => (I18N[S.lang] ? S.lang : "hi");
+  const uiLang = () => (I18N[S.lang] ? S.lang : "en");
   const t = (k, vars) => {
     let v = (I18N[uiLang()] || {})[k] ?? I18N.hi[k] ?? k;
     if (vars) for (const [a, b] of Object.entries(vars)) v = v.replace("{" + a + "}", b);
