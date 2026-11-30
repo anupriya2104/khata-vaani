@@ -14,7 +14,7 @@ from . import lexicon as L
 from .numbers import find_phone, parse_numbers, pick_amount, pick_quantity
 from .textnorm import has_bengali, has_devanagari, has_tamil, normalize, phonetic_key
 
-STRONG_RECEIVED = L._n(["mil", "मिल", "jama", "chukaye", "chukaya", "chukai", "lautaye", "lautaya", "wapas", "wapis", "vapas",
+STRONG_RECEIVED = L._n(["mil", "मिल", "jama", "chukaye", "chaukaye", "chukaya", "chukai", "lautaye", "lautaya", "wapas", "wapis", "vapas",
                         "paid", "pays", "pay", "returned", "repaid", "deposited", "received", "mile", "mila",
                         "cleared", "bhare", "bhara", "जमा", "चुकाए", "चुकाया", "लौटाए", "लौटाया", "वापस", "मिले",
                         "मिला", "भरे", "kattinaar", "kattinanga", "kattunaanga", "vanthathu", "vandhuchu", "vanthuchu",

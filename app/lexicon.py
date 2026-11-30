@@ -177,7 +177,7 @@ RECEIVED_VERBS = _n([
     "கொடுத்தார்", "கொடுத்தாங்க", "கொடுத்தார்கள்", "தந்தார்", "தந்தாங்க", "கட்டினார்", "கட்டினாங்க", "வந்தது", "வந்துச்சு",
 ])
 GIVEN_WORDS = _n([
-        "udhaar", "udhar", "udha", "kaudha", "kaudhaar", "kaudhar", "kowdha", "kodha", "udhaari", "udhari", "udaar", "udar", "उधार", "उधारी", "उधर", "उदार",
+        "udhaar", "udhar", "udha", "kaudha", "kaudhaar", "kaudhar","kowdha", "kodha", "samanudhaar", "saamanudhaar", "dudhaar", "doodhudhaar", "teludha", "teludhaar", "udhaari", "udhari", "udaar", "udar", "उधार", "उधारी", "उधर", "उदार",
     "credit", "khata", "khate", "khaate", "khaata", "खाता", "खाते",
     "likh", "likho", "likhna", "likhdo", "likhiye", "लिख", "लिखो", "लिखिए", "लिखना",
     "borrowed", "borrow", "owes", "owe", "loan",
