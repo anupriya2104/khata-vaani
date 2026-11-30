@@ -7,6 +7,13 @@ The app reads the entry back in the same language and saves it only after a spok
 
 Built for **India Runs on Voice** (Scaler × Wispr Flow), Small business track.
 
+
+<p align="center"><img src="docs/demo.gif" alt="Saying 'Ramesh ne 500 rupaye diye': the app reads it back, the shopkeeper says haan, and the balance updates" width="300"></p>
+
+| Speak, hear it back, confirm | Customer accounts | Append-only ledger |
+|---|---|---|
+| ![Bolo tab: 'Anup ko dedh sau ka udhaar' read back as Anup ₹150, balance ₹450 to ₹600, with confirm buttons](docs/screen-bolo.png) | ![Khate tab: five customers with their balances](docs/screen-khate.png) | ![Bahi tab: entries newest first, marked as unchangeable](docs/screen-bahi.png) |
+
 ## Run it (one command, no keys needed)
 
 ```bash
