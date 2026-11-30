@@ -1,0 +1,16 @@
+file,text,customer,amount,type
+r01,Bablu ko teen sau pachaas ka udhaar likh do,Bablu,350,credit_given
+r02,Kamla ne do sau rupaye wapas kiye,Kamla,200,credit_received
+r03,Rinku ko dedh sau ka chawal udhaar,Rinku,150,credit_given
+r04,Ramesh ne saade saat sau jama kiye,Ramesh,750,credit_received
+r05,Pappu ko paune teen sau ka udhaar,Pappu,275,credit_given
+r06,Meena paid 400,Meena,400,credit_received
+r07,Sonu ko assi rupaye ka doodh udhaar,Sonu,80,credit_given
+r08,Lakshmi ne ek hazaar lautaye,Lakshmi,1000,credit_received
+r09,Anup ko dhai sau ka saamaan udhaar diya,Anup,250,credit_given
+r10,Chhotu ko sava do sau ka udhaar,Chhotu,225,credit_given
+r11,Sunita ne paanch sau diye,Sunita,500,credit_received
+r12,Deepak took 600 on credit,Deepak,600,credit_given
+r13,Firoz ko sattar rupaye udhaar,Firoz,70,credit_given
+r14,Bablu ne dedh hazaar chukaye,Bablu,1500,credit_received
+r15,Kamla ko saade chaar sau ka tel udhaar,Kamla,450,credit_given
