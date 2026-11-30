@@ -95,15 +95,16 @@ def _one(sql: str, args: tuple = ()):
 
 
 def reset_demo() -> None:
-    """Recreate the database file (the triggers forbid deleting rows, by design)."""
-    global _conn
+    """Start the demo data again.
+
+    The triggers forbid deleting rows (by design), so the tables are dropped and rebuilt on the
+    same connection. Deleting the database file instead fails on Windows while it is still open."""
     with _lock:
-        if _conn is not None:
-            _conn.close()
-            _conn = None
-        if os.path.exists(DB_PATH):
-            os.remove(DB_PATH)
-        db()
+        conn = db()
+        # DROP TABLE does not fire the no-delete trigger; entries first (it references customers)
+        conn.executescript("DROP TABLE IF EXISTS entries; DROP TABLE IF EXISTS customers;" + SCHEMA)
+        seed_demo(conn)
+        conn.commit()
 
 
 # ----------------------------------------------------------------- customers
