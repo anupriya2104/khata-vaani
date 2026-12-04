@@ -234,3 +234,58 @@ main { flex: 1; padding: 4px 14px 270px; }
 html:lang(ta) .top h1 { font: 600 22px/1.1 "Noto Sans Tamil", var(--font); }
 html:lang(bn) .top h1 { font: 800 23px/1.1 "Noto Sans Bengali", var(--font); }
 html:lang(en) .top h1 { font: 800 24px/1 var(--font); letter-spacing: .2px; }
+
+/* shop profile in settings */
+.sheet-sub { margin: 16px 0 8px; font-size: 16px; }
+.profile-card { display: flex; gap: 12px; align-items: center; background: var(--card); border-radius: 14px; padding: 10px; margin-bottom: 8px; box-shadow: var(--shadow); }
+.profile-card img { width: 96px; height: 96px; border-radius: 8px; background: #fff; image-rendering: pixelated; flex: none; }
+.profile-card .name { font-weight: 700; font-size: 17px; }
+.profile-card .sub { font-size: 14px; color: var(--ink-2); word-break: break-all; }
+.err-line { display: block; color: var(--sindoor); font-size: 14px; min-height: 18px; }
+#logoutBtn { margin-top: 8px; }
+
+/* shop counter: bill, stock */
+.today { gap: 12px; }
+.bill .body { padding: 6px 14px 10px; }
+.bill-meta { font-size: 12px; color: var(--muted); }
+.bill-lines { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; margin-top: 4px; }
+.bill-lines td { padding: 6px 0; border-bottom: 1px dashed rgba(29,39,64,.15); vertical-align: top; }
+.bill-lines td.n { width: 22px; color: var(--muted); font-size: 13px; }
+.bill-lines td.r { text-align: right; white-space: nowrap; font-weight: 700; padding-left: 8px; }
+.bill-lines .sub { font-size: 12px; color: var(--muted); }
+.bill-lines .warn { font-size: 12px; color: #a06a00; }
+.bill-total { display: flex; justify-content: space-between; align-items: baseline; padding-top: 8px; }
+.bill-total b { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.pay-line { margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: var(--green-soft); font-size: 14px; }
+.pay-line.due { background: var(--red-soft); }
+.pay-btns button { flex: 1 1 30%; }
+.pay-btns .cashb { background: var(--green); color: #fff; border-color: var(--green); }
+.pay-btns .upib { background: #3b3f9c; color: #fff; border-color: #3b3f9c; }
+.pay-btns .udhb { background: var(--sindoor); color: #fff; border-color: var(--sindoor); }
+.cust-pick { display: flex; gap: 8px; padding: 0 14px 12px; }
+.cust-pick select { flex: 1; font: inherit; padding: 9px 10px; border-radius: 10px; border: 1px solid rgba(29,39,64,.25); background: #fff; }
+.pill.bill { background: var(--haldi-soft); color: #7a5300; }
+.pill.stock { background: #e3ecfb; color: #2b4a8a; }
+.sales-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 8px 0 4px; }
+.sales-strip div { background: var(--card); border-radius: 12px; padding: 8px; box-shadow: var(--shadow); text-align: center; }
+.sales-strip small { display: block; font-size: 11px; color: var(--muted); }
+.sales-strip b { font-size: 15px; font-variant-numeric: tabular-nums; }
+.search { width: 100%; font: inherit; padding: 9px 12px; border-radius: 12px; border: 1px solid rgba(29,39,64,.2); margin: 4px 0 8px; background: #fff; }
+.stock-qty { text-align: right; white-space: nowrap; }
+.stock-qty b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.stock-qty.low b { color: var(--sindoor); }
+.stock-qty small { display: block; font-size: 11px; color: var(--muted); }
+.row .plus { border: 1px solid rgba(30,122,76,.4); background: var(--green-soft); color: var(--green); border-radius: 10px; width: 38px; height: 38px; font-size: 20px; font-weight: 700; margin-left: 8px; }
+.tag-low { font-size: 11px; background: var(--red-soft); color: var(--sindoor); padding: 1px 6px; border-radius: 6px; margin-left: 6px; }
+.stockbox { border: 1px dashed rgba(29,39,64,.25); border-radius: 12px; padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 8px; }
+.stockbox legend { font-size: 13px; color: var(--ink-2); padding: 0 4px; }
+.moves { font-size: 13px; color: var(--ink-2); margin-top: 8px; }
+.moves div { display: flex; justify-content: space-between; border-bottom: 1px dotted rgba(0,0,0,.1); padding: 4px 0; }
+.bill-row .sub b { color: var(--ink-2); }
+.bill-row.voided .amt, .bill-row.voided .name { text-decoration: line-through; opacity: .55; }
+.msg.receipt-msg { background: #fffdf2; border-style: dashed; font-size: 14px; white-space: pre-line; }
+.msg.receipt-msg a { display: inline-block; margin-top: 6px; }
+.row.clickable-bill { cursor: pointer; }
+.grid2 > * { min-width: 0; }
+.mform input, .mform select { width: 100%; min-width: 0; }
+.stockbox { min-width: 0; }

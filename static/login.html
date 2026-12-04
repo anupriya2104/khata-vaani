@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#7a1f12">
+  <title>लॉग इन · Khata Vaani</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;700;800&family=Noto+Sans+Tamil:wght@400;600&family=Noto+Sans+Bengali:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/login.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%237a1f12'/><text x='50' y='68' font-size='54' text-anchor='middle' fill='%23f6c453'>ख</text></svg>">
+</head>
+<body>
+<main class="auth">
+  <header class="auth-top">
+    <div class="brand"><span class="brand-mark">ख</span>
+      <div><h1>खाता वाणी</h1><p data-t="tagline">बोलकर उधार लिखें</p></div></div>
+    <div class="ui-lang" role="group" aria-label="Language">
+      <button type="button" data-ui="hi" class="on">हिंदी</button><button type="button" data-ui="en">English</button>
+    </div>
+  </header>
+
+  <ol class="steps" aria-label="Steps">
+    <li data-step="phone" class="on"><span>1</span><b data-t="s_phone">मोबाइल</b></li>
+    <li data-step="otp"><span>2</span><b data-t="s_otp">OTP</b></li>
+    <li data-step="setup"><span>3</span><b data-t="s_setup">दुकान</b></li>
+  </ol>
+
+  <!-- 1. mobile number -->
+  <section class="card screen" id="phoneScreen">
+    <h2 data-t="phone_h">अपने मोबाइल नंबर से शुरू करें</h2>
+    <p class="muted" data-t="phone_sub">हम इस नंबर पर एक OTP भेजेंगे। पुरानी दुकान हो तो सीधे लॉग इन, नई हो तो दुकान जोड़ें।</p>
+    <form id="phoneForm" novalidate>
+      <label class="field"><span data-t="mobile">मोबाइल नंबर</span>
+        <div class="prefixed"><span class="prefix">+91</span>
+          <input id="mobile" name="mobile" type="tel" inputmode="numeric" autocomplete="tel-national"
+                 maxlength="16" placeholder="98765 43210" required aria-describedby="mobileErr"></div>
+        <small class="err" id="mobileErr" role="alert"></small>
+      </label>
+      <div id="recaptcha"></div>
+      <button class="primary" id="sendBtn" type="submit" data-t="send_otp">OTP भेजें</button>
+    </form>
+    <div class="or" id="demoBox" hidden><span data-t="or">या</span>
+      <button class="ghost" id="demoBtn" type="button" data-t="demo">डेमो दुकान देखें (बिना OTP)</button>
+      <small class="muted" data-t="demo_sub">जजों और जाँच के लिए: पहले से भरे ग्राहकों वाली नमूना दुकान।</small>
+    </div>
+    <p class="fine" data-t="privacy">आपका नंबर सिर्फ़ लॉग इन के लिए है। हम इसे किसी को नहीं देते।</p>
+  </section>
+
+  <!-- 2. OTP -->
+  <section class="card screen" id="otpScreen" hidden>
+    <h2 data-t="otp_h">OTP डालें</h2>
+    <p class="muted"><span data-t="otp_sent">6 अंकों का OTP भेजा गया</span> <b id="otpTo"></b>
+      <button class="link" id="changeNum" type="button" data-t="change">नंबर बदलें</button></p>
+    <div class="demo-otp" id="demoOtp" hidden role="status"></div>
+    <form id="otpForm" novalidate>
+      <label class="field"><span data-t="otp">OTP</span>
+        <input id="otp" name="otp" class="otp" type="text" inputmode="numeric" autocomplete="one-time-code"
+               pattern="[0-9]{6}" maxlength="6" placeholder="••••••" required aria-describedby="otpErr">
+        <small class="err" id="otpErr" role="alert"></small>
+      </label>
+      <button class="primary" id="verifyBtn" type="submit" data-t="verify">जाँचें और आगे बढ़ें</button>
+    </form>
+    <p class="resend"><button class="link" id="resendBtn" type="button" disabled></button></p>
+  </section>
+
+  <!-- 3. shop details (new shops only) -->
+  <section class="card screen" id="setupScreen" hidden>
+    <h2 data-t="setup_h">अपनी दुकान जोड़ें</h2>
+    <p class="muted"><span data-t="setup_sub">नंबर जाँच लिया गया:</span> <b id="setupMobile"></b>. <span data-t="star_note">* वाले सभी ज़रूरी हैं।</span></p>
+    <form id="setupForm" novalidate>
+      <label class="field"><span><span data-t="owner">आपका नाम</span> *</span>
+        <input id="owner_name" name="owner_name" autocomplete="name" maxlength="50" required data-tph="owner_ph" placeholder="जैसे सुनील पासवान">
+        <small class="err" data-err="owner_name" role="alert"></small></label>
+
+      <label class="field"><span><span data-t="shop">दुकान का नाम</span> *</span>
+        <input id="shop_name" name="shop_name" autocomplete="organization" maxlength="60" required data-tph="shop_ph" placeholder="जैसे सुनील जनरल स्टोर">
+        <small class="err" data-err="shop_name" role="alert"></small></label>
+
+      <fieldset class="field"><legend><span data-t="lang">ऐप की भाषा</span> *</legend>
+        <small class="muted" data-t="lang_sub">ऐप इसी भाषा में सुनेगा, बोलेगा और लिखेगा। बाद में बदल सकते हैं।</small>
+        <div class="lang-grid" id="langGrid" role="radiogroup"></div>
+        <small class="err" data-err="lang" role="alert"></small></fieldset>
+
+      <label class="field"><span><span data-t="city">शहर / इलाका</span> <i data-t="optional">(ज़रूरी नहीं)</i></span>
+        <input id="city" name="city" autocomplete="address-level2" maxlength="60" data-tph="city_ph" placeholder="जैसे कंकड़बाग, पटना">
+        <small class="err" data-err="city" role="alert"></small></label>
+
+      <label class="field"><span><span data-t="email">ईमेल</span> <i data-t="optional">(ज़रूरी नहीं)</i></span>
+        <input id="email" name="email" type="email" inputmode="email" autocomplete="email" maxlength="254" placeholder="name@example.com">
+        <small class="err" data-err="email" role="alert"></small></label>
+
+      <div class="upi-box">
+        <label class="field"><span><span data-t="upi">UPI ID (पैसे लेने के लिए)</span> *</span>
+          <input id="upi_id" name="upi_id" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="120"
+                 data-tph="upi_ph" placeholder="जैसे 98765xxxxx@ybl या name@okicici" required aria-describedby="upiHint">
+          <small class="muted" id="upiHint" data-t="upi_hint">PhonePe, Google Pay, Paytm या BHIM में "मेरा UPI ID" में मिलेगा।</small>
+          <small class="err" data-err="upi_id" role="alert"></small></label>
+        <div class="qr-preview" id="qrPreview" aria-live="polite">
+          <div class="qr-empty" data-t="qr_empty">UPI ID डालते ही यहाँ आपका QR बनेगा</div>
+          <img id="qrImg" alt="" hidden width="180" height="180">
+          <small class="muted" id="qrNote" hidden data-t="qr_note">अपने फ़ोन के UPI ऐप से यह QR स्कैन करें: वहाँ आपका नाम दिखे तो UPI ID सही है।</small>
+        </div>
+        <label class="check"><input type="checkbox" id="upi_confirmed" required>
+          <span data-t="upi_confirm">यह UPI ID मेरी है, और मैंने QR स्कैन करके जाँच लिया है।</span> *</label>
+        <small class="err" data-err="upi_confirmed" role="alert"></small>
+      </div>
+
+      <label class="check"><input type="checkbox" id="accept_terms" required>
+        <span data-t="terms">मुझे मंज़ूर है: ग्राहकों का हिसाब इस दुकान के खाते में सेव होगा, और रिमाइंडर कभी अपने-आप नहीं जाएँगे।</span> *</label>
+      <small class="err" data-err="accept_terms" role="alert"></small>
+
+      <small class="err big" id="setupErr" role="alert"></small>
+      <button class="primary" id="setupBtn" type="submit" data-t="start">दुकान शुरू करें</button>
+    </form>
+  </section>
+</main>
+<div class="toast" id="toast" role="status"></div>
+<script src="/static/i18n.js"></script>
+<script src="/static/login.js"></script>
+</body>
+</html>

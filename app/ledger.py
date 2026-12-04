@@ -9,6 +9,7 @@ Money is stored in paise (integers) to avoid float errors.
 """
 from __future__ import annotations
 
+import contextvars
 import os
 import sqlite3
 import threading
@@ -19,9 +20,60 @@ from .textnorm import phonetic_key
 DB_PATH = os.environ.get("DB_PATH", os.path.join(os.path.dirname(__file__), "..", "data", "khatavaani.db"))
 _lock = threading.RLock()
 
+# Every customer and entry belongs to one shop. The web layer sets the signed-in shop for each
+# request; every query below reads it, so one shop can never see another shop's khata.
+# Shop 1 is the demo shop (and the default for scripts and tests).
+DEMO_SHOP_ID = 1
+CURRENT_SHOP: contextvars.ContextVar[int] = contextvars.ContextVar("current_shop", default=DEMO_SHOP_ID)
+
+
+def shop_id() -> int:
+    return CURRENT_SHOP.get()
+
+ACCOUNTS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS shops (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner_name  TEXT NOT NULL,
+    mobile      TEXT NOT NULL UNIQUE,
+    shop_name   TEXT NOT NULL,
+    lang        TEXT NOT NULL DEFAULT 'hi',
+    email       TEXT,
+    upi_id      TEXT NOT NULL,
+    city        TEXT,
+    is_demo     INTEGER NOT NULL DEFAULT 0,
+    device_hash TEXT,
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash  TEXT PRIMARY KEY,
+    shop_id     INTEGER NOT NULL REFERENCES shops(id),
+    created_at  TEXT NOT NULL,
+    expires_at  REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS otps (
+    mobile       TEXT PRIMARY KEY,
+    code_hash    TEXT,
+    expires_at   REAL NOT NULL DEFAULT 0,
+    attempts     INTEGER NOT NULL DEFAULT 0,
+    sends        TEXT NOT NULL DEFAULT '[]',
+    signup_hash  TEXT,
+    signup_until REAL NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS pay_links (
+    token        TEXT PRIMARY KEY,
+    shop_id      INTEGER NOT NULL REFERENCES shops(id),
+    customer_id  INTEGER NOT NULL REFERENCES customers(id),
+    amount_paise INTEGER NOT NULL,
+    created_at   TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+"""
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS customers (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    shop_id     INTEGER NOT NULL DEFAULT 1 REFERENCES shops(id),
     name        TEXT NOT NULL,
     nickname    TEXT,
     phone       TEXT,
@@ -31,6 +83,7 @@ CREATE TABLE IF NOT EXISTS customers (
 );
 CREATE TABLE IF NOT EXISTS entries (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    shop_id       INTEGER NOT NULL DEFAULT 1 REFERENCES shops(id),
     customer_id   INTEGER REFERENCES customers(id),
     type          TEXT NOT NULL CHECK (type IN ('sale','credit_given','credit_received','reversal')),
     amount_paise  INTEGER NOT NULL CHECK (amount_paise > 0),
@@ -42,7 +95,8 @@ CREATE TABLE IF NOT EXISTS entries (
     transcript    TEXT,
     source        TEXT,
     reverses_id   INTEGER UNIQUE REFERENCES entries(id),
-    created_at    TEXT NOT NULL
+    created_at    TEXT NOT NULL,
+    bill_id       INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_entries_customer ON entries(customer_id);
 CREATE TRIGGER IF NOT EXISTS entries_no_update BEFORE UPDATE ON entries
@@ -50,6 +104,80 @@ BEGIN SELECT RAISE(ABORT, 'ledger is append-only: entries cannot be updated'); E
 CREATE TRIGGER IF NOT EXISTS entries_no_delete BEFORE DELETE ON entries
 BEGIN SELECT RAISE(ABORT, 'ledger is append-only: entries cannot be deleted'); END;
 """
+
+STOCK_SCHEMA = """
+CREATE TABLE IF NOT EXISTS products (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    shop_id      INTEGER NOT NULL DEFAULT 1 REFERENCES shops(id),
+    category     TEXT NOT NULL,             -- salt, sugar, atta ... (what customers ask for)
+    brand        TEXT,                      -- Tata, Aashirvaad ... (NULL for loose goods)
+    name         TEXT NOT NULL,             -- display name, e.g. "Tata Salt"
+    size         REAL,                      -- pack size, e.g. 1 (kg), 500 (ml); NULL for loose
+    size_unit    TEXT,
+    unit         TEXT NOT NULL,             -- stock & selling unit: packet/piece/bottle, or kg/l when loose
+                                            -- no price: the shopkeeper says the price while billing
+    low_stock    REAL NOT NULL DEFAULT 5,
+    aliases      TEXT,                      -- extra spoken names, space separated
+    active       INTEGER NOT NULL DEFAULT 1,
+    created_at   TEXT NOT NULL,
+    updated_at   TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS bills (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    shop_id      INTEGER NOT NULL DEFAULT 1 REFERENCES shops(id),
+    customer_id  INTEGER REFERENCES customers(id),
+    total_paise  INTEGER NOT NULL CHECK (total_paise > 0),
+    paid_paise   INTEGER NOT NULL CHECK (paid_paise >= 0),
+    method       TEXT CHECK (method IN ('cash','upi')),   -- how the paid part came in
+    mode         TEXT NOT NULL CHECK (mode IN ('cash','upi','udhaar','part')),
+    language     TEXT,
+    transcript   TEXT,
+    source       TEXT,
+    created_at   TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS bill_lines (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    bill_id      INTEGER NOT NULL REFERENCES bills(id),
+    product_id   INTEGER REFERENCES products(id),
+    name         TEXT NOT NULL,
+    qty          REAL,
+    unit         TEXT,
+    line_paise   INTEGER NOT NULL CHECK (line_paise > 0)     -- the price the shopkeeper said
+);
+CREATE TABLE IF NOT EXISTS bill_voids (
+    bill_id      INTEGER PRIMARY KEY REFERENCES bills(id),
+    created_at   TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS stock_moves (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    shop_id      INTEGER NOT NULL DEFAULT 1 REFERENCES shops(id),
+    product_id   INTEGER NOT NULL REFERENCES products(id),
+    qty          REAL NOT NULL,             -- + stock in, - sold
+    kind         TEXT NOT NULL CHECK (kind IN ('purchase','sale','adjust','reversal')),
+    bill_id      INTEGER REFERENCES bills(id),
+    entry_id     INTEGER REFERENCES entries(id),
+    cost_paise   INTEGER,
+    note         TEXT,
+    reverses_id  INTEGER UNIQUE REFERENCES stock_moves(id),
+    created_at   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_moves_product ON stock_moves(product_id);
+CREATE TRIGGER IF NOT EXISTS moves_no_update BEFORE UPDATE ON stock_moves
+BEGIN SELECT RAISE(ABORT, 'stock book is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS moves_no_delete BEFORE DELETE ON stock_moves
+BEGIN SELECT RAISE(ABORT, 'stock book is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS bills_no_update BEFORE UPDATE ON bills
+BEGIN SELECT RAISE(ABORT, 'bills are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS bills_no_delete BEFORE DELETE ON bills
+BEGIN SELECT RAISE(ABORT, 'bills are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS lines_no_update BEFORE UPDATE ON bill_lines
+BEGIN SELECT RAISE(ABORT, 'bills are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS lines_no_delete BEFORE DELETE ON bill_lines
+BEGIN SELECT RAISE(ABORT, 'bills are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS voids_no_delete BEFORE DELETE ON bill_voids
+BEGIN SELECT RAISE(ABORT, 'bills are append-only'); END;
+"""
+SCHEMA = SCHEMA + STOCK_SCHEMA
 
 EFFECT_SIGN = {"credit_given": 1, "credit_received": -1, "sale": 0}
 
@@ -69,15 +197,55 @@ def connect() -> sqlite3.Connection:
 _conn: sqlite3.Connection | None = None
 
 
+def _migrate(conn: sqlite3.Connection) -> None:
+    """Older databases: rows from before shop accounts belong to the demo shop,
+    and entries from before billing get an empty bill_id."""
+    cols = [r[1] for r in conn.execute("PRAGMA table_info(entries)")]
+    if cols and "bill_id" not in cols:
+        conn.execute("ALTER TABLE entries ADD COLUMN bill_id INTEGER")
+    for table in ("customers", "entries", "products", "bills", "stock_moves"):
+        cols = [r[1] for r in conn.execute(f"PRAGMA table_info({table})")]
+        if cols and "shop_id" not in cols:
+            # SQLite refuses ADD COLUMN ... REFERENCES with a non-NULL default while foreign keys are on,
+            # so old databases get the column without the REFERENCES clause; every query filters by shop_id.
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN shop_id INTEGER NOT NULL DEFAULT 1")
+    shop_cols = [r[1] for r in conn.execute("PRAGMA table_info(shops)")]
+    if shop_cols and "device_hash" not in shop_cols:
+        conn.execute("ALTER TABLE shops ADD COLUMN device_hash TEXT")
+    for table in ("customers", "entries", "products", "bills", "stock_moves"):
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)).fetchone():
+            conn.execute(f"CREATE INDEX IF NOT EXISTS idx_{table}_shop ON {table}(shop_id)")
+    conn.commit()
+
+
+def ensure_demo_shop(conn: sqlite3.Connection) -> None:
+    """Shop 1 is the demo shop that judges can open without an OTP. Its UPI ID is a clearly fake one."""
+    if conn.execute("SELECT 1 FROM shops WHERE id = ?", (DEMO_SHOP_ID,)).fetchone():
+        return
+    now = _now()
+    conn.execute("""INSERT INTO shops(id, owner_name, mobile, shop_name, lang, email, upi_id, city, is_demo,
+                    created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,1,?,?)""",
+                 (DEMO_SHOP_ID, "Demo Owner", "9000000000",
+                  os.environ.get("SHOP_NAME", "").strip() or "Apna Kirana Store", "hi", None,
+                  "demo.kirana@khatavaani", "Patna", now, now))
+    conn.commit()
+
+
 def db() -> sqlite3.Connection:
     global _conn
     with _lock:
         if _conn is None:
             _conn = connect()
+            _conn.executescript(ACCOUNTS_SCHEMA)
             _conn.executescript(SCHEMA)
-            if _conn.execute("SELECT COUNT(*) FROM customers").fetchone()[0] == 0:
-                seed_demo(_conn)
+            _migrate(_conn)
+            ensure_demo_shop(_conn)
+            if _conn.execute("SELECT COUNT(*) FROM customers WHERE shop_id = ?", (DEMO_SHOP_ID,)).fetchone()[0] == 0:
+                seed_demo(_conn, DEMO_SHOP_ID)
+            if _conn.execute("SELECT COUNT(*) FROM products WHERE shop_id = ?", (DEMO_SHOP_ID,)).fetchone()[0] == 0:
+                seed_catalogue(_conn, DEMO_SHOP_ID)
         return _conn
+
 
 
 def _all(sql: str, args: tuple = ()) -> list:
@@ -94,17 +262,43 @@ def _one(sql: str, args: tuple = ()):
         return db().execute(sql, args).fetchone()
 
 
-def reset_demo() -> None:
-    """Start the demo data again.
+def reset_demo(target_shop: int = DEMO_SHOP_ID) -> None:
+    """Start the demo shop's data again. Other shops are never touched.
 
-    The triggers forbid deleting rows (by design), so the tables are dropped and rebuilt on the
-    same connection. Deleting the database file instead fails on Windows while it is still open."""
+    Entries are append-only, so the no-delete trigger is lifted only for this one statement on the
+    demo shop's rows, inside one transaction, and put straight back."""
     with _lock:
         conn = db()
-        # DROP TABLE does not fire the no-delete trigger; entries first (it references customers)
-        conn.executescript("DROP TABLE IF EXISTS entries; DROP TABLE IF EXISTS customers;" + SCHEMA)
-        seed_demo(conn)
+        row = conn.execute("SELECT is_demo FROM shops WHERE id = ?", (target_shop,)).fetchone()
+        if not row or not row[0]:
+            raise PermissionError("only the demo shop can be reset")
+        s = int(target_shop)
+        conn.execute("DELETE FROM pay_links WHERE shop_id = ?", (s,))
         conn.commit()
+        # Ledger, bills and stock are append-only. Only for the demo shop's own rows, inside one
+        # transaction, the no-delete triggers are lifted; SCHEMA below puts them straight back.
+        conn.executescript(f"""
+            BEGIN;
+            DROP TRIGGER IF EXISTS entries_no_delete;
+            DROP TRIGGER IF EXISTS moves_no_delete;
+            DROP TRIGGER IF EXISTS bills_no_delete;
+            DROP TRIGGER IF EXISTS lines_no_delete;
+            DROP TRIGGER IF EXISTS voids_no_delete;
+            DELETE FROM stock_moves WHERE shop_id = {s};
+            DELETE FROM bill_voids WHERE bill_id IN (SELECT id FROM bills WHERE shop_id = {s});
+            DELETE FROM bill_lines WHERE bill_id IN (SELECT id FROM bills WHERE shop_id = {s});
+            DELETE FROM entries WHERE shop_id = {s};
+            DELETE FROM bills WHERE shop_id = {s};
+            DELETE FROM products WHERE shop_id = {s};
+            DELETE FROM customers WHERE shop_id = {s};
+            COMMIT;""" + SCHEMA)
+        # with no other shop's data left, restart the id counters so demo ids stay 1..n
+        tables = ("customers", "entries", "products", "bills", "bill_lines", "stock_moves")
+        if all(not conn.execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone() for t in tables):
+            conn.execute(f"DELETE FROM sqlite_sequence WHERE name IN ({','.join('?' * len(tables))})", tables)
+            conn.commit()
+        seed_demo(conn, s)
+        seed_catalogue(conn, s)
 
 
 # ----------------------------------------------------------------- customers
@@ -124,7 +318,8 @@ def list_customers() -> list[dict]:
     rows = _all("""
         SELECT c.*, COALESCE(SUM(e.effect_paise), 0) AS bal, MAX(e.created_at) AS last_at
         FROM customers c LEFT JOIN entries e ON e.customer_id = c.id
-        GROUP BY c.id ORDER BY bal DESC, c.name""")
+        WHERE c.shop_id = ?
+        GROUP BY c.id ORDER BY bal DESC, c.name""", (shop_id(),))
     out = []
     for r in rows:
         d = dict(r)
@@ -135,20 +330,20 @@ def list_customers() -> list[dict]:
 
 
 def get_customer(cid: int) -> dict | None:
-    r = _one("SELECT * FROM customers WHERE id = ?", (cid,))
+    r = _one("SELECT * FROM customers WHERE id = ? AND shop_id = ?", (cid, shop_id()))
     return customer_row(r) if r else None
 
 
 def find_by_phone(phone: str) -> list[dict]:
-    return [customer_row(r) for r in _all("SELECT * FROM customers WHERE phone = ?", (phone,))]
+    return [customer_row(r) for r in _all("SELECT * FROM customers WHERE phone = ? AND shop_id = ?", (phone, shop_id()))]
 
 
 def create_customer(name: str, nickname: str | None = None, phone: str | None = None,
                     lang: str = "hi", verified: bool = True) -> dict:
     with _lock:
         cur = db().execute(
-            "INSERT INTO customers(name, nickname, phone, lang, verified, created_at) VALUES (?,?,?,?,?,?)",
-            (name.strip(), (nickname or "").strip() or None, phone, lang, 1 if verified else 0, _now()))
+            "INSERT INTO customers(shop_id, name, nickname, phone, lang, verified, created_at) VALUES (?,?,?,?,?,?,?)",
+            (shop_id(), name.strip(), (nickname or "").strip() or None, phone, lang, 1 if verified else 0, _now()))
         db().commit()
         return get_customer(cur.lastrowid)
 
@@ -160,10 +355,10 @@ def update_customer_contact(cid: int, phone: str | None = None, nickname: str | 
     if not c:
         return None
     with _lock:
-        db().execute("UPDATE customers SET phone = ?, nickname = ?, lang = ? WHERE id = ?",
+        db().execute("UPDATE customers SET phone = ?, nickname = ?, lang = ? WHERE id = ? AND shop_id = ?",
                      (phone if phone is not None else c["phone"],
                       nickname if nickname is not None else c["nickname"],
-                      lang or c["lang"], cid))
+                      lang or c["lang"], cid, shop_id()))
         db().commit()
     return get_customer(cid)
 
@@ -177,7 +372,8 @@ def match_keys(c: dict) -> list[str]:
 
 # ----------------------------------------------------------------- balances
 def balance(cid: int) -> float:
-    r = _one("SELECT COALESCE(SUM(effect_paise),0) FROM entries WHERE customer_id = ?", (cid,))
+    r = _one("SELECT COALESCE(SUM(effect_paise),0) FROM entries WHERE customer_id = ? AND shop_id = ?",
+             (cid, shop_id()))
     return r[0] / 100
 
 
@@ -186,9 +382,9 @@ def summary() -> dict:
     owing = [c for c in custs if c["balance"] > 0]
     today = datetime.now().date().isoformat()
     rows = _all("""SELECT type, COALESCE(SUM(amount_paise),0) AS s, COUNT(*) AS n FROM entries
-                           WHERE substr(created_at,1,10) = ? AND id NOT IN
+                           WHERE shop_id = ? AND substr(created_at,1,10) = ? AND id NOT IN
                              (SELECT reverses_id FROM entries WHERE reverses_id IS NOT NULL)
-                           AND type != 'reversal' GROUP BY type""", (today,))
+                           AND type != 'reversal' GROUP BY type""", (shop_id(), today))
     t = {r["type"]: (r["s"] / 100, r["n"]) for r in rows}
     return {
         "total_outstanding": round(sum(c["balance"] for c in owing), 2),
@@ -213,11 +409,13 @@ def add_entry(type_: str, amount: float, customer_id: int | None = None, item: s
         raise ValueError("amount must be positive")
     if type_ != "sale" and customer_id is None:
         raise ValueError("credit entries need a customer")
+    if customer_id is not None and not get_customer(customer_id):
+        raise ValueError("no such customer in this shop")
     with _lock:
         cur = db().execute(
-            """INSERT INTO entries(customer_id, type, amount_paise, effect_paise, item, quantity, unit,
-               language, transcript, source, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
-            (customer_id, type_, paise, EFFECT_SIGN[type_] * paise, item, quantity, unit, language,
+            """INSERT INTO entries(shop_id, customer_id, type, amount_paise, effect_paise, item, quantity, unit,
+               language, transcript, source, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (shop_id(), customer_id, type_, paise, EFFECT_SIGN[type_] * paise, item, quantity, unit, language,
              transcript, source, _now()))
         db().commit()
         return get_entry(cur.lastrowid)
@@ -226,7 +424,8 @@ def add_entry(type_: str, amount: float, customer_id: int | None = None, item: s
 def get_entry(eid: int) -> dict | None:
     r = _one("""SELECT e.*, c.name AS customer_name, c.nickname AS customer_nickname,
                 (SELECT r.id FROM entries r WHERE r.reverses_id = e.id) AS reversed_by
-                FROM entries e LEFT JOIN customers c ON c.id = e.customer_id WHERE e.id = ?""", (eid,))
+                FROM entries e LEFT JOIN customers c ON c.id = e.customer_id WHERE e.id = ? AND e.shop_id = ?""",
+             (eid, shop_id()))
     return _entry_dict(r) if r else None
 
 
@@ -240,20 +439,20 @@ def _entry_dict(r) -> dict:
 def list_entries(customer_id: int | None = None, limit: int = 100) -> list[dict]:
     q = """SELECT e.*, c.name AS customer_name, c.nickname AS customer_nickname,
            (SELECT r.id FROM entries r WHERE r.reverses_id = e.id) AS reversed_by
-           FROM entries e LEFT JOIN customers c ON c.id = e.customer_id"""
-    args: tuple = ()
+           FROM entries e LEFT JOIN customers c ON c.id = e.customer_id WHERE e.shop_id = ?"""
+    args: tuple = (shop_id(),)
     if customer_id is not None:
-        q += " WHERE e.customer_id = ?"
-        args = (customer_id,)
+        q += " AND e.customer_id = ?"
+        args += (customer_id,)
     q += " ORDER BY e.id DESC LIMIT ?"
     return [_entry_dict(r) for r in _all(q, args + (limit,))]
 
 
 def last_reversible_entry() -> dict | None:
     """Latest confirmed entry that is not itself a reversal and not already reversed."""
-    r = _one("""SELECT id FROM entries e WHERE type != 'reversal'
+    r = _one("""SELECT id FROM entries e WHERE shop_id = ? AND type != 'reversal'
                 AND NOT EXISTS (SELECT 1 FROM entries r WHERE r.reverses_id = e.id)
-                ORDER BY id DESC LIMIT 1""")
+                ORDER BY id DESC LIMIT 1""", (shop_id(),))
     return get_entry(r[0]) if r else None
 
 
@@ -267,16 +466,298 @@ def reverse_entry(eid: int, transcript: str | None = None, language: str | None 
         raise ValueError("already reversed")
     with _lock:
         cur = db().execute(
-            """INSERT INTO entries(customer_id, type, amount_paise, effect_paise, item, quantity, unit, language,
-               transcript, source, reverses_id, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
-            (orig["customer_id"], "reversal", orig["amount_paise"], -orig["effect_paise"], orig["item"],
+            """INSERT INTO entries(shop_id, customer_id, type, amount_paise, effect_paise, item, quantity, unit,
+               language, transcript, source, reverses_id, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (shop_id(), orig["customer_id"], "reversal", orig["amount_paise"], -orig["effect_paise"], orig["item"],
              orig["quantity"], orig["unit"], language, transcript, "undo", eid, _now()))
+        _reverse_moves("entry_id", eid)
         db().commit()
         return get_entry(cur.lastrowid)
 
 
+# ----------------------------------------------------------------- catalogue & stock
+PACK_UNITS = ("packet", "piece", "bottle")
+LOOSE_UNITS = ("kg", "l")
+
+
+def _product_dict(r) -> dict:
+    d = dict(r)
+    d["stock"] = round(d.pop("stock_qty", 0) or 0, 3)
+    d["loose"] = d["unit"] in LOOSE_UNITS
+    d["label"] = product_label(d)
+    d["low"] = d["stock"] <= d["low_stock"]
+    return d
+
+
+def product_label(p: dict) -> str:
+    """'Tata Salt 1 kg', 'Cheeni (loose)'."""
+    if p.get("size"):
+        return f"{p['name']} {p['size']:g} {'L' if p['size_unit'] == 'l' else p['size_unit']}"
+    return p["name"] + (" (loose)" if p["unit"] in LOOSE_UNITS else "")
+
+
+_PRODUCT_Q = """SELECT p.*, COALESCE((SELECT SUM(m.qty) FROM stock_moves m WHERE m.product_id = p.id), 0) AS stock_qty
+                FROM products p WHERE p.shop_id = ?"""
+
+
+def list_products(include_inactive: bool = False) -> list[dict]:
+    q = _PRODUCT_Q + ("" if include_inactive else " AND p.active = 1") + " ORDER BY p.category, p.name, p.size"
+    return [_product_dict(r) for r in _all(q, (shop_id(),))]
+
+
+def get_product(pid: int) -> dict | None:
+    r = _one(_PRODUCT_Q + " AND p.id = ?", (shop_id(), pid))
+    return _product_dict(r) if r else None
+
+
+def stock_of(pid: int) -> float:
+    r = _one("SELECT COALESCE(SUM(qty),0) FROM stock_moves WHERE product_id = ? AND shop_id = ?", (pid, shop_id()))
+    return round(r[0], 3)
+
+
+def _check_product(category: str, name: str, unit: str) -> None:
+    if not (category or "").strip() or not (name or "").strip():
+        raise ValueError("product needs a name and a category")
+    if unit not in PACK_UNITS + LOOSE_UNITS:
+        raise ValueError("unit must be packet, piece, bottle, kg or l")
+
+
+def create_product(category: str, name: str, unit: str, brand: str | None = None,
+                   size: float | None = None, size_unit: str | None = None, low_stock: float = 5,
+                   aliases: str | None = None, opening_stock: float = 0, cost: float | None = None) -> dict:
+    _check_product(category, name, unit)
+    with _lock:
+        cur = db().execute(
+            """INSERT INTO products(shop_id, category, brand, name, size, size_unit, unit, low_stock, aliases,
+               active, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,1,?,?)""",
+            (shop_id(), category.strip().lower(), (brand or "").strip() or None, name.strip(), size or None,
+             size_unit if size else None, unit, low_stock, (aliases or "").strip() or None,
+             _now(), _now()))
+        pid = cur.lastrowid
+        if opening_stock:
+            _insert_move(pid, opening_stock, "purchase", cost_paise=_paise(cost), note="opening stock")
+        db().commit()
+    return get_product(pid)
+
+
+def update_product(pid: int, **fields) -> dict | None:
+    """Price, name, alert level and spoken names are shop settings, not history, so they may change.
+    Stock itself only changes through stock moves."""
+    p = get_product(pid)
+    if not p:
+        return None
+    allowed = {"category", "brand", "name", "size", "size_unit", "unit", "low_stock", "aliases", "active"}
+    sets, args = [], []
+    for k, v in fields.items():
+        if v is None:
+            continue
+        if k in allowed:
+            sets.append(f"{k} = ?"); args.append(v)
+    if fields.get("unit") in LOOSE_UNITS:
+        sets.append("size = NULL, size_unit = NULL")     # loose goods have no pack size
+    if sets:
+        merged = dict(p, **{k: v for k, v in fields.items() if v is not None})
+        _check_product(merged["category"], merged["name"], merged["unit"])
+        with _lock:
+            db().execute(f"UPDATE products SET {', '.join(sets)}, updated_at = ? WHERE id = ? AND shop_id = ?",
+                         (*args, _now(), pid, shop_id()))
+            db().commit()
+    return get_product(pid)
+
+
+def _paise(v: float | None) -> int | None:
+    return int(round(float(v) * 100)) if v else None
+
+
+def _insert_move(pid: int, qty: float, kind: str, bill_id: int | None = None, entry_id: int | None = None,
+                 cost_paise: int | None = None, note: str | None = None, reverses_id: int | None = None) -> int:
+    cur = db().execute(
+        """INSERT INTO stock_moves(shop_id, product_id, qty, kind, bill_id, entry_id, cost_paise, note, reverses_id,
+           created_at) VALUES (?,?,?,?,?,?,?,?,?,?)""", (shop_id(), pid, qty, kind, bill_id, entry_id, cost_paise, note, reverses_id, _now()))
+    return cur.lastrowid
+
+
+def _reverse_moves(col: str, val: int) -> None:
+    """Write opposite stock moves for every unreversed move of a bill / entry (caller holds the lock)."""
+    rows = db().execute(f"""SELECT * FROM stock_moves m WHERE m.{col} = ? AND m.shop_id = ? AND m.kind != 'reversal'
+                            AND NOT EXISTS (SELECT 1 FROM stock_moves r WHERE r.reverses_id = m.id)""",
+                        (val, shop_id())).fetchall()
+    for m in rows:
+        _insert_move(m["product_id"], -m["qty"], "reversal", bill_id=m["bill_id"], entry_id=m["entry_id"],
+                     note="undo", reverses_id=m["id"])
+
+
+def add_stock(pid: int, qty: float, cost: float | None = None, note: str | None = None, kind: str = "purchase") -> dict:
+    """Goods arrived (qty > 0) or a count correction (kind='adjust', qty may be negative)."""
+    if not get_product(pid):
+        raise ValueError("no such product")
+    if not qty or (kind == "purchase" and qty <= 0):
+        raise ValueError("quantity must be positive")
+    with _lock:
+        mid = _insert_move(pid, float(qty), kind, cost_paise=_paise(cost), note=note)
+        db().commit()
+    return {"move_id": mid, "product": get_product(pid)}
+
+
+def sell_for_entry(pid: int, qty: float, entry_id: int) -> None:
+    """A khata entry for a catalogue item also takes the goods out of stock."""
+    if not get_product(pid):
+        raise ValueError("no such product")
+    with _lock:
+        _insert_move(pid, -abs(qty), "sale", entry_id=entry_id)
+        db().commit()
+
+
+def stock_moves(pid: int | None = None, limit: int = 100) -> list[dict]:
+    q = ("SELECT m.*, p.name AS product_name FROM stock_moves m JOIN products p ON p.id = m.product_id"
+         " WHERE m.shop_id = ?")
+    args: tuple = (shop_id(),)
+    if pid is not None:
+        q += " AND m.product_id = ?"
+        args += (pid,)
+    return [dict(r) for r in _all(q + " ORDER BY m.id DESC LIMIT ?", args + (limit,))]
+
+
+# ----------------------------------------------------------------- bills
+def save_bill(lines: list[dict], paid: float, method: str | None, customer_id: int | None = None,
+              language: str | None = None, transcript: str | None = None, source: str = "voice") -> dict:
+    """One sale with many items, saved together.
+
+    lines: [{product_id|None, name, qty, unit, amount}]   amount = the price the shopkeeper said
+    paid:  what the customer paid now (cash or UPI). The rest goes to the customer's khata as udhaar.
+    Writes the bill, its lines, a stock move per catalogue line, a `sale` entry for the money received
+    and a `credit_given` entry for the unpaid part, all in one transaction."""
+    if not lines:
+        raise ValueError("bill has no items")
+    if any(l.get("amount") is None for l in lines):
+        raise ValueError("every line needs a price")
+    total = sum(int(round(float(l["amount"]) * 100)) for l in lines)
+    paid_p = int(round(float(paid or 0) * 100))
+    if total <= 0 or any(float(l["amount"]) <= 0 for l in lines):
+        raise ValueError("every line needs a positive amount")
+    if paid_p < 0 or paid_p > total:
+        raise ValueError("paid must be between 0 and the bill total")
+    due = total - paid_p
+    if due and customer_id is None:
+        raise ValueError("udhaar needs a customer")
+    if paid_p and method not in ("cash", "upi"):
+        raise ValueError("method must be cash or upi")
+    mode = (method if not due else ("udhaar" if not paid_p else "part"))
+    if customer_id is not None and not get_customer(customer_id):
+        raise ValueError("no such customer in this shop")
+    if any(l.get("product_id") and not get_product(l["product_id"]) for l in lines):
+        raise ValueError("no such product in this shop")
+    sid = shop_id()
+    with _lock:
+        conn = db()
+        try:
+            cur = conn.execute("""INSERT INTO bills(shop_id, customer_id, total_paise, paid_paise, method, mode,
+                                  language, transcript, source, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                               (sid, customer_id, total, paid_p, method if paid_p else None, mode, language, transcript,
+                                source, _now()))
+            bid = cur.lastrowid
+            for l in lines:
+                lp = int(round(float(l["amount"]) * 100))
+                conn.execute("""INSERT INTO bill_lines(bill_id, product_id, name, qty, unit, line_paise)
+                                VALUES (?,?,?,?,?,?)""", (bid, l.get("product_id"), l["name"], l.get("qty"), l.get("unit"), lp))
+                if l.get("product_id") and l.get("qty"):
+                    _insert_move(l["product_id"], -float(l["qty"]), "sale", bill_id=bid)
+            label = f"Bill #{bid}"
+            n_items = len(lines)
+            item = f"{label} · {n_items} item" + ("s" if n_items > 1 else "")
+            if paid_p:
+                conn.execute("""INSERT INTO entries(shop_id, customer_id, type, amount_paise, effect_paise, item,
+                                language, transcript, source, created_at, bill_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+                             (sid, customer_id, "sale", paid_p, 0, item + (" · UPI" if method == "upi" else ""), language,
+                              transcript, "bill", _now(), bid))
+            if due:
+                conn.execute("""INSERT INTO entries(shop_id, customer_id, type, amount_paise, effect_paise, item,
+                                language, transcript, source, created_at, bill_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+                             (sid, customer_id, "credit_given", due, due, item, language, transcript, "bill", _now(), bid))
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+    return get_bill(bid)
+
+
+def get_bill(bid: int) -> dict | None:
+    r = _one("""SELECT b.*, c.name AS customer_name, c.nickname AS customer_nickname,
+                (SELECT v.created_at FROM bill_voids v WHERE v.bill_id = b.id) AS voided_at
+                FROM bills b LEFT JOIN customers c ON c.id = b.customer_id WHERE b.id = ? AND b.shop_id = ?""",
+             (bid, shop_id()))
+    if not r:
+        return None
+    d = dict(r)
+    d["total"], d["paid"] = d.pop("total_paise") / 100, d.pop("paid_paise") / 100
+    d["due"] = round(d["total"] - d["paid"], 2)
+    d["lines"] = []
+    for l in _all("SELECT * FROM bill_lines WHERE bill_id = ? ORDER BY id", (bid,)):
+        x = dict(l)
+        x["amount"] = x.pop("line_paise") / 100
+        d["lines"].append(x)
+    if d.get("customer_id"):
+        d["customer_label"] = label({"name": d["customer_name"], "nickname": d["customer_nickname"], "verified": 1})
+    return d
+
+
+def list_bills(limit: int = 50, today_only: bool = False) -> list[dict]:
+    q = "SELECT id FROM bills WHERE shop_id = ?"
+    args: tuple = (shop_id(),)
+    if today_only:
+        q += " AND substr(created_at,1,10) = ?"
+        args += (datetime.now().date().isoformat(),)
+    return [get_bill(r[0]) for r in _all(q + " ORDER BY id DESC LIMIT ?", args + (limit,))]
+
+
+def void_bill(bid: int, transcript: str | None = None, language: str | None = None) -> dict:
+    """Cancel a whole bill: reversal entries for its money, stock goes back on the shelf. Nothing is deleted."""
+    b = get_bill(bid)
+    if not b:
+        raise ValueError("no such bill")
+    if b["voided_at"]:
+        raise ValueError("bill already cancelled")
+    with _lock:
+        conn = db()
+        try:
+            conn.execute("INSERT INTO bill_voids(bill_id, created_at) VALUES (?,?)", (bid, _now()))
+            for e in conn.execute("""SELECT * FROM entries e WHERE bill_id = ? AND shop_id = ? AND type != 'reversal'
+                                     AND NOT EXISTS (SELECT 1 FROM entries r WHERE r.reverses_id = e.id)""",
+                                  (bid, shop_id())).fetchall():
+                conn.execute("""INSERT INTO entries(shop_id, customer_id, type, amount_paise, effect_paise, item,
+                                quantity, unit, language, transcript, source, reverses_id, created_at, bill_id)
+                                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                             (shop_id(), e["customer_id"], "reversal", e["amount_paise"], -e["effect_paise"], e["item"],
+                              e["quantity"], e["unit"], language, transcript, "undo", e["id"], _now(), bid))
+            _reverse_moves("bill_id", bid)
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+    return get_bill(bid)
+
+
+def sales_today() -> dict:
+    """Today's takings split by how the money came: cash, UPI, udhaar (bills + plain cash sales)."""
+    today = datetime.now().date().isoformat()
+    rows = _all("""SELECT b.* FROM bills b WHERE b.shop_id = ? AND substr(b.created_at,1,10) = ?
+                   AND NOT EXISTS (SELECT 1 FROM bill_voids v WHERE v.bill_id = b.id)""", (shop_id(), today))
+    out = {"bills": len(rows), "cash": 0.0, "upi": 0.0, "udhaar": 0.0, "total": 0.0}
+    for b in rows:
+        paid, due = b["paid_paise"] / 100, (b["total_paise"] - b["paid_paise"]) / 100
+        out["total"] += b["total_paise"] / 100
+        out[b["method"] or "cash"] += paid
+        out["udhaar"] += due
+    loose = _one("""SELECT COALESCE(SUM(amount_paise),0) FROM entries e WHERE shop_id = ? AND type = 'sale'
+                    AND bill_id IS NULL AND substr(created_at,1,10) = ?
+                    AND NOT EXISTS (SELECT 1 FROM entries r WHERE r.reverses_id = e.id)""", (shop_id(), today))[0] / 100
+    out["cash"] += loose
+    out["total"] += loose
+    return {k: round(v, 2) if isinstance(v, float) else v for k, v in out.items()}
+
+
 # ----------------------------------------------------------------- demo data
-def seed_demo(conn: sqlite3.Connection) -> None:
+def seed_demo(conn: sqlite3.Connection, target_shop: int = DEMO_SHOP_ID) -> None:
     """Five customers incl. two people both called Anu and a similar name (Anup)."""
     now = datetime.now()
     people = [
@@ -288,8 +769,8 @@ def seed_demo(conn: sqlite3.Connection) -> None:
     ]
     ids = []
     for i, (name, nick, phone, lang) in enumerate(people):
-        cur = conn.execute("INSERT INTO customers(name,nickname,phone,lang,verified,created_at) VALUES (?,?,?,?,1,?)",
-                           (name, nick, phone, lang, (now - timedelta(days=30 - i)).isoformat(timespec="seconds")))
+        cur = conn.execute("INSERT INTO customers(shop_id,name,nickname,phone,lang,verified,created_at) VALUES (?,?,?,?,?,1,?)",
+                           (target_shop, name, nick, phone, lang, (now - timedelta(days=30 - i)).isoformat(timespec="seconds")))
         ids.append(cur.lastrowid)
     history = [  # (customer index, type, rupees, item, qty, unit, days ago)
         (0, "credit_given", 180, "chawal", 2, "kg", 9),
@@ -305,8 +786,38 @@ def seed_demo(conn: sqlite3.Connection) -> None:
     ]
     for ci, t, rs, item, qty, unit, ago in history:
         paise = rs * 100
-        conn.execute("""INSERT INTO entries(customer_id,type,amount_paise,effect_paise,item,quantity,unit,language,
-                        transcript,source,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
-                     (ids[ci] if ci is not None else None, t, paise, EFFECT_SIGN[t] * paise, item, qty, unit, "hi",
+        conn.execute("""INSERT INTO entries(shop_id,customer_id,type,amount_paise,effect_paise,item,quantity,unit,
+                        language,transcript,source,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+                     (target_shop, ids[ci] if ci is not None else None, t, paise, EFFECT_SIGN[t] * paise, item, qty, unit, "hi",
                       None, "seed", (now - timedelta(days=ago)).isoformat(timespec="seconds")))
+    conn.commit()
+
+
+CATALOGUE = [
+    # category, brand, name, size, size_unit, unit, stock, low alert, aliases  (no prices: they are spoken)
+    ("salt", "Tata", "Tata Salt", 1, "kg", "packet", 24, 6, "tata namak टाटा"),
+    ("salt", "Annapurna", "Annapurna Salt", 1, "kg", "packet", 12, 6, "annapurna namak"),
+    ("atta", "Aashirvaad", "Aashirvaad Atta", 5, "kg", "packet", 8, 3, "ashirwad ashirvad aashirwad आशीर्वाद"),
+    ("oil", "Fortune", "Fortune Sunflower Oil", 1, "l", "packet", 10, 4, "fortune tel sunflower फॉर्च्यून"),
+    ("milk", "Amul", "Amul Taaza", 500, "ml", "packet", 20, 8, "amul doodh taaza अमूल"),
+    ("biscuit", "Parle", "Parle-G", None, None, "packet", 40, 10, "parle parleg पारले"),
+    ("noodles", "Maggi", "Maggi Noodles", 70, "g", "packet", 4, 10, "maggi मैगी"),
+    ("detergent", "Surf Excel", "Surf Excel", 1, "kg", "packet", 6, 3, "surf sarf excel सर्फ"),
+    ("soap", "Lux", "Lux Soap", 100, "g", "piece", 15, 5, "lux लक्स"),
+    ("tea", "Red Label", "Red Label Tea", 250, "g", "packet", 6, 3, "red label redlabel brooke bond रेड लेबल"),
+    ("sugar", None, "Cheeni", None, None, "kg", 50, 10, ""),
+    ("rice", None, "Chawal", None, None, "kg", 40, 10, ""),
+    ("dal", None, "Toor Dal", None, None, "kg", 15, 5, "arhar tuvar toor"),
+]
+
+
+def seed_catalogue(conn: sqlite3.Connection, target_shop: int = DEMO_SHOP_ID) -> None:
+    """A small demo shop: branded packs (two brands of salt) and loose goods sold by the kilo."""
+    now = (datetime.now() - timedelta(days=20)).isoformat(timespec="seconds")
+    for cat, brand, name, size, su, unit, stock, low, aliases in CATALOGUE:
+        cur = conn.execute("""INSERT INTO products(shop_id, category, brand, name, size, size_unit, unit, low_stock,
+                              aliases, active, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,1,?,?)""",
+                           (target_shop, cat, brand, name, size, su, unit, low, aliases or None, now, now))
+        conn.execute("""INSERT INTO stock_moves(shop_id, product_id, qty, kind, cost_paise, note, created_at)
+                        VALUES (?,?,?,?,?,?,?)""", (target_shop, cur.lastrowid, stock, "purchase", None, "opening stock", now))
     conn.commit()

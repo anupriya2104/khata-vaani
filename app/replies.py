@@ -196,6 +196,119 @@ for _k in T:
     T[_k]['mr'] = _MR[_k]
     T[_k]['bn'] = _BN[_k]
 
+# Shop counter: bills, stock. Hindi and English are written out; Marathi falls back to Hindi,
+# Tamil and Bengali to English, until native wording is added (see FALLBACK).
+B = {
+    "bill_added": {
+        "hi": "जोड़ा: {lines}। अब तक कुल {total}। और कुछ? पूरा हो तो 'बस' बोलिए।",
+        "en": "Added: {lines}. Total so far {total}. Anything else? Say 'done' when finished.",
+    },
+    "bill_added_short": {"hi": "जोड़ा: {lines}।", "en": "Added: {lines}."},
+    "bill_ask_price": {"hi": "{item} — कितने रुपये?", "en": "{item} — how much?"},
+    "bill_ask_qty": {"hi": "{item} — कितने {unit}?", "en": "{item} — how many {unit}?"},
+    "bill_total_now": {
+        "hi": "ठीक। अब तक कुल {total}। और कुछ? पूरा हो तो 'बस' बोलिए।",
+        "en": "OK. Total so far {total}. Anything else? Say 'done' when finished.",
+    },
+    "bill_updated": {
+        "hi": "बदला: {lines}। अब तक कुल {total}।", "en": "Updated: {lines}. Total so far {total}.",
+    },
+    "bill_short_warn": {
+        "hi": " स्टॉक में {name} सिर्फ़ {left} था — स्टॉक अपडेट कर लीजिए।",
+        "en": " Stock showed only {left} of {name} — please update the stock.",
+    },
+    "bill_unknown": {
+        "hi": " '{seg}' समझ नहीं आया — दाम के साथ बोलिए, जैसे 'धनिया 20'।",
+        "en": " Didn't catch '{seg}' — say it with a price, like 'coriander 20'.",
+    },
+    "bill_choose": {
+        "hi": "कौन सा {cat}? {options}। नंबर या ब्रांड बोलिए।", "en": "Which {cat}? {options}. Say the number or brand.",
+    },
+    "bill_removed": {
+        "hi": "{name} हटा दिया। अब कुल {total}।", "en": "Removed {name}. Total now {total}.",
+    },
+    "bill_empty": {
+        "hi": "बिल अभी खाली है। सामान बोलिए, जैसे 'टाटा नमक 2 पैकेट'।",
+        "en": "The bill is empty. Say an item, like 'Tata salt 2 packets'.",
+    },
+    "bill_help": {
+        "hi": "बिल चालू है (कुल {total})। और सामान बोलिए, 'बस' बोलिए, या 'बिल रद्द'।",
+        "en": "A bill is open (total {total}). Say more items, 'done', or 'cancel bill'.",
+    },
+    "bill_ask_pay": {
+        "hi": "कुल {total}, {n} सामान। पैसे कैसे — नकद, UPI, या उधार (किसके खाते में)?",
+        "en": "Total {total} for {n} items. How is it paid — cash, UPI, or udhaar (whose account)?",
+    },
+    "bill_ask_pay_cust": {
+        "hi": "कुल {total}, {n} सामान। {name} के खाते में उधार लिखूँ? या नकद / UPI बोलिए।",
+        "en": "Total {total} for {n} items. Put it on {name}'s account? Or say cash / UPI.",
+    },
+    "bill_ask_due_customer": {
+        "hi": "{paid} मिले। बाकी {due} किसके खाते में लिखूँ? नाम बोलिए।",
+        "en": "{paid} paid. Whose account gets the remaining {due}? Say the name.",
+    },
+    "bill_ask_customer": {
+        "hi": "उधार किसके खाते में लिखूँ? नाम बोलिए।", "en": "Whose account should the udhaar go to? Say the name.",
+    },
+    "pay_cash": {"hi": "पूरा नकद", "en": "all cash"},
+    "pay_upi": {"hi": "पूरा UPI से", "en": "all by UPI"},
+    "pay_udhaar": {"hi": "पूरा {name} के खाते में उधार (बाकी {old} से {new})",
+                   "en": "all on {name}'s account (balance {old} to {new})"},
+    "pay_part": {"hi": "{paid} {method}, बाकी {due} {name} के खाते में (बाकी {old} से {new})",
+                 "en": "{paid} by {method}, {due} on {name}'s account (balance {old} to {new})"},
+    "method_cash": {"hi": "नकद", "en": "cash"},
+    "method_upi": {"hi": "UPI", "en": "UPI"},
+    "bill_confirm": {
+        "hi": "बिल {total}: {pay}। सेव करूँ? 'हाँ' बोलिए।", "en": "Bill {total}: {pay}. Save it? Say yes.",
+    },
+    "bill_saved": {
+        "hi": "बिल #{id} सेव हो गया, {total}। स्टॉक घटा दिया।", "en": "Bill #{id} saved, {total}. Stock reduced.",
+    },
+    "bill_saved_due": {
+        "hi": " {name} का अब {bal} बाकी।", "en": " {name} now owes {bal}.",
+    },
+    "low_after": {
+        "hi": " कम बचा: {names}।", "en": " Running low: {names}.",
+    },
+    "bill_cancelled": {
+        "hi": "बिल रद्द। कुछ सेव नहीं हुआ।", "en": "Bill cancelled. Nothing was saved.",
+    },
+    "bill_change": {
+        "hi": "क्या बदलना है? सामान, दाम या पेमेंट बोलिए।", "en": "What should change? Say an item, a price or the payment.",
+    },
+    "void_confirm": {
+        "hi": "पिछला बिल #{id}: {total}, {n} सामान। पूरा बिल रद्द करूँ? सामान स्टॉक में वापस जाएगा, रिकॉर्ड मिटेगा नहीं।",
+        "en": "Last bill #{id}: {total}, {n} items. Cancel the whole bill? Goods go back to stock; the record stays.",
+    },
+    "bill_voided": {
+        "hi": "बिल #{id} रद्द हुआ, सामान स्टॉक में वापस।", "en": "Bill #{id} cancelled, goods back in stock.",
+    },
+    "stock_confirm": {
+        "hi": "स्टॉक आया: {lines}। सही है?", "en": "Stock in: {lines}. Correct?",
+    },
+    "stock_saved": {
+        "hi": "स्टॉक जुड़ गया। {lines}।", "en": "Stock updated. {lines}.",
+    },
+    "stock_need_qty": {
+        "hi": "{name} कितना आया? जैसे '{name} 20 पैकेट आया'।", "en": "How much {name} came in? Like '{name} 20 packets arrived'.",
+    },
+    "stock_unknown": {
+        "hi": "'{seg}' सामान की लिस्ट में नहीं है। 📦 स्टॉक टैब में 'नया सामान' से जोड़िए।",
+        "en": "'{seg}' is not in your product list. Add it from the 📦 Stock tab with 'New product'.",
+    },
+    "stock_left": {"hi": "{name}: {qty} बचा है{low}।", "en": "{name}: {qty} left{low}."},
+    "low_tag": {"hi": " (कम है, मँगा लीजिए)", "en": " (low, reorder)"},
+    "low_stock": {"hi": "कम स्टॉक: {lines}।", "en": "Running low: {lines}."},
+    "low_stock_none": {"hi": "सब सामान ठीक मात्रा में है, कुछ कम नहीं।", "en": "Nothing is running low."},
+    "sales_today": {
+        "hi": "आज {n} बिल, कुल बिक्री {total} — नकद {cash}, UPI {upi}, उधार {udhaar}।",
+        "en": "Today {n} bills, sales {total} — cash {cash}, UPI {upi}, udhaar {udhaar}.",
+    },
+    "stock_note": {"hi": " स्टॉक: {name} {qty} बचा।", "en": " Stock: {qty} of {name} left."},
+}
+T.update(B)
+FALLBACK = {"mr": "hi", "ta": "en", "bn": "en", "hi": "en", "en": "hi"}
+
 TYPE_WORD = {
     "credit_given": {"hi": "उधार", "en": "credit", "ta": "கடன்", "mr": "उधार", "bn": "ধার"},
     "credit_received": {"hi": "जमा", "en": "payment", "ta": "வரவு", "mr": "जमा", "bn": "জমা"},
@@ -265,6 +378,8 @@ def item_part(item: str | None, q: float | None, unit: str | None, lang: str) ->
 
 def render(key: str, lang: str, **ctx) -> dict:
     lang = lang if lang in LANGS else "hi"
+    if lang not in T[key]:
+        lang = FALLBACK[lang]     # say it in a language we have words for, and tell TTS which one
     tpl = T[key][lang]
     disp = {k: (money(v, lang) if isinstance(v, Money) else v) for k, v in ctx.items()}
     spk = {k: (money(v, lang, speak=True) if isinstance(v, Money) else v) for k, v in ctx.items()}

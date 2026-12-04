@@ -24,7 +24,8 @@
   const I18N = window.BK_I18N;
   const uiLang = () => (I18N[S.lang] ? S.lang : "en");
   const t = (k, vars) => {
-    let v = (I18N[uiLang()] || {})[k] ?? I18N.hi[k] ?? k;
+    const ul = uiLang();
+    let v = (I18N[ul] || {})[k] ?? ((ul === "ta" || ul === "bn") ? I18N.en[k] : undefined) ?? I18N.hi[k] ?? k;
     if (vars) for (const [a, b] of Object.entries(vars)) v = v.replace("{" + a + "}", b);
     return v;
   };
@@ -63,7 +64,12 @@
     });
     let data = null;
     try { data = await r.json(); } catch { /* non-json */ }
-    if (!r.ok) { const e = new Error((data && (data.detail || data.error)) || r.statusText); e.status = r.status; e.data = data; throw e; }
+    if (r.status === 401) { location.replace("/login"); throw new Error("login required"); }   // session ended
+    if (!r.ok) {
+      const firstErr = data && data.errors ? Object.values(data.errors)[0] : null;
+      const e = new Error(firstErr ? t("pe_" + firstErr) : (data && (data.detail || data.error)) || r.statusText);
+      e.status = r.status; e.data = data; throw e;
+    }
     return data;
   }
 
@@ -93,6 +99,9 @@
     const p = res && res.pending;
     S.state = res ? res.state : "idle";
     if (!p) { card.innerHTML = ""; return; }
+    if (p.kind === "bill") return renderBillCard(p);
+    if (p.kind === "stock") return renderStockCard(p);
+    if (p.kind === "confirm_void") return renderVoidCard(p);
 
     if (p.kind === "choose") {
       card.innerHTML = `<div class="receipt"><header><span class="who">${t("which_one")}</span></header>
@@ -157,6 +166,112 @@
       if (v) send(v, { typed: true });
     }));
   }
+  // ---------------------------------------------------------------- bill & stock cards
+  const UNIT_T = (u) => t("u_" + u) === "u_" + u ? (u || "") : t("u_" + u);
+  const qtyTxt = (q, u) => (q == null ? "" : `${+(+q).toFixed(3)} ${UNIT_T(u)}`.trim());
+  function lineRows(lines) {
+    return lines.map((l) => {
+      const rate = qtyTxt(l.qty, l.unit);
+      const warn = [l.need === "amount" ? `✎ ${t("say_price")}` : l.need === "qty" ? `✎ ${t("say_qty")}` : "",
+        l.short ? `⚠ ${t("stock_short")}` : ""].filter(Boolean).join(" · ");
+      return `<tr><td class="n">${l.n}</td><td><div>${esc(l.name)}</div>${rate ? `<div class="sub">${esc(rate)}</div>` : ""}
+        ${warn ? `<div class="warn">${esc(warn)}</div>` : ""}</td><td class="r">${l.amount == null ? `<span class="warn">₹ ?</span>` : inr(l.amount)}</td></tr>`;
+    }).join("");
+  }
+  function choiceBtns(ch) {
+    if (!ch) return "";
+    return `<div class="asking">${t("which_item")}</div>` + ch.options.map((o) => `<button class="ghost option-btn" data-say="${o.n}">
+      <span>${o.n}. ${esc(o.label)}</span><span class="muted">${esc(qtyTxt(o.stock, o.unit))}</span></button>`).join("");
+  }
+  function payLine(p) {
+    const pay = p.pay;
+    if (!pay || pay.paid == null) return "";
+    const due = Math.round((p.total - pay.paid) * 100) / 100;
+    if (due <= 0) return `<div class="pay-line">✓ ${pay.method === "upi" ? t("paid_upi") : t("paid_cash")}</div>`;
+    const who = esc(pay.customer_label || "?");
+    const bal = pay.customer_id ? ` · ${t("balance")} ${inr(pay.old_balance)} → ${inr(pay.new_balance)}` : "";
+    return `<div class="pay-line due">${pay.paid ? `${inr(pay.paid)} ${pay.method === "upi" ? "UPI" : t("cash")} + ` : ""}${inr(due)} ${t("on_khata")} ${who}${bal}</div>`;
+  }
+  function renderBillCard(p) {
+    const st = p.stage;
+    const cust = p.pay && p.pay.customer_label;
+    let actions = "";
+    if (st === "bill_ask") {
+      const need = (p.lines.find((l) => l.need) || {}).need;
+      actions = `<form class="inline-input" data-kind="price"><input inputmode="decimal" placeholder="${need === "qty" ? esc(t("say_qty")) : "₹"}" aria-label="Amount">
+        <button class="ghost" type="submit">✓</button><button class="ghost" type="button" data-say="bill cancel">✕</button></form>`;
+    } else if (st === "bill") {
+      actions = `<div class="actions"><button class="yes" data-say="bas">${t("bill_done")}</button><button data-say="bill cancel">${t("cancel")}</button></div>`;
+    } else if (st === "bill_pay") {
+      actions = `<div class="actions pay-btns"><button class="cashb" data-say="nakad">💵 ${t("cash")}</button>
+        <button class="upib" data-say="upi">📱 UPI</button>
+        <button class="udhb" data-say="${cust ? "haan" : "udhaar"}">📒 ${t("udhaar")}${cust ? " · " + esc(cust) : ""}</button></div>
+        <div class="cust-pick"><select id="billCust"><option value="">${t("pick_khata")}</option>
+        ${S.customers.map((c) => `<option value="${esc(c.label)}">${esc(c.label)} · ${inr(c.balance)}</option>`).join("")}</select>
+        <button class="ghost" data-say="bill cancel">✕</button></div>`;
+    } else if (st === "bill_confirm") {
+      actions = `<div class="actions"><button class="yes" data-say="haan">${t("save_bill")}</button>
+        <button class="no" data-say="nahi">${t("no_edit")}</button><button data-say="bill cancel">${t("cancel")}</button></div>`;
+    } else if (st === "bill_customer") {
+      actions = `<div class="body">${(p.options || []).map((o) => `<button class="ghost option-btn" data-say="${o.n}">
+        <span>${o.n}. ${esc(o.label)}</span>${balHTML(o.balance)}</button>`).join("")}</div>`;
+    }
+    const now = new Date();
+    $("#card").innerHTML = `<div class="receipt bill">
+      <header><span class="who">🧾 ${t("bill")}${cust ? " · " + esc(cust) : ""}</span><span class="pill bill">${p.lines.length} ${t("items")}</span></header>
+      <div class="body"><div class="bill-meta">${esc($("#shop").textContent)} · ${now.toLocaleDateString("en-IN")} ${now.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</div>
+        ${p.lines.length ? `<table class="bill-lines">${lineRows(p.lines)}</table>` : `<div class="asking">${t("bill_empty_hint")}</div>`}
+        <div class="bill-total"><span>${t("total")}</span><b>${inr(p.total)}</b></div>
+        ${payLine(p)}
+        ${st === "bill_choose" ? choiceBtns(p.choice) : ""}
+      </div>${actions}</div>`;
+    bindSay($("#card"));
+    $("#card").querySelectorAll("form.inline-input").forEach((f) => f.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      const v = f.querySelector("input").value.trim();
+      if (v) send(v, { typed: true });
+    }));
+    const sel = $("#billCust");
+    if (sel) sel.addEventListener("change", () => { if (sel.value) send(`${sel.value} ke khate mein`, { typed: true, button: true }); });
+    scrollBottom();
+  }
+  function renderStockCard(p) {
+    $("#card").innerHTML = `<div class="receipt"><header><span class="who">📦 ${t("stock_in")}</span><span class="pill stock">+</span></header>
+      <div class="body">${p.lines.map((l) => `<div class="item-line"><b>${esc(l.name)}</b> +${esc(qtyTxt(l.qty, l.unit))}
+        <span class="muted">→ ${esc(qtyTxt(l.stock_before + l.qty, l.unit))}</span>${l.cost ? ` · ${inr(l.cost)}` : ""}</div>`).join("")}
+        ${choiceBtns(p.choice)}</div>
+      ${p.choice ? "" : `<div class="actions"><button class="yes" data-say="haan">${t("yes_ok")}</button><button class="no" data-say="cancel">${t("cancel")}</button></div>`}</div>`;
+    bindSay($("#card")); scrollBottom();
+  }
+  function renderVoidCard(p) {
+    const b = p.bill;
+    $("#card").innerHTML = `<div class="receipt"><header><span class="who">${t("void_title")}</span><span class="pill bill">#${b.id}</span></header>
+      <div class="body"><table class="bill-lines">${lineRows(b.lines.map((l, i) => ({ ...l, n: i + 1 })))}</table>
+      <div class="bill-total"><span>${t("total")}</span><b>${inr(b.total)}</b></div><div class="asking">${t("void_note")}</div></div>
+      <div class="actions"><button class="yes" data-say="haan">${t("yes")}</button><button class="no" data-say="nahi">${t("no")}</button></div></div>`;
+    bindSay($("#card"));
+  }
+  function billText(b) {
+    const lines = b.lines.map((l) => `${l.name}${l.qty != null ? " × " + qtyTxt(l.qty, l.unit) : ""} — ${inr(l.amount)}`);
+    const who = b.customer_label || "";
+    const pay = b.due > 0 ? (b.paid ? `${inr(b.paid)} ${b.method === "upi" ? "UPI" : t("cash")}, ${inr(b.due)} ${t("on_khata")} ${who}` : `${inr(b.due)} ${t("on_khata")} ${who}`)
+      : (b.method === "upi" ? t("paid_upi") : t("paid_cash"));
+    return `🧾 ${$("#shop").textContent} — ${t("bill")} #${b.id}\n${lines.join("\n")}\n${t("total")}: ${inr(b.total)}\n${pay}\n${t("thanks")}`;
+  }
+  function addReceipt(b) {
+    const el = document.createElement("div");
+    el.className = "msg bot receipt-msg";
+    el.textContent = billText(b);
+    const c = S.customers.find((x) => x.id === b.customer_id);
+    const phone = c && c.phone ? "91" + c.phone : "";
+    const a = document.createElement("a");
+    a.className = "wa"; a.target = "_blank"; a.rel = "noopener";
+    a.href = `https://wa.me/${phone}?text=${encodeURIComponent(billText(b))}`;
+    a.textContent = t("share_bill");
+    el.appendChild(document.createElement("br")); el.appendChild(a);
+    $("#chat").appendChild(el); scrollBottom();
+  }
+
   function bindSay(root) {
     root.querySelectorAll("[data-say]").forEach((b) => b.addEventListener("click", () => send(b.dataset.say, { typed: true, button: true })));
   }
@@ -198,6 +313,7 @@
     else if (a.type === "reminder") openCustomer(a.customer_id, true);
     else if (a.type === "show_tab" && a.tab === "remind") showTab("remind");
     else if (a.type === "show_customer") flash("#totalDue");
+    else if (a.type === "bill_saved") addReceipt(a.bill);
   }
 
   // ---------------------------------------------------------------- speech out
@@ -289,6 +405,7 @@
     const changed = code !== S.lang;
     S.lang = code;
     store.set("bk_lang", code);
+    if (changed) api("/api/me", { method: "PATCH", body: JSON.stringify({ lang: code }) }).catch(() => {});
     $("#langSheet").close();
     if ($("#settingsSheet").open) $("#settingsSheet").close();
     stopListening(); stopSpeaking();
@@ -408,14 +525,18 @@
   // ---------------------------------------------------------------- data views
   async function refreshAll(flashIt) {
     try {
-      const [sum, custs, rems, ents] = await Promise.all([api("/api/summary"), api("/api/customers"), api("/api/reminders"), api("/api/entries?limit=80")]);
+      const [sum, custs, rems, ents, prods, bills] = await Promise.all([api("/api/summary"), api("/api/customers"),
+        api("/api/reminders"), api("/api/entries?limit=80"), api("/api/products"), api("/api/bills?today=true")]);
       S.customers = custs;
       $("#totalDue").textContent = inr(sum.total_outstanding);
       $("#owingCount").textContent = `${sum.customers_owing} ${t("customers_n")}`;
       $("#todayGiven").textContent = inr(sum.today_given);
       $("#todayRecv").textContent = inr(sum.today_received);
       if (flashIt) flash(".summary");
+      $("#todaySales").textContent = inr(sum.sales ? sum.sales.total : sum.today_sales);
+      S.sales = sum.sales; S.products = prods;
       renderCustomers(custs); renderReminders(rems); renderEntries(ents);
+      renderProducts(); renderBills(bills); renderSales(sum.sales);
     } catch (e) { toast(t("load_err") + " " + e.message); }
   }
   function flash(sel) { const el = $(sel); if (!el) return; el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash"); }
@@ -436,11 +557,33 @@
       <div style="display:flex;justify-content:space-between"><span class="name">${esc(r.label)}</span>${balHTML(r.balance)}</div>
       <div class="msgprev ${r.lang === "ta" ? "ta" : ""}">${esc(r.message)}</div>
       <div class="btns"><a class="wa" href="${esc(r.whatsapp_url)}" target="_blank" rel="noopener">${t("wa_send")}</a>
+      ${r.qr_url ? `<button class="ghost" data-share="${r.customer_id}">${t("share_qr")}</button>` : ""}
       <button class="ghost" data-copy="${esc(r.message)}">${t("copy")}</button></div>
       ${r.phone ? "" : `<div class="sub">${t("no_phone_wa")}</div>`}</li>`).join("");
     ul.querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", () => {
       navigator.clipboard && navigator.clipboard.writeText(b.dataset.copy).then(() => toast(t("copied")), () => toast(t("copy_fail")));
     }));
+    ul.querySelectorAll("[data-share]").forEach((b) => b.addEventListener("click", () => {
+      shareWithQr(list.find((r) => String(r.customer_id) === b.dataset.share));
+    }));
+  }
+
+  // On a phone, share the UPI QR image together with the message (pick WhatsApp in the share sheet).
+  // Where files cannot be shared (most computers), open WhatsApp with the message: it has the pay link.
+  async function shareWithQr(r) {
+    if (!r) return;
+    try {
+      const blob = await (await fetch(r.qr_url)).blob();
+      const file = new File([blob], `upi-qr-${r.customer_id}.png`, { type: "image/png" });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], text: r.message });
+        return;
+      }
+    } catch (e) {
+      if (e && e.name === "AbortError") return;      // the shopkeeper closed the share sheet
+    }
+    toast(t("share_fallback"));
+    window.open(r.whatsapp_url, "_blank", "noopener");
   }
   function renderEntries(list) {
     const ul = $("#entryList");
@@ -449,13 +592,127 @@
       const cls = e.type === "reversal" ? "reversal" : e.reversed_by ? "reversed" : "";
       const note = e.type === "reversal" ? t("reverses", { id: e.reverses_id }) : e.reversed_by ? t("reversed_by", { id: e.reversed_by }) : "";
       const sign = e.effect > 0 ? "+" : e.effect < 0 ? "−" : "";
-      return `<li class="row ${cls}"><div>
+      return `<li class="row ${cls}${e.bill_id ? " clickable-bill" : ""}" ${e.bill_id ? `data-bill="${e.bill_id}"` : ""}><div>
         <div class="name">#${e.id} · ${esc(e.customer_name || t("cash"))}${e.customer_nickname ? ` (${esc(e.customer_nickname)})` : ""}</div>
         <div class="sub">${esc(typeLabel(e.type))}${e.quantity != null ? " · " + e.quantity + " " + esc(e.unit || "") : ""}${e.item ? " " + esc(e.item) : ""} · ${when(e.created_at)} ${note ? "· " + note : ""}</div>
         ${e.transcript ? `<div class="quote">“${esc(e.transcript)}”</div>` : ""}</div>
         <span class="amt ${e.effect > 0 ? "due" : e.effect < 0 ? "adv" : "zero"}">${sign}${inr(e.amount)}</span></li>`;
     }).join("");
+    ul.querySelectorAll("[data-bill]").forEach((li) => li.addEventListener("click", () => openBill(+li.dataset.bill)));
   }
+
+  // ---------------------------------------------------------------- stock tab
+  function renderSales(s) {
+    if (!s) return;
+    $("#salesStrip").innerHTML = [[t("today_sales"), s.total], [t("cash"), s.cash], ["UPI", s.upi], [t("udhaar"), s.udhaar]]
+      .map(([k, v]) => `<div><small>${esc(k)}</small><b>${inr(v)}</b></div>`).join("");
+  }
+  function renderProducts() {
+    const list = S.products || [];
+    const low = list.filter((p) => p.low).length;
+    $("#lowCount").textContent = low || "";
+    const q = ($("#stockSearch").value || "").trim().toLowerCase();
+    const shown = list.filter((p) => !q || [p.label, p.category, p.brand, p.aliases].join(" ").toLowerCase().includes(q))
+      .sort((a, b) => (b.low - a.low) || a.label.localeCompare(b.label));
+    const ul = $("#productList");
+    if (!shown.length) { ul.innerHTML = `<li class="empty">${t("no_products")}</li>`; return; }
+    ul.innerHTML = shown.map((p) => `<li class="row clickable" data-pid="${p.id}">
+      <div><div class="name">${esc(p.label)}${p.low ? `<span class="tag-low">${t("low")}</span>` : ""}</div>
+      <div class="sub">${esc(p.category)}${p.brand ? " · " + esc(p.brand) : ""}</div></div>
+      <div style="display:flex;align-items:center"><div class="stock-qty ${p.low ? "low" : ""}"><b>${+(+p.stock).toFixed(3)}</b><small>${esc(UNIT_T(p.unit))}</small></div>
+      <button class="plus" data-plus="${p.id}" aria-label="${esc(t("p_stock_in"))}">+</button></div></li>`).join("");
+    ul.querySelectorAll("[data-pid]").forEach((li) => li.addEventListener("click", (ev) => {
+      const plus = ev.target.closest("[data-plus]");
+      openProduct(+li.dataset.pid, !!plus);
+    }));
+  }
+  $("#stockSearch").addEventListener("input", renderProducts);
+  function renderBills(list) {
+    const ul = $("#billList");
+    if (!list.length) { ul.innerHTML = `<li class="empty">${t("no_bills")}</li>`; return; }
+    ul.innerHTML = list.map((b) => `<li class="row clickable bill-row ${b.voided_at ? "voided" : ""}" data-bill="${b.id}">
+      <div><div class="name">#${b.id} · ${esc(b.customer_label || t("walkin"))}</div>
+      <div class="sub">${b.lines.length} ${t("items")} · <b>${esc(b.mode === "upi" ? "UPI" : b.mode === "cash" ? t("cash") : b.mode === "udhaar" ? t("udhaar") : t("part"))}</b> · ${when(b.created_at)}${b.voided_at ? " · " + t("cancelled") : ""}</div></div>
+      <span class="amt">${inr(b.total)}</span></li>`).join("");
+    ul.querySelectorAll("[data-bill]").forEach((li) => li.addEventListener("click", () => openBill(+li.dataset.bill)));
+  }
+  async function openBill(bid) {
+    try {
+      const b = await api(`/api/bills/${bid}`);
+      $("#custBody").innerHTML = `<h2>🧾 ${t("bill")} #${b.id}${b.voided_at ? ` <span class="tag-low">${t("cancelled")}</span>` : ""}</h2>
+        <div class="bill-meta">${esc(b.customer_label || t("walkin"))} · ${new Date(b.created_at).toLocaleString("en-IN")}</div>
+        <table class="bill-lines">${lineRows(b.lines.map((l, i) => ({ ...l, n: i + 1 })))}</table>
+        <div class="bill-total"><span>${t("total")}</span><b>${inr(b.total)}</b></div>
+        ${payLine({ total: b.total, pay: { paid: b.paid, method: b.method, customer_label: b.customer_label } })}
+        <div class="cust-actions"><a class="wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(billText(b))}">${t("share_bill")}</a>
+        ${b.voided_at ? "" : `<button class="ghost danger" id="voidBill">${t("void_btn")}</button>`}</div>
+        <p class="note">${t("void_note")}</p>`;
+      const vb = $("#voidBill");
+      if (vb) vb.addEventListener("click", async () => {
+        if (!confirm(t("void_q"))) return;
+        try { await api(`/api/bills/${bid}/void`, { method: "POST" }); toast(t("bill_voided")); openBill(bid); refreshAll(true); }
+        catch (e) { toast(e.message); }
+      });
+      const dlg = $("#custSheet");
+      if (!dlg.open) dlg.showModal();
+    } catch (e) { toast(e.message); }
+  }
+
+  // product add / edit / stock in
+  let editing = null;
+  function syncUnit() {
+    const loose = ["kg", "l"].includes($("#pUnit").value);
+    $("#pSizeBox").hidden = loose;
+  }
+  $("#pUnit").addEventListener("change", syncUnit);
+  async function openProduct(pid, focusStock) {
+    editing = pid ? (S.products || []).find((p) => p.id === pid) : null;
+    $("#productForm").reset();
+    $("#catList").innerHTML = [...new Set((S.products || []).map((p) => p.category))].map((c) => `<option value="${esc(c)}">`).join("");
+    $("#pTitle").textContent = editing ? editing.label : t("new_product");
+    $("#pCountBox").hidden = !editing;
+    $("#pMoves").innerHTML = "";
+    if (editing) {
+      $("#pBrand").value = editing.brand || ""; $("#pName").value = editing.name; $("#pCat").value = editing.category;
+      $("#pUnit").value = editing.unit; $("#pSize").value = editing.size || ""; $("#pSizeUnit").value = editing.size_unit || "";
+      $("#pLow").value = editing.low_stock; $("#pAliases").value = editing.aliases || "";
+      $("#pCount").placeholder = String(editing.stock);
+      api(`/api/products/${pid}/moves`).then((ms) => {
+        $("#pMoves").innerHTML = `<div class="moves"><b>${t("history")}</b>${ms.slice(0, 12).map((m) => `<div><span>${when(m.created_at)} · ${esc(t("mv_" + m.kind))}${m.bill_id ? " #" + m.bill_id : ""}</span>
+          <b class="${m.qty < 0 ? "red" : "green"}">${m.qty > 0 ? "+" : ""}${+(+m.qty).toFixed(3)}</b></div>`).join("")}</div>`;
+      }).catch(() => {});
+    }
+    syncUnit();
+    $("#productSheet").showModal();
+    if (focusStock) $("#pQtyIn").focus();
+  }
+  $("#addProduct").addEventListener("click", () => openProduct(null));
+  $("#productForm").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const num = (sel) => ($(sel).value === "" ? null : parseFloat($(sel).value));
+    const loose = ["kg", "l"].includes($("#pUnit").value);
+    const body = {
+      brand: $("#pBrand").value.trim() || null, name: $("#pName").value.trim(), category: $("#pCat").value.trim().toLowerCase(),
+      unit: $("#pUnit").value, size: loose ? null : num("#pSize"), size_unit: loose ? null : ($("#pSizeUnit").value || null),
+      low_stock: num("#pLow") ?? 5, aliases: $("#pAliases").value.trim() || null,
+    };
+    const qin = num("#pQtyIn"), cost = num("#pCost"), count = num("#pCount");
+    try {
+      let p;
+      if (editing) {
+        p = await api(`/api/products/${editing.id}`, { method: "PATCH", body: JSON.stringify(body) });
+        if (qin) p = (await api(`/api/products/${p.id}/stock`, { method: "POST", body: JSON.stringify({ qty: qin, cost, note: "form" }) })).product;
+        if (count != null && Math.abs(count - p.stock) > 1e-9) {
+          p = (await api(`/api/products/${p.id}/stock`, { method: "POST", body: JSON.stringify({ qty: count - p.stock, kind: "adjust", note: "count" }) })).product;
+        }
+      } else {
+        p = await api("/api/products", { method: "POST", body: JSON.stringify({ ...body, opening_stock: qin || 0, cost }) });
+      }
+      $("#productSheet").close();
+      toast(`✓ ${p.label}: ${qtyTxt(p.stock, p.unit)}`);
+      refreshAll(true);
+    } catch (e) { toast(e.message); }
+  });
   async function openCustomer(cid, reminderFirst) {
     try {
       const d = await api(`/api/customers/${cid}`);
@@ -465,6 +722,7 @@
         ${c.balance > 0 ? `<div class="remind-card"><div class="msgprev ${r.lang === "ta" ? "ta" : ""}">${esc(r.message)}</div></div>` : ""}
         <div class="cust-actions">
           ${c.balance > 0 ? `<a class="wa" href="${esc(r.whatsapp_url)}" target="_blank" rel="noopener">${t("wa_reminder")}</a>` : ""}
+          ${c.balance > 0 && r.qr_url ? `<button class="ghost" id="custShare">${t("share_qr")}</button>` : ""}
           <button class="ghost" id="editPhone">${c.phone ? t("change_phone") : t("add_phone")}</button>
         </div>
         <ul class="list ledger">${d.entries.map((e) => `<li class="row ${e.type === "reversal" ? "reversal" : e.reversed_by ? "reversed" : ""}">
@@ -477,6 +735,7 @@
         try { await api(`/api/customers/${cid}`, { method: "PATCH", body: JSON.stringify({ phone: v }) }); toast(t("phone_saved")); openCustomer(cid); refreshAll(); }
         catch (e) { toast(e.message); }
       });
+      $("#custShare")?.addEventListener("click", () => shareWithQr(r));
       const dlg = $("#custSheet");
       if (!dlg.open) dlg.showModal();
       if (reminderFirst) dlg.querySelector(".wa")?.focus();
@@ -544,7 +803,46 @@
       [t("st_tts"), f.server_tts ? "Sarvam Bulbul" : t("browser_voice"), f.server_tts],
       [t("st_nlu"), f.llm ? `${t("rules_llm")} (${f.llm_model})` : t("rules_only"), f.llm],
     ].map(([k, v, ok]) => `<div>${k}: <b class="${ok ? "ok" : "off"}">${esc(v)}</b></div>`).join("");
+    renderProfile();
     $("#settingsSheet").showModal();
+  });
+
+  // ---------------------------------------------------------------- shop profile, QR and logout
+  function renderProfile() {
+    const p = S.shop;
+    if (!p) return;
+    $("#profileBox").innerHTML = `<div class="profile-card">
+      <img src="/api/me/qr.png?v=${encodeURIComponent(p.upi_id)}" alt="UPI QR ${esc(p.upi_id)}" width="96" height="96">
+      <div><div class="name">${esc(p.shop_name)}${p.is_demo ? ` <span class="tag-new">${t("demo_tag")}</span>` : ""}</div>
+      <div class="sub">${esc(p.owner_name)} · +91 ${esc(p.mobile_masked)}</div>
+      <div class="sub">UPI: <b>${esc(p.upi_id)}</b></div>
+      ${p.city ? `<div class="sub">${esc(p.city)}</div>` : ""}${p.email ? `<div class="sub">${esc(p.email)}</div>` : ""}</div></div>`;
+    $("#editProfile").hidden = !!p.is_demo;
+  }
+  $("#editProfile").addEventListener("click", () => {
+    const p = S.shop, f = $("#profileForm");
+    ["owner_name", "shop_name", "city", "email", "upi_id"].forEach((k) => { f.elements[k].value = p[k] || ""; });
+    f.elements.upi_ok.checked = true;
+    $("#profileErr").textContent = "";
+    $("#settingsSheet").close();
+    $("#profileSheet").showModal();
+  });
+  $("#profileForm").elements.upi_id.addEventListener("input", () => { $("#profileForm").elements.upi_ok.checked = false; });
+  $("#profileForm").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const f = ev.target, body = {};
+    ["owner_name", "shop_name", "city", "email", "upi_id"].forEach((k) => { body[k] = f.elements[k].value.trim(); });
+    if (body.upi_id !== S.shop.upi_id && !f.elements.upi_ok.checked) { $("#profileErr").textContent = t("pe_upi_confirm"); return; }
+    try {
+      S.shop = await api("/api/me", { method: "PATCH", body: JSON.stringify(body) });
+      $("#shop").textContent = S.shop.shop_name;
+      $("#profileSheet").close(); toast(t("profile_saved")); refreshAll();
+    } catch (e) { $("#profileErr").textContent = e.message; }
+  });
+  $("#logoutBtn").addEventListener("click", async () => {
+    if (!confirm(t("logout_q"))) return;
+    try { await fetch("/api/auth/logout", { method: "POST" }); } catch { /* */ }
+    location.replace("/login");
   });
   [["#handsFree", "handsFree", "bk_handsfree"], ["#speakOn", "speakOn", "bk_speak"], ["#showJson", "showJson", "bk_json"]].forEach(([sel, key, sk]) => {
     const el = $(sel); el.checked = S[key];
@@ -600,11 +898,13 @@
     loadVoices();
     applyI18n();
     try {
-      const h = await api("/api/health");
+      const [h, me] = await Promise.all([api("/api/health"), api("/api/me")]);
       S.features = h.features || {};
-      $("#shop").textContent = h.shop;
-      if (!h.demo_mode) $("#resetDemo").hidden = true;
-    } catch { toast(t("no_connect")); }
+      S.shop = me;
+      $("#shop").textContent = me.shop_name;
+      if (!h.demo_mode || !me.is_demo) $("#resetDemo").hidden = true;   // only the demo shop can be reset
+      if (!S.lang && me.lang) { S.lang = me.lang; store.set("bk_lang", me.lang); applyI18n(); }
+    } catch (e) { if (e.message !== "login required") toast(t("no_connect")); }
     renderEngine();
     refreshAll();
     if (!S.lang) return openLangPicker(true);   // first visit: the shopkeeper picks a language before anything else

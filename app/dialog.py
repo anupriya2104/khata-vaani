@@ -13,11 +13,11 @@ import threading
 import time
 from dataclasses import dataclass, field
 
-from . import ledger, llm
+from . import billing, ledger, llm
 from . import lexicon as L
 from .nlu import Parsed, parse
 from .numbers import valid_phone
-from .replies import Money, describe_entry, item_part, join, money, render
+from .replies import FALLBACK, Money, describe_entry, item_part, join, money, qty_text, render
 from .textnorm import normalize
 
 LOW_CONFIDENCE = 0.7
@@ -36,6 +36,8 @@ class Session:
     phone_tries: int = 0
     target: dict | None = None      # entry being undone / fixed
     dup: dict | None = None         # customer sharing a phone number
+    bill: dict | None = None        # open bill at the counter
+    stock: dict | None = None       # stock arrival waiting for a yes
     touched: float = field(default_factory=time.time)
 
 
@@ -74,6 +76,12 @@ def _resp(sess: Session, reply: dict, action: dict | None = None, changed: bool 
 
 
 def _pending_view(sess: Session) -> dict | None:
+    if sess.bill is not None and sess.state.startswith("bill"):
+        return _bill_view(sess)
+    if sess.state in ("stock_confirm", "stock_choose") and sess.stock:
+        return {"kind": "stock", "lines": sess.stock["lines"], "choice": _choice_view(sess.stock)}
+    if sess.state == "confirm_void" and sess.target:
+        return {"kind": "confirm_void", "bill": sess.target}
     if sess.state == "choose_customer":
         return {"kind": "choose", "options": [
             {"n": i + 1, "id": c["id"], "label": c["label"], "balance": c["balance"]} for i, c in enumerate(sess.candidates)]}
@@ -112,6 +120,7 @@ def _fail(sess: Session, lang: str, parsed: Parsed | None = None) -> dict:
 def _clear(sess: Session) -> None:
     sess.state, sess.pending, sess.asking, sess.candidates = "idle", None, None, []
     sess.target, sess.dup, sess.phone_tries = None, None, 0
+    sess.bill, sess.stock = None, None
 
 
 def _resolve(p: Parsed, customers: list[dict]) -> tuple[str, object]:
@@ -230,6 +239,7 @@ def _commit(sess: Session, lang: str, parsed: Parsed | None) -> dict:
                          quantity=pend.get("quantity"), unit=pend.get("unit"), language=lang,
                          transcript=pend.get("transcript"), source=pend.get("source", "voice"))
     name = pend.get("customer_label") or ""
+    note = _stock_hook(e, pend.get("transcript"), lang)
     _clear(sess)
     sess.fails = 0
     if e["type"] == "sale" and not cid:
@@ -242,6 +252,8 @@ def _commit(sess: Session, lang: str, parsed: Parsed | None) -> dict:
             reply = render("saved_advance", lang, name=name, adv=Money(-bal))
         else:
             reply = render("saved_zero", lang, name=name)
+    if note:
+        reply = join(reply, note)
     return _resp(sess, reply, {"type": "saved", "entry_id": e["id"]}, changed=True, parsed=parsed)
 
 
@@ -275,7 +287,12 @@ def handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str | 
         return _fail(sess, lang, p)
 
     state = sess.state
+    if state.startswith("bill") or state.startswith("stock_") or state == "confirm_void":
+        return _shop_state(sess, p, text, lang, customers)
     if state == "idle":
+        shop = _shop_idle(sess, p, text, lang, customers)
+        if shop is not None:
+            return shop
         return _idle(sess, p, text, lang, customers)
     if state == "confirm":
         return _on_confirm(sess, p, text, lang, customers)
@@ -314,6 +331,10 @@ def _idle(sess: Session, p: Parsed, text: str, lang: str, customers: list[dict])
         return _query(sess, p, lang, customers)
     if p.intent == "remind":
         return _remind(sess, p, lang, customers)
+    if p.intent in ("undo", "fix"):
+        e = ledger.last_reversible_entry()
+        if e and e.get("bill_id"):
+            return _ask_void(sess, e["bill_id"], lang, p)
     if p.intent == "undo":
         e = ledger.last_reversible_entry()
         if not e:
@@ -613,9 +634,10 @@ def _on_fix(sess, p, text, lang, customers):
     if p.yes and not p.no and not p.has_fields():
         e, new = sess.target, sess.pending
         ledger.reverse_entry(e["id"], transcript=text, language=lang)
-        ledger.add_entry(new["type"], new["amount"], customer_id=new.get("customer_id"), item=new.get("item"),
-                         quantity=new.get("quantity"), unit=new.get("unit"), language=lang,
-                         transcript=new.get("transcript"), source="fix")
+        ne = ledger.add_entry(new["type"], new["amount"], customer_id=new.get("customer_id"), item=new.get("item"),
+                              quantity=new.get("quantity"), unit=new.get("unit"), language=lang,
+                              transcript=new.get("transcript"), source="fix")
+        _stock_hook(ne, e.get("transcript"), lang)
         cid = new.get("customer_id")
         name = new.get("customer_label") or ""
         _clear(sess)
@@ -627,3 +649,571 @@ def _on_fix(sess, p, text, lang, customers):
         _clear(sess)
         return _resp(sess, render("cancelled", lang), parsed=p)
     return _fail(sess, lang, p)
+
+
+# ================================================================= shop counter: bills & stock
+def _sl(lang: str) -> str:
+    """Language for shop-counter replies (Hindi and English are written; others fall back)."""
+    return lang if lang in ("hi", "en") else FALLBACK.get(lang, "hi")
+
+
+def _r(key: str, lang: str, **ctx) -> dict:
+    return render(key, _sl(lang), **ctx)
+
+
+def _qty(q, unit, lang) -> str:
+    return qty_text(q, unit, _sl(lang)) if q is not None else ""
+
+
+def _line_text(l: dict, lang: str, speak: bool = False) -> str:
+    q = _qty(l.get("qty"), l.get("unit"), lang)
+    price = money(l["amount"], _sl(lang), speak) if l.get("amount") is not None else "?"
+    return f"{l['name']}{' ' + q if q else ''} = {price}"
+
+
+def _item_text(l: dict, lang: str) -> str:
+    q = _qty(l.get("qty"), l.get("unit"), lang)
+    amt = f" {money(l['amount'], _sl(lang))}" if l.get("amount") is not None else ""
+    return f"{l['name']}{' ' + q if q else ''}{amt}"
+
+
+def _join_r(*parts) -> dict:
+    parts = [x for x in parts if x]
+    out = dict(parts[0])
+    out["text"] = out["text"].lstrip()
+    for x in parts[1:]:
+        sep = "" if out["text"].endswith(" ") or x["text"].startswith(" ") else " "
+        out = {"text": out["text"] + sep + x["text"], "speak": out["speak"] + " " + x["speak"], "lang": x["lang"]}
+    return out
+
+
+def _bill_total(b: dict) -> float:
+    return round(sum(l["amount"] or 0 for l in b["lines"]), 2)
+
+
+def _choice_view(holder: dict | None) -> dict | None:
+    if not holder or not holder.get("choices"):
+        return None
+    c = holder["choices"][0]
+    opts = [ledger.get_product(pid) for pid in c["options"]]
+    return {"category": c.get("category"), "options": [
+        {"n": i + 1, "id": o["id"], "label": o["label"], "stock": o["stock"], "unit": o["unit"]}
+        for i, o in enumerate(opts) if o]}
+
+
+def _bill_view(sess: Session) -> dict:
+    b = sess.bill
+    pay = dict(b.get("pay") or {})
+    if pay.get("customer_id"):
+        pay["old_balance"] = ledger.balance(pay["customer_id"])
+        pay["new_balance"] = pay["old_balance"] + _bill_total(b) - (pay.get("paid") or 0)
+    lines = [dict(l, n=i + 1) for i, l in enumerate(b["lines"])]
+    v = {"kind": "bill", "stage": sess.state, "lines": lines, "total": _bill_total(b), "pay": pay or None,
+         "choice": _choice_view(b)}
+    if sess.state == "bill_customer":
+        v["options"] = [{"n": i + 1, "id": c["id"], "label": c["label"], "balance": c["balance"]}
+                        for i, c in enumerate(sess.candidates)]
+    return v
+
+
+def _stock_hook(e: dict, transcript: str | None, lang: str) -> dict | None:
+    """A khata entry that names a catalogue item ('Anup ko 3 kilo chawal udhaar') also takes it out of stock.
+    Only when exactly one product fits and the quantity was spoken; otherwise stock is left alone."""
+    if not e or e.get("type") not in ("credit_given", "sale") or e.get("quantity") is None:
+        return None
+    products = ledger.list_products()
+    p = None
+    for src in (transcript, e.get("item")):
+        if not src:
+            continue
+        toks = normalize(src).split()
+        cands = billing.narrow_by_size(billing.match(toks, products)[0], toks)
+        if len(cands) == 1:
+            p = cands[0]
+            break
+        if cands:
+            return None
+    if not p:
+        return None
+    q, unit = float(e["quantity"]), e.get("unit")
+    if p["loose"]:
+        conv = {"kg": 1, "g": 0.001, "l": 1, "ml": 0.001}
+        if unit not in conv:
+            return None
+        qty = q * conv[unit]
+    elif unit in billing.COUNT_UNITS:
+        qty = q * billing.COUNT_UNITS[unit]
+    elif unit in billing.BASE and p.get("size") and billing.BASE[unit][0] == billing.BASE[p["size_unit"]][0]:
+        ratio = q * billing.BASE[unit][1] / (p["size"] * billing.BASE[p["size_unit"]][1])
+        if ratio < 1 or abs(ratio - round(ratio)) > 0.01:
+            return None
+        qty = round(ratio)
+    else:
+        return None
+    ledger.sell_for_entry(p["id"], qty, e["id"])
+    left = ledger.stock_of(p["id"])
+    return _r("stock_note", lang, name=p["label"], qty=_qty(left, p["unit"], lang))
+
+
+# ----------------------------------------------------------------- idle: does this belong at the counter?
+def _shop_idle(sess: Session, p: Parsed, text: str, lang: str, customers: list[dict]) -> dict | None:
+    if p.intent in ("undo", "fix", "remind", "settle"):
+        return None
+    products = ledger.list_products()
+    known = bool(p.customer) and not p.new_name
+    if p.customer and p.new_name:
+        # "Priya ne 3 kilo aata liya" is Priya's khata; but in "Tata salt 1 kg" the guessed name is the brand
+        toks = normalize(text).split()
+        _, used, _ = billing.match(toks, products)
+        name_toks = set(normalize(p.customer).split())
+        cue = set(toks) & (L.PARTICLES | L.GIVEN_WORDS | L.PURCHASE_VERBS | L.RECEIVED_VERBS | {"to", "for", "from"})
+        if cue and not name_toks & {toks[i] for i in used} and not name_toks & (billing.DONE_WORDS | billing.BILL_WORDS):
+            known = True      # a real name with a case word ('ne', 'ko', 'liya'); a lone word like 'dhaniya' is an item
+    kind = billing.classify(text, known, p.amount is not None, products)
+    if kind is None:
+        if known and billing.classify(text, False, p.amount is not None, products) == "bill" \
+                and set(normalize(text).split()) & billing.BILL_WORDS:
+            kind = "bill"          # "Anup ka bill: ..." — a bill that will go on Anup's account
+        else:
+            return None
+    sess.fails = 0
+    if kind == "sales_today":
+        t = ledger.sales_today()
+        return _resp(sess, _r("sales_today", lang, n=t["bills"], total=Money(t["total"]), cash=Money(t["cash"]),
+                              upi=Money(t["upi"]), udhaar=Money(t["udhaar"])), parsed=p)
+    if kind == "low_stock":
+        low = [x for x in products if x["low"]]
+        if not low:
+            return _resp(sess, _r("low_stock_none", lang), {"type": "show_tab", "tab": "stock"}, parsed=p)
+        lines = ", ".join(f"{x['label']} {_qty(x['stock'], x['unit'], lang)}" for x in low)
+        return _resp(sess, _r("low_stock", lang, lines=lines), {"type": "show_tab", "tab": "stock"}, parsed=p)
+    if kind == "stock_query":
+        toks = normalize(text).split()
+        cands = billing.narrow_by_size(billing.match(toks, products)[0], toks)
+        parts = [_r("stock_left", lang, name=x["label"], qty=_qty(x["stock"], x["unit"], lang),
+                    low=_r("low_tag", lang)["text"] if x["low"] else "") for x in cands]
+        return _resp(sess, _join_r(*parts), {"type": "show_tab", "tab": "stock"}, parsed=p)
+    if kind == "stock_in":
+        return _stock_in(sess, p, text, lang, products)
+    # a bill
+    sess.bill = {"lines": [], "choices": [], "pay": None, "transcripts": []}
+    if known and not p.new_name:
+        kind_c, val = _resolve(p, customers)
+        if kind_c == "ok":
+            sess.bill["pay"] = {"customer_id": val["id"], "customer_label": val["label"], "paid": None, "method": None}
+    return _bill_items(sess, p, text, lang, products, fresh=True)
+
+
+# ----------------------------------------------------------------- stock arriving
+def _stock_in(sess, p, text, lang, products) -> dict:
+    r = billing.parse_stock_in(text, products)
+    if not r["lines"] and not r["choices"]:
+        seg = r["unknown"][0] if r["unknown"] else text
+        return _resp(sess, _r("stock_unknown", lang, seg=seg), {"type": "show_tab", "tab": "stock"}, parsed=p)
+    sess.stock = {"lines": r["lines"], "choices": r["choices"], "transcript": text}
+    return _stock_next(sess, p, lang)
+
+
+def _stock_next(sess, p, lang) -> dict:
+    st = sess.stock
+    if st["choices"]:
+        sess.state = "stock_choose"
+        return _resp(sess, _choice_reply(st, lang), parsed=p)
+    missing = [l for l in st["lines"] if not l.get("qty")]
+    if missing:
+        st["lines"] = [l for l in st["lines"] if l.get("qty")]
+        if not st["lines"]:
+            sess.stock, sess.state = None, "idle"
+            return _resp(sess, _r("stock_need_qty", lang, name=missing[0]["name"]), parsed=p)
+    sess.state = "stock_confirm"
+    txt = "; ".join(f"{l['name']} +{_qty(l['qty'], l['unit'], lang)} → {_qty(l['stock_before'] + l['qty'], l['unit'], lang)}"
+                    + (f" ({money(l['cost'], _sl(lang))})" if l.get("cost") else "") for l in st["lines"])
+    return _resp(sess, _r("stock_confirm", lang, lines=txt), parsed=p)
+
+
+def _choice_reply(holder: dict, lang: str) -> dict:
+    v = _choice_view(holder)
+    cat = billing.CATEGORY_NAME.get(_sl(lang), {}).get(v["category"], v["category"] or "") if v["category"] else ""
+    opts = "; ".join(f"{o['n']}. {o['label']}" for o in v["options"])
+    return _r("bill_choose", lang, cat=cat, options=opts)
+
+
+def _pick_choice(holder: dict, p: Parsed, text: str) -> dict | None:
+    """Answer to 'which one?': a number, or the brand / size."""
+    c = holder["choices"][0]
+    opts = [ledger.get_product(pid) for pid in c["options"]]
+    if p.ordinal and 1 <= p.ordinal <= len(opts):
+        return opts[p.ordinal - 1]
+    toks = normalize(text).split()
+    cands = billing.narrow_by_size(billing.match(toks, opts)[0], toks)
+    return cands[0] if len(cands) == 1 else None
+
+
+# ----------------------------------------------------------------- bill: adding items
+def _merge_line(b: dict, line: dict) -> bool:
+    """Same product said again corrects its line: what is said now replaces, what is not said is kept.
+    Returns True if an existing line was changed."""
+    for i, l in enumerate(b["lines"]):
+        same = (line["product_id"] and l["product_id"] == line["product_id"]) or \
+               (not line["product_id"] and not l["product_id"] and l["name"].lower() == line["name"].lower())
+        if same:
+            new = dict(line)
+            if not line.get("qty_said") and l.get("qty") is not None:
+                new["qty"], new["qty_said"] = l["qty"], l.get("qty_said")
+            if not line.get("price_said") and l.get("amount") is not None and not line.get("qty_said"):
+                new["amount"], new["price_said"] = l["amount"], True
+            new["need"] = "amount" if new.get("amount") is None else ("qty" if new.get("qty") is None and new.get("product_id") else None)
+            line.clear()
+            line.update(new)              # the caller's line now shows the merged values
+            b["lines"][i] = line
+            return True
+    b["lines"].append(line)
+    return False
+
+
+def _missing(b: dict) -> dict | None:
+    return next((l for l in b["lines"] if l.get("need")), None)
+
+
+def _ask_missing(sess, lang) -> dict | None:
+    l = _missing(sess.bill)
+    if not l:
+        return None
+    sess.state = "bill_ask"
+    if l["need"] == "amount":
+        return _r("bill_ask_price", lang, item=_item_text(l, lang))
+    return _r("bill_ask_qty", lang, item=_item_text(l, lang), unit=qty_text(1, l["unit"], _sl(lang)).split(" ", 1)[-1])
+
+
+def _fill_missing(sess, text) -> bool:
+    """Answer to 'how much?' / 'how many kilo?' for the first incomplete line."""
+    l = _missing(sess.bill)
+    toks = normalize(text).split()
+    spans = billing.parse_numbers(toks)
+    if not l or not spans:
+        return False
+    if l["need"] == "amount":
+        money_sp = [x for x in spans if x.kind == "amount"] or [x for x in spans if x.kind == "plain" and x.value > 0]
+        if not money_sp:
+            return False
+        v = money_sp[-1].value
+        each = set(toks) & billing.EACH_WORDS and (l.get("qty") or 0) > 1
+        l["amount"], l["price_said"] = round(v * l["qty"] if each else v, 2), True
+        q = next((x for x in spans if x.kind == "qty"), None)
+        if q is not None and l.get("qty") is None and q.unit in billing.BASE:
+            l["qty"] = q.value * billing.BASE[q.unit][1] / 1000
+    else:
+        q = next((x for x in spans if x.kind == "qty" and x.unit in billing.BASE), None)
+        v = q.value * billing.BASE[q.unit][1] / 1000 if q else next((x.value for x in spans if x.value > 0), None)
+        if not v:
+            return False
+        l["qty"] = round(v, 3)
+        if l.get("product_id"):
+            p = ledger.get_product(l["product_id"])
+            l["short"] = bool(p and p["stock"] < l["qty"])
+    l["need"] = "amount" if l.get("amount") is None else ("qty" if l.get("qty") is None and l.get("product_id") else None)
+    return True
+
+
+def _line_notes(lines: list[dict], lang: str) -> list[dict]:
+    notes = []
+    for l in lines:
+        if l.get("short"):
+            notes.append(_r("bill_short_warn", lang, name=l["name"], left=_qty(max(l["stock_before"], 0), l["unit"], lang)))
+    return notes
+
+
+def _bill_items(sess, p, text, lang, products, fresh=False) -> dict:
+    b = sess.bill
+    r = billing.parse_items(text, products)
+    b["transcripts"].append(text)
+    added, updated = [], []
+    for line in r["lines"]:
+        (updated if _merge_line(b, line) else added).append(line)
+    b["choices"] += r["choices"]
+    notes = _line_notes(added + updated, lang)
+    notes += [_r("bill_unknown", lang, seg=seg) for seg in r["unknown"][:2]]
+    sess.state = "bill"
+    pay = billing.payment(text)
+    paying = pay["cash"] or pay["upi"] or (pay["udhaar"] and b.get("pay"))
+    key = "bill_added_short" if paying else "bill_added"
+    head = []
+    if added:
+        head.append(_r(key, lang, lines="; ".join(_line_text(l, lang) for l in added), total=Money(_bill_total(b))))
+        head[-1]["speak"] = _r(key, lang, lines="; ".join(_line_text(l, lang, True) for l in added),
+                               total=Money(_bill_total(b)))["speak"]
+    if updated:
+        head.append(_r("bill_updated", lang, lines="; ".join(_line_text(l, lang) for l in updated), total=Money(_bill_total(b))))
+    if b["choices"]:
+        sess.state = "bill_choose"
+        return _resp(sess, _join_r(*head, *notes, _choice_reply(b, lang)), parsed=p)
+    ask = _ask_missing(sess, lang)
+    if ask:
+        priced = [l for l in added + updated if l.get("amount") is not None]
+        first = _r("bill_added_short", lang, lines="; ".join(_line_text(l, lang) for l in priced)) if priced else None
+        return _resp(sess, _join_r(first, *notes, ask), parsed=p)
+    if not head:
+        if not b["lines"]:
+            if fresh and not r["unknown"]:
+                return _resp(sess, _r("bill_empty", lang), parsed=p)
+            if fresh:
+                sess.bill, sess.state = None, "idle"
+                return _resp(sess, _join_r(*notes) if notes else _r("bill_empty", lang), parsed=p)
+        return _resp(sess, _join_r(*notes, _r("bill_help", lang, total=Money(_bill_total(b)))), parsed=p)
+    # items and payment in one breath: "maggi 2 packet, nakad"
+    if paying:   # the numbers in this sentence were prices, not money paid now
+        pay_text = " ".join(t for t in normalize(text).split()
+                            if not t.isdigit() and t not in L.NUMBER_WORDS and t not in L.MULTIPLIERS)
+        return _bill_payment(sess, p, pay_text, lang, None, prefix=_join_r(*head, *notes))
+    return _resp(sess, _join_r(*head, *notes), parsed=p)
+
+
+# ----------------------------------------------------------------- bill: payment
+def _bill_ask_pay(sess, p, lang, prefix=None) -> dict:
+    b = sess.bill
+    if not b["lines"]:
+        sess.state = "bill"
+        return _resp(sess, _r("bill_empty", lang), parsed=p)
+    ask = _ask_missing(sess, lang)
+    if ask:
+        return _resp(sess, _join_r(prefix, ask), parsed=p)
+    sess.state = "bill_pay"
+    cust = (b.get("pay") or {}).get("customer_label")
+    if cust:
+        r = _r("bill_ask_pay_cust", lang, total=Money(_bill_total(b)), n=len(b["lines"]), name=cust)
+    else:
+        r = _r("bill_ask_pay", lang, total=Money(_bill_total(b)), n=len(b["lines"]))
+    return _resp(sess, _join_r(prefix, r), parsed=p)
+
+
+def _bill_payment(sess, p, text, lang, customers, prefix=None) -> dict:
+    """Work out cash / UPI / udhaar / part payment from what was said."""
+    b = sess.bill
+    customers = customers if customers is not None else ledger.list_customers()
+    if not b["lines"] or _missing(b):
+        return _bill_ask_pay(sess, p, lang, prefix)
+    total = _bill_total(b)
+    pay = billing.payment(text)
+    cur = b.get("pay") or {}
+    method = "upi" if pay["upi"] else ("cash" if pay["cash"] else cur.get("method"))
+    # who, if anyone, gets udhaar
+    if p.customer:
+        kind, val = _resolve(p, customers)
+        if kind == "ok":
+            cur.update(customer_id=val["id"], customer_label=val["label"], new_name=None)
+        elif kind == "choose":
+            b["pay"] = dict(cur, method=method, paid=cur.get("paid"),
+                            amount_said=pay["amount"] if (pay["cash"] or pay["upi"]) else None)
+            sess.candidates = [ledger.customer_row(c) for c in val]
+            sess.state = "bill_customer"
+            opts = "; ".join(f"{i + 1}. {c['label']}, {money(c['balance'], lang)}" for i, c in enumerate(sess.candidates))
+            r = render("choose_customer", lang, n=len(sess.candidates), options=opts)
+            return _resp(sess, _join_r(prefix, r), parsed=p)
+        elif kind == "new":
+            cur.update(customer_id=None, customer_label=p.customer, new_name=p.customer)
+    paid = cur.get("paid")
+    if pay["cash"] or pay["upi"]:
+        amt = pay["amount"]
+        paid = min(amt, total) if amt else (total if not pay["udhaar"] else 0)
+        if pay["udhaar"] and not amt:
+            paid = 0
+    elif pay["udhaar"] or p.customer:
+        paid = 0 if paid is None else paid
+    elif cur.get("amount_said") is not None:
+        paid = min(cur["amount_said"], total)
+    if paid is None:
+        return _bill_ask_pay(sess, p, lang, prefix)
+    cur.update(paid=round(paid, 2), method=method if paid else None)
+    if paid and not cur["method"]:
+        cur["method"] = "cash"
+    b["pay"] = cur
+    due = round(total - paid, 2)
+    has_cust = cur.get("customer_id") or cur.get("new_name")
+    if due > 0 and not has_cust:
+        sess.state = "bill_pay"
+        r = _r("bill_ask_due_customer", lang, paid=Money(paid), due=Money(due)) if paid else _r("bill_ask_customer", lang)
+        return _resp(sess, _join_r(prefix, r), parsed=p)
+    return _bill_readback(sess, p, lang, prefix)
+
+
+def _bill_readback(sess, p, lang, prefix=None) -> dict:
+    b = sess.bill
+    pay = b["pay"]
+    total = _bill_total(b)
+    due = round(total - pay["paid"], 2)
+    name = pay.get("customer_label") or ""
+    old = ledger.balance(pay["customer_id"]) if pay.get("customer_id") else 0.0
+    if due <= 0:
+        pay_r = _r("pay_upi" if pay["method"] == "upi" else "pay_cash", lang)
+    elif not pay["paid"]:
+        pay_r = _r("pay_udhaar", lang, name=name, old=Money(old), new=Money(old + due))
+    else:
+        pay_r = _r("pay_part", lang, paid=Money(pay["paid"]), method=_r(f"method_{pay['method']}", lang)["text"],
+                   due=Money(due), name=name, old=Money(old), new=Money(old + due))
+    sess.state = "bill_confirm"
+    r = _r("bill_confirm", lang, total=Money(total), pay=pay_r["text"])
+    r["speak"] = _r("bill_confirm", lang, total=Money(total), pay=pay_r["speak"])["speak"]
+    return _resp(sess, _join_r(prefix, r), parsed=p)
+
+
+def _bill_save(sess, p, lang) -> dict:
+    b = sess.bill
+    pay = b["pay"]
+    cid = pay.get("customer_id")
+    total = _bill_total(b)
+    if not cid and pay.get("new_name") and total - pay["paid"] > 0:
+        cid = ledger.create_customer(pay["new_name"], lang=lang, verified=False)["id"]
+    bill = ledger.save_bill(b["lines"], pay["paid"], pay.get("method"), customer_id=cid, language=lang,
+                           transcript=" | ".join(b["transcripts"])[:500], source="voice")
+    parts = [_r("bill_saved", lang, id=bill["id"], total=Money(total))]
+    if bill["due"] > 0:
+        c = ledger.get_customer(cid)
+        parts.append(_r("bill_saved_due", lang, name=c["label"], bal=Money(c["balance"])))
+    low = [ledger.get_product(l["product_id"]) for l in b["lines"] if l.get("product_id")]
+    low = [x for x in low if x and x["low"]]
+    if low:
+        parts.append(_r("low_after", lang, names=", ".join(f"{x['label']} ({_qty(max(x['stock'], 0), x['unit'], lang)})" for x in low)))
+    _clear(sess)
+    return _resp(sess, _join_r(*parts), {"type": "bill_saved", "bill": bill}, changed=True, parsed=p)
+
+
+def _remove_lines(b: dict, text: str) -> list[dict]:
+    toks = normalize(text).split()
+    pids = [l["product_id"] for l in b["lines"] if l.get("product_id")]
+    prods = [ledger.get_product(x) for x in pids]
+    cands = billing.match(toks, [x for x in prods if x])[0]
+    ids = {c["id"] for c in cands}
+    keys = {k for k in (billing.phonetic_key(t) for t in toks) if len(k) >= 3}
+    gone = [l for l in b["lines"] if (l.get("product_id") in ids) or
+            (not l.get("product_id") and billing._keys(l["name"]) & keys)]
+    b["lines"] = [l for l in b["lines"] if l not in gone]
+    return gone
+
+
+# ----------------------------------------------------------------- bill / stock states
+def _ask_void(sess, bill_id, lang, p) -> dict:
+    bill = ledger.get_bill(bill_id)
+    sess.state, sess.target = "confirm_void", bill
+    return _resp(sess, _r("void_confirm", lang, id=bill["id"], total=Money(bill["total"]), n=len(bill["lines"])), parsed=p)
+
+
+def _shop_state(sess: Session, p: Parsed, text: str, lang: str, customers: list[dict]) -> dict:
+    st = sess.state
+    toks = normalize(text).split()
+    s = set(toks)
+    if st == "confirm_void":
+        if p.yes and not p.no:
+            bill = ledger.void_bill(sess.target["id"], transcript=text, language=lang)
+            _clear(sess)
+            return _resp(sess, _r("bill_voided", lang, id=bill["id"]), {"type": "saved"}, changed=True, parsed=p)
+        _clear(sess)
+        return _resp(sess, render("cancelled", lang), parsed=p)
+
+    if st == "stock_choose":
+        if p.cancel:
+            _clear(sess)
+            return _resp(sess, render("cancelled", lang), parsed=p)
+        prod = _pick_choice(sess.stock, p, text)
+        if not prod:
+            return _resp(sess, _choice_reply(sess.stock, lang), parsed=p)
+        c = sess.stock["choices"].pop(0)
+        sess.stock["lines"].append(billing.stock_line(prod, c["toks"]))
+        return _stock_next(sess, p, lang)
+    if st == "stock_confirm":
+        if p.yes and not p.no:
+            done = []
+            for l in sess.stock["lines"]:
+                res = ledger.add_stock(l["product_id"], l["qty"], cost=l.get("cost"), note=sess.stock["transcript"][:200])
+                pr = res["product"]
+                done.append(f"{pr['label']}: {_qty(pr['stock'], pr['unit'], lang)}")
+            _clear(sess)
+            return _resp(sess, _r("stock_saved", lang, lines="; ".join(done)), {"type": "stock_saved"}, changed=True, parsed=p)
+        _clear(sess)
+        return _resp(sess, render("cancelled", lang), parsed=p)
+
+    # ---- an open bill
+    b = sess.bill
+    products = ledger.list_products()
+    named = billing.match(toks, products)[0]
+    if st == "bill_choose":
+        prod = _pick_choice(b, p, text)
+        if prod:
+            c = b["choices"].pop(0)
+            line = billing.line_for(prod, c["toks"], set(c["used"]))
+            _merge_line(b, line)
+            r = _r("bill_added", lang, lines=_line_text(line, lang), total=Money(_bill_total(b)))
+            notes = _line_notes([line], lang)
+            if b["choices"]:
+                return _resp(sess, _join_r(r, *notes, _choice_reply(b, lang)), parsed=p)
+            sess.state = "bill"
+            ask = _ask_missing(sess, lang)
+            if ask:
+                return _resp(sess, _join_r(*notes, ask), parsed=p)
+            return _resp(sess, _join_r(r, *notes), parsed=p)
+        if p.cancel or (s & L.REMOVE_WORDS):
+            b["choices"].pop(0)
+            sess.state = "bill_choose" if b["choices"] else "bill"
+            return _resp(sess, _choice_reply(b, lang) if b["choices"] else
+                         _r("bill_help", lang, total=Money(_bill_total(b))), parsed=p)
+        return _resp(sess, _choice_reply(b, lang), parsed=p)
+
+    if st == "bill_customer":
+        if p.ordinal and 1 <= p.ordinal <= len(sess.candidates):
+            c = sess.candidates[p.ordinal - 1]
+            pay = b["pay"] or {}
+            pay.update(customer_id=c["id"], customer_label=c["label"], new_name=None)
+            b["pay"], sess.candidates = pay, []
+            sess.state = "bill_pay"
+            amount_said = pay.pop("amount_said", None)
+            if pay.get("paid") is None:
+                pay["paid"] = min(amount_said, _bill_total(b)) if amount_said else 0
+            return _bill_payment(sess, p, "", lang, customers)
+        if p.cancel:
+            _clear(sess)
+            return _resp(sess, _r("bill_cancelled", lang), parsed=p)
+        return _resp(sess, render("retry", lang), parsed=p)
+
+    # bill / bill_pay / bill_confirm
+    pay = billing.payment(text)
+    if p.customer and p.new_name and not pay["udhaar"]:
+        p.customer, p.new_name = None, False      # "bas", "bill", "UPI" are not people
+    if s & L.REMOVE_WORDS and named:
+        gone = _remove_lines(b, text)
+        sess.state = "bill"
+        if gone:
+            return _resp(sess, _r("bill_removed", lang, name=", ".join(l["name"] for l in gone),
+                                  total=Money(_bill_total(b))), parsed=p)
+        return _resp(sess, _r("bill_help", lang, total=Money(_bill_total(b))), parsed=p)
+    if p.cancel or (s & {"cancel", "रद्द", "radd"}):
+        _clear(sess)
+        return _resp(sess, _r("bill_cancelled", lang), parsed=p)
+    paying_words = pay["cash"] or pay["upi"] or pay["udhaar"] or p.customer
+    if st == "bill_ask" and (paying_words or pay["done"]) and not named:
+        return _bill_ask_pay(sess, p, lang)          # a price is still missing: ask for it first
+    if st == "bill_ask" and not named and _fill_missing(sess, text):
+        ask = _ask_missing(sess, lang)
+        if ask:
+            return _resp(sess, ask, parsed=p)
+        sess.state = "bill"
+        if pay["cash"] or pay["upi"] or pay["udhaar"]:
+            return _bill_payment(sess, p, text, lang, customers)
+        return _resp(sess, _r("bill_total_now", lang, total=Money(_bill_total(b))), parsed=p)
+    if st == "bill_confirm" and p.yes and not p.no and not named:
+        return _bill_save(sess, p, lang)
+    if named or (billing.parse_items(text, products)["lines"] and not (pay["cash"] or pay["upi"] or pay["udhaar"] or p.customer)):
+        if st == "bill_confirm":
+            b["pay"] = b.get("pay") and {k: v for k, v in b["pay"].items() if k in ("customer_id", "customer_label", "new_name")}
+        return _bill_items(sess, p, text, lang, products)
+    if pay["cash"] or pay["upi"] or pay["udhaar"] or p.customer or (st == "bill_pay" and pay["amount"]):
+        return _bill_payment(sess, p, text, lang, customers)
+    if st == "bill_pay" and p.yes and not p.no and (b.get("pay") or {}).get("customer_label"):
+        b["pay"]["paid"] = 0
+        return _bill_payment(sess, p, "", lang, customers)
+    if st == "bill_confirm" and p.no:
+        sess.state = "bill"
+        return _resp(sess, _r("bill_change", lang), parsed=p)
+    if pay["done"] or (p.yes and not p.no):
+        return _bill_ask_pay(sess, p, lang)
+    if st == "bill_pay":
+        return _bill_ask_pay(sess, p, lang)
+    return _resp(sess, _r("bill_help", lang, total=Money(_bill_total(b))), parsed=p)

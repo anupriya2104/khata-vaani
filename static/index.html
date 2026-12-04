@@ -36,12 +36,14 @@
     <div class="today">
       <div><small data-i18n="today_given">आज उधार</small><b id="todayGiven" class="red">₹0</b></div>
       <div><small data-i18n="today_recv">आज मिले</small><b id="todayRecv" class="green">₹0</b></div>
+      <div><small data-i18n="today_sales">आज बिक्री</small><b id="todaySales">₹0</b></div>
     </div>
   </section>
 
   <nav class="tabs" role="tablist">
     <button class="tab-btn active" data-tab="talk" role="tab" data-i18n="tab_talk">🎙 बोलो</button>
     <button class="tab-btn" data-tab="khata" role="tab" data-i18n="tab_khata">📒 खाते</button>
+    <button class="tab-btn" data-tab="stock" role="tab"><span data-i18n="tab_stock">📦 स्टॉक</span> <span id="lowCount" class="badge"></span></button>
     <button class="tab-btn" data-tab="remind" role="tab"><span data-i18n="tab_remind">🔔 याद दिलाओ</span> <span id="remindCount" class="badge"></span></button>
     <button class="tab-btn" data-tab="bahi" role="tab" data-i18n="tab_bahi">🧾 बही</button>
   </nav>
@@ -59,6 +61,15 @@
     <section class="tab" id="tab-khata">
       <div class="section-head"><h2 data-i18n="h_customers">ग्राहक खाते</h2><button class="ghost" id="addManual" data-i18n="manual_btn">+ हाथ से लिखें</button></div>
       <ul class="list" id="custList"></ul>
+    </section>
+
+    <section class="tab" id="tab-stock">
+      <div class="sales-strip" id="salesStrip"></div>
+      <div class="section-head"><h2 data-i18n="h_stock">स्टॉक</h2><button class="ghost" id="addProduct" data-i18n="new_product">+ नया सामान</button></div>
+      <input class="search" id="stockSearch" type="search" data-i18n-ph="search_ph" placeholder="खोजें…" aria-label="Search products">
+      <ul class="list" id="productList"></ul>
+      <div class="section-head"><h2 data-i18n="h_bills">आज के बिल</h2></div>
+      <ul class="list" id="billList"></ul>
     </section>
 
     <section class="tab" id="tab-remind">
@@ -127,6 +138,43 @@
   </form>
 </dialog>
 
+<dialog id="productSheet" class="sheet">
+  <form method="dialog" class="sheet-close"><button aria-label="Close">✕</button></form>
+  <h2 id="pTitle" data-i18n="product_title">सामान</h2>
+  <form id="productForm" class="mform" autocomplete="off">
+    <div class="grid2">
+      <label><span data-i18n="p_brand">ब्रांड</span><input id="pBrand" maxlength="40" placeholder="Tata"></label>
+      <label><span data-i18n="p_name">नाम</span><input id="pName" maxlength="60" required placeholder="Tata Salt"></label>
+    </div>
+    <div class="grid2">
+      <label><span data-i18n="p_category">किस्म (ग्राहक क्या माँगता है)</span><input id="pCat" maxlength="30" required list="catList" placeholder="salt"></label>
+      <label><span data-i18n="p_sell">कैसे बिकता है</span>
+        <select id="pUnit"><option value="packet">packet</option><option value="piece">piece</option><option value="bottle">bottle</option><option value="kg">kg (loose)</option><option value="l">litre (loose)</option></select>
+      </label>
+    </div>
+    <div class="grid2" id="pSizeBox">
+      <label><span data-i18n="p_size">पैक साइज़</span><input id="pSize" type="number" min="0" step="any" inputmode="decimal" placeholder="1"></label>
+      <label><span data-i18n="f_unit">इकाई</span><select id="pSizeUnit"><option value="">—</option><option>kg</option><option>g</option><option>l</option><option>ml</option></select></label>
+    </div>
+    <div class="grid2">
+      <label><span data-i18n="p_low">कम स्टॉक चेतावनी</span><input id="pLow" type="number" min="0" step="any" inputmode="decimal" value="5"></label>
+      <label><span data-i18n="p_aliases">और नाम जो लोग बोलते हैं</span><input id="pAliases" maxlength="200" placeholder="namak, नमक"></label>
+    </div>
+    <p class="note" data-i18n="p_no_price">दाम यहाँ नहीं रखा जाता — बिल बनाते समय बोलिए।</p>
+    <fieldset class="stockbox">
+      <legend data-i18n="p_stock_in">स्टॉक आया</legend>
+      <div class="grid2">
+        <label><span data-i18n="p_qty_in">कितना आया (+)</span><input id="pQtyIn" type="number" min="0" step="any" inputmode="decimal"></label>
+        <label><span data-i18n="p_cost">कुल खरीद ₹ (ज़रूरी नहीं)</span><input id="pCost" type="number" min="0" step="0.01" inputmode="decimal"></label>
+      </div>
+      <label id="pCountBox" hidden><span data-i18n="p_count">गिनती सही करें: अभी असल में कितना है</span><input id="pCount" type="number" step="any" inputmode="decimal"></label>
+    </fieldset>
+    <button class="primary" type="submit" data-i18n="f_save">सेव करें</button>
+    <div id="pMoves"></div>
+  </form>
+  <datalist id="catList"></datalist>
+</dialog>
+
 <dialog id="settingsSheet" class="sheet">
   <form method="dialog" class="sheet-close"><button aria-label="Close">✕</button></form>
   <h2 data-i18n="settings">सेटिंग</h2>
@@ -135,7 +183,26 @@
   <label class="toggle"><input type="checkbox" id="speakOn" checked> <span data-i18n="s_speak"></span></label>
   <label class="toggle"><input type="checkbox" id="showJson"> <span data-i18n="s_json"></span></label>
   <div class="status" id="statusBox"></div>
+  <h3 class="sheet-sub" data-i18n="profile">दुकान प्रोफ़ाइल</h3>
+  <div id="profileBox"></div>
+  <button class="ghost wide" id="editProfile" data-i18n="edit_profile">प्रोफ़ाइल बदलें</button>
   <button class="ghost danger" id="resetDemo" data-i18n="s_reset">डेमो डेटा रीसेट करें</button>
+  <button class="ghost wide" id="logoutBtn" data-i18n="logout">लॉग आउट</button>
+</dialog>
+
+<dialog id="profileSheet" class="sheet">
+  <form method="dialog" class="sheet-close"><button aria-label="Close">✕</button></form>
+  <h2 data-i18n="edit_profile">प्रोफ़ाइल बदलें</h2>
+  <form id="profileForm" class="mform" novalidate>
+    <label><span data-i18n="p_owner">आपका नाम</span> *<input name="owner_name" maxlength="50" required></label>
+    <label><span data-i18n="p_shop">दुकान का नाम</span> *<input name="shop_name" maxlength="60" required></label>
+    <label><span data-i18n="p_city">शहर / इलाका</span><input name="city" maxlength="60"></label>
+    <label><span data-i18n="p_email">ईमेल</span><input name="email" type="email" maxlength="254"></label>
+    <label>UPI ID *<input name="upi_id" maxlength="120" autocapitalize="off" spellcheck="false" required></label>
+    <label class="toggle"><input type="checkbox" name="upi_ok"> <span data-i18n="p_upi_ok">नया UPI ID मेरा है, मैंने जाँच लिया है</span></label>
+    <small class="err-line" id="profileErr" role="alert"></small>
+    <button class="primary wide" type="submit" data-i18n="f_save">सेव करें</button>
+  </form>
 </dialog>
 
 <dialog id="langSheet" class="sheet lang-sheet">

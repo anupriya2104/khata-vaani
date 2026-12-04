@@ -59,6 +59,28 @@ Reminder messages still go out in each **customer's** own language.
 | `Lakshmi ko reminder bhejo` | Drafts a polite reminder in the customer's language and opens WhatsApp (wa.me) to send. Never auto-sends |
 | Two unclear tries | "Aawaz saaf nahi aayi…", then a manual form opens |
 
+### At the counter: bills and stock
+
+| You say | What happens |
+|---|---|
+| `tata namak 2 packet 56, maggi 3 packet 42 aur cheeni 2 kilo 90` | One bill with three lines and a running total. The app keeps no prices: every rupee is what the shopkeeper says |
+| `tata salt 1 kg 90 Rs` | Tata Salt 1 kg pack, ₹90 |
+| `maggi 3 packet, 14 wala` | 3 × ₹14 = ₹42 |
+| `amul doodh 2` / `cheeni 90 ka` | Price or weight missing: "Amul Taaza 2 packet — how much?" / "Cheeni ₹90 — how many kg?" (the weight is needed for stock) |
+| `nahi, tata namak 56` | Same product again corrects that line: new price, count kept |
+| `namak 2 packet` (two brands in stock) | "Which salt? 1. Annapurna Salt 1 kg, 2. Tata Salt 1 kg" |
+| `maggi hatao` / `bill cancel` | Removes a line / drops the bill; nothing is saved |
+| `bas` → `nakad` / `UPI` / `Anup ke khate mein` / `100 nakad, baaki Anu ke khate mein` | Cash, UPI, udhaar, or part payment. The udhaar part goes into the customer's khata. Read back, saved after "haan", with a WhatsApp bill to share |
+| `tata namak 1 kilo 20 packet aaya` / `cheeni 50 kilo aaya` | Stock arrival, read back with the new count, saved after "haan" |
+| `maggi kitni bachi` / `kya khatam ho raha hai` / `aaj kitni bikri hui` | Stock left / items running low / today's sales by cash, UPI and udhaar |
+| `pichla hata do` (after a bill) | Cancels the whole bill: reversal entries, goods back in stock |
+| `Anup ko 3 kilo chawal 200 ka udhaar` | Normal khata entry, and 3 kg chawal leaves stock |
+
+The 📦 Stock tab lists every product with its stock (low items first), takes new products and stock arrivals by form
+(brand, pack size, quantity, optional purchase cost; no selling price), lets the shopkeeper fix a count after checking the shelf, and shows
+today's bills. Bills and stock moves are append-only like the ledger: a mistake is corrected with a reversing move.
+Bill and stock replies are written in Hindi and English; Marathi falls back to Hindi, Tamil and Bengali to English for now.
+
 ## How it works
 
 ```
@@ -113,30 +135,52 @@ Reports: `eval/REPORT_wispr_final.md`, `eval/REPORT_wispr_round2.md`, `eval/REPO
 | `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | Any OpenAI-compatible chat API (Sarvam, Gemini, Groq, OpenAI) | Rule parser only |
 | `SHOP_NAME` | Name used in reminders | "Apna Kirana Store" |
 | `DEMO_MODE` | Seeds 5 demo customers and shows a reset button | `true` |
+| `OTP_MODE` | `demo` (code shown on screen) or `firebase` (real SMS) | Firebase if its keys are set, else demo |
+| `FIREBASE_PROJECT_ID`, `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN` | Firebase phone auth for real OTP SMS | Demo OTP |
+| `APP_SECRET` | Hashes OTPs and session tokens | Random secret kept in the database |
+| `PUBLIC_BASE_URL` | Address used in pay links (set to your Render URL) | Taken from the request |
+
+## Login and accounts
+
+- Sign in with a mobile number and a 6-digit OTP. A new number goes to shop setup: owner name, shop name,
+  app language, UPI ID (with a live QR preview the shopkeeper scans to confirm), and optional city and email.
+  Everything except city and email is required and checked on the browser and on the server.
+- Many shops on one server: every customer and entry belongs to a shop, and one shop can never see another's data.
+- "Demo shop" button opens the seeded demo without an OTP; reset works only on the demo shop.
+- Reminders carry the shop's UPI ID and a pay link (`/pay/<token>`): a public page with the amount, a UPI QR and an
+  "open UPI app" button. On Android, "QR के साथ भेजें" shares the QR image and message through the share sheet (WhatsApp);
+  elsewhere it falls back to a WhatsApp message with the pay link.
+- OTP: demo mode shows the code on screen and limits sends (30 s apart, 5 per hour) and tries (5). Because the code
+  is shown, demo mode lets an existing shop log in only from the browser that created it; use Firebase for real shops.
+  Old pay links always ask for the amount due now, and show "nothing due" once the khata is settled. For real SMS, create a
+  Firebase project, turn on Phone sign-in, add your Render domain and `localhost` to Authorized domains, and set the
+  Firebase variables.
 
 ## Project layout
 
 ```
 app/
   main.py        FastAPI routes + serves the web app
-  dialog.py      conversation state machine (confirm, correct, choose, new customer, overpay, undo, fix)
+  dialog.py      conversation state machine (confirm, correct, choose, new customer, overpay, undo, fix, bill, stock)
   nlu.py         rule-based understanding → strict JSON
   numbers.py     spoken-number parser (dedh sau, paune do kilo, irunooru…)
   lexicon.py     Hindi / English / Marathi / Bengali / Tamil word lists
   textnorm.py    Unicode normalisation, Devanagari/Tamil transliteration, phonetic name keys
   llm.py         optional LLM gap-filler with guard rails
-  ledger.py      append-only SQLite ledger, demo seed
+  ledger.py      append-only SQLite ledger, products, stock moves, bills, demo seed
+  accounts.py    login: OTP (demo / Firebase), shops, sessions, UPI QR, pay links
+  billing.py     counter speech: bill lines, brands and pack sizes, stock arriving, stock questions
   replies.py     reply templates hi / en / mr / bn / ta (display + spoken)
   reminders.py   WhatsApp reminder drafts (wa.me)
   speech.py      Sarvam STT / TTS
 static/          mobile web app (vanilla JS, no build step)
 eval/            phrase sets, accuracy reports, Wispr Flow dictation test, speech test on recordings
-tests/           pytest: numbers, ledger rules, dialogue flows
+tests/           pytest: numbers, ledger rules, dialogue flows, accounts, shop isolation, billing and stock
 ```
 
 ```bash
 # Without Docker you need Python 3.10 or newer
-pip install -r requirements.txt pytest && python -m pytest -q tests     # 32 tests
+pip install -r requirements.txt pytest && python -m pytest -q tests     # 102 tests
 uvicorn app.main:app --port 3000 --reload                               # dev server without Docker
 ```
 
@@ -150,7 +194,7 @@ Real Wispr transcripts shaped the parser: for example, Flow writes "do sau" as "
 
 - Tamil, Marathi and Bengali are beta: replies and screens are fully translated, and parsing covers common phrasing and
   numbers, but they have been tested only on typed sentences. They need native speakers and real recordings next.
-- Single shop, no login, no offline mode yet. Reminders are sent by the shopkeeper; the WhatsApp Business API and SMS (DLT) are future work.
+- No offline mode yet. A UPI ID cannot be checked with a bank without a payment provider, so the shopkeeper confirms it by scanning the QR. Reminders are sent by the shopkeeper; the WhatsApp Business API and SMS (DLT) are future work.
 - Speech recognition (Wispr Flow, browser, or Sarvam) needs internet. A shopkeeper we visited asked for offline use; it is the first item on our roadmap.
 - New customers take three extra steps (name, phone, nickname). Making this faster at a busy counter is next.
 
