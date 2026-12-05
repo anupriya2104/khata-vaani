@@ -403,6 +403,8 @@
       await speak(res.reply);
       if (S.loop && !opts.typed) {          // a short gap so the mic does not catch the end of the reply
         S.silent = 0;
+        S.awake = res.state && res.state !== "idle" ? ANSWER_WINDOW : 0;
+        S.lastWake = Date.now();
         return setTimeout(() => { if (S.loop && !S.busy) startListening(); }, 250);
       }
       if (S.handsFree && res.state !== "idle" && !opts.noAuto) startListening();
@@ -410,6 +412,49 @@
       S.busy = false; pauseLoop(); setMic("idle");
       toast(t("err_server") + " " + e.message);
     }
+  }
+  // ---------------------------------------------------------------- wake word "खाता वाणी"
+  // In a shop many people talk. While listening hands-free the app acts only on a sentence that starts with
+  // the app's name ("खाता वाणी, रमेश को 50 उधार"); everything else is ignored without a word. Right after the app
+  // asks something ("सही है?") the answer is taken without the name for a few seconds. With no "खाता वाणी" for
+  // 2 minutes the mic sleeps (battery, privacy); one tap wakes it.
+  const WAKE_RE = new RegExp("^\\s*(?:(?:ok|okay|hey|hello|arey?|अरे|ओके|हे|हेलो)\\s+)?(?:" + [
+    "kh?aa?t+h?aa?\\s*-?\\s*(?:v|w|b)aa?n(?:i|ee|y)", "kh?atha\\s*(?:v|w)aa?n(?:i|ee)",
+    "(?:खाता|खता|काता|कथा|खाते)\\s*-?\\s*(?:वाणी|वानी|वाणि|वाणी|बानी|वनी|वाणी|वाली)",
+    "(?:খাতা|খাটা|কাতা)\\s*(?:বাণী|বানী|ভানী|বাণি)", "(?:காதா|கத்தா|கதா|காத்தா)\\s*(?:வாணி|வானி|பானி)",
+  ].join("|") + ")[\\s,.!।:-]*", "i");
+  // without the name, only a real answer to the app's question is taken: a customer's "bhaiya ek Maggi dena"
+  // while the app waits for "सही है?" must not change the entry
+  const ANSWER_RE = new RegExp("^\\s*(?:" + [
+    "haa?n?|haan+|ha+|han|ji+|jee|yes|yeah|ok(?:ay)?|theek|thik|sahi|sab\\s*sahi|nahi+n?|nai|na+|no|mat|galat|badlo|badal|change|cancel|radd?|ruko|bas|done|upi|cash|nakad|naqad|udhaa?r|jama|haanji",
+    "हाँ|हां|हा|जी|ओके|ठीक|सही|सब\\s*सही|नहीं|नही|ना|मत|गलत|ग़लत|बदलो|बदल|रद्द|रुको|बस|नकद|उधार|जमा|यूपीआई|हो|होय|नको|बरोबर|बरं",
+    "ஆமா|ஆம்|சரி|இல்லை|வேண்டாம்|ரத்து|போதும்|ரொக்கம்|கடன்",
+    "হ্যাঁ|হাঁ|হ্যা|না|ঠিক|বাতিল|ব্যস|নগদ|ধার",
+  ].join("|") + ")(?=$|[\\s,.!।?])", "i");
+  const WAKE_SLEEP_MS = 120000, ANSWER_WINDOW = 1;
+  // an answer is: yes/no/change words; or, when the card offers choices ("Anup या Anu?"), a short reply such as
+  // just the name or "दूसरा"; or a short amount ("50", "साठ रुपये") — long sentences still need "खाता वाणी"
+  function isAnswer(text) {
+    if (ANSWER_RE.test(text)) return true;
+    const words = text.trim().split(/\s+/).length;
+    if (words <= 3 && $("#card").querySelector('.option-btn, [data-say="1"]')) return true;   // a choice card is open
+    return words <= 3 && /\d/.test(text);
+  }
+  const wakeOn = () => S.always;
+  function deliver(text) {
+    if (!(S.loop && wakeOn()) || !text) return send(text, { noAuto: !text });
+    const m = text.match(WAKE_RE);
+    if (m) {
+      S.lastWake = Date.now();
+      const rest = text.slice(m[0].length).trim();
+      if (rest) { S.awake = 0; return send(rest); }
+      S.awake = ANSWER_WINDOW + 1;                         // just the name: "जी?" and listen for the command
+      setMic("listening");
+      return speak({ speak: t("wake_yes"), lang: S.lang }).then(() => { if (S.loop && !S.busy) startListening(); });
+    }
+    if (S.awake > 1 || (S.awake > 0 && isAnswer(text))) { S.awake = 0; return send(text); }   // the answer to the app's question
+    if (S.awake > 0) return quietTurn(true);               // not an answer: someone else talking, the question stays open
+    return quietTurn(true);                                 // someone else talking: ignore, keep listening
   }
   // ---------------------------------------------------------------- continuous listening
   // One tap starts it: listen -> reply -> listen again. It pauses by itself after ~30 s of silence
@@ -422,7 +467,13 @@
     if (note) toast(t("loop_paused"));
     setMic(S.listening ? "listening" : "idle");
   }
-  function quietTurn() {
+  function quietTurn(ignored) {
+    if (wakeOn()) {
+      if (!ignored && S.awake > 0) S.awake -= 1;           // the answer window closes after a quiet turn
+      if (Date.now() - (S.lastWake || 0) > WAKE_SLEEP_MS) { S.awake = 0; pauseLoop(); toast(t("wake_sleep")); return; }
+      setMic("idle");
+      return setTimeout(() => { if (S.loop && !S.busy && !S.speaking) startListening(); }, 300);
+    }
     S.silent += 1;
     if (S.silent >= QUIET_TURNS) { pauseLoop(true); return; }
     setTimeout(() => { if (S.loop && !S.busy && !S.speaking) startListening(); }, 300);
@@ -642,7 +693,7 @@
     m.classList.remove("listening", "busy", "speaking");
     if (mode !== "idle") m.classList.add(mode);
     m.classList.toggle("looping", !!S.loop);
-    $("#micHint").textContent = (S.loop && mode === "listening") ? t("loop_on") : ({
+    $("#micHint").textContent = (S.loop && mode === "listening") ? (wakeOn() && !(S.awake > 0) ? t("wake_wait") : t("loop_on")) : ({
       idle: t("mic_idle"), listening: t("mic_listening"), busy: t("mic_busy"), speaking: t("mic_speaking"),
     }[mode] || "");
   }
@@ -695,7 +746,7 @@
       const all = ((S.heard || "") + " " + said).trim();
       S.heard = "";
       if (!all && S.loop) return quietTurn();       // nothing said: listen again quietly
-      send(all, { noAuto: !all });
+      deliver(all);
     };
     try { rec.start(); } catch { S.listening = false; setMic("idle"); }
   }
@@ -738,7 +789,8 @@
       try {
         const r = await api("/api/stt", { method: "POST", body: fd });
         setMic("idle");
-        send(r.transcript || "");
+        if (!r.transcript && S.loop) return quietTurn();
+        deliver(r.transcript || "");
       } catch (e) {
         setMic("idle");
         toast(t("stt_fallback"));
@@ -1467,7 +1519,7 @@
   $("#mic").addEventListener("click", () => {
     if (S.speaking) { stopSpeaking(); return startListening(); }
     if (S.listening) { pauseLoop(); return stopListening(); }     // a tap while listening pauses everything
-    if (S.always) { S.loop = true; S.silent = 0; }
+    if (S.always) { S.loop = true; S.silent = 0; S.awake = ANSWER_WINDOW + 1; S.lastWake = Date.now(); }
     startListening();
   });
   $("#typeIn").addEventListener("focus", () => { if (S.loop || S.listening) { pauseLoop(); stopListening(); } });
