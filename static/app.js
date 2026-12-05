@@ -657,8 +657,14 @@
     if (S.rec) { try { S.rec.stop(); } catch { /* */ } }
     if (S.media && S.media.state === "recording") S.media.stop();
   }
-  function browserListen() {
+  // after a pause, how long to wait for the rest of the sentence (only while a sentence is being heard)
+  const graceMs = () => (S.grace ? 0 : 1);
+  function browserListen(grace) {
     const rec = new SR();
+    S.grace = !!grace;
+    if (grace) {   // the follow-up listen: give up quietly if nothing more comes in ~1.5 s
+      setTimeout(() => { if (S.rec === rec && !rec._got) try { rec.stop(); } catch { /* */ } }, 1500);
+    }
     S.rec = rec; S.listening = true; setMic("listening");
     rec.lang = speechLang(); rec.interimResults = true; rec.maxAlternatives = 1; rec.continuous = false;
     let finalText = "", errored = false;
@@ -668,7 +674,8 @@
         const r = ev.results[i];
         if (r.isFinal) finalText += r[0].transcript; else interim += r[0].transcript;
       }
-      $("#live").textContent = (finalText + " " + interim).trim();
+      if ((finalText + interim).trim()) rec._got = true;
+      $("#live").textContent = ((S.heard ? S.heard + " " : "") + finalText + " " + interim).trim();
     };
     rec.onerror = (ev) => {
       if (ev.error === "not-allowed" || ev.error === "service-not-allowed") { errored = true; toast(t("mic_perm")); }
@@ -677,10 +684,18 @@
     };
     rec.onend = () => {
       S.listening = false; S.rec = null; setMic("idle"); $("#live").textContent = "";
-      if (errored) { pauseLoop(); return; }
+      if (errored) { S.heard = ""; pauseLoop(); return; }
       const said = finalText.trim();
-      if (!said && S.loop) return quietTurn();       // nothing said: listen again quietly
-      send(said, { noAuto: !said });
+      // a phone stops at the first small pause: keep what was heard and listen once more briefly,
+      // so "galle mein ... 2000 hai" arrives as one sentence, not as "galle" and then "2000"
+      if (said && graceMs()) {
+        S.heard = (S.heard ? S.heard + " " : "") + said;
+        return browserListen(true);
+      }
+      const all = ((S.heard || "") + " " + said).trim();
+      S.heard = "";
+      if (!all && S.loop) return quietTurn();       // nothing said: listen again quietly
+      send(all, { noAuto: !all });
     };
     try { rec.start(); } catch { S.listening = false; setMic("idle"); }
   }
