@@ -699,6 +699,7 @@
     const split = (a, b) => `<small class="muted">${t("cash")} ${inr(a)} · UPI ${inr(b)}</small>`;
     return `<header><span class="who">🌙 ${t("day_title")}</span><span class="pill">${esc(new Date(d.date).toLocaleDateString("en-IN"))}</span></header>
       <div class="body day-card">
+        <div class="dc-sec">💰 ${t("sec_money")}</div>
         <div class="dc-big"><span>${t("dc_sales")}</span><b>${inr(T.sales || 0)}</b></div>
         <div class="dc-grid">
           <div><small>${t("cash")}</small><b>${inr(T.cash || 0)}</b></div>
@@ -707,15 +708,33 @@
         </div>
         ${row(t("dc_collected"), `${inr(T.collected || 0)} ${T.collected ? split(T.collected_cash, T.collected_upi) : ""}`, "green")}
         ${row(t("g_exp_total"), inr(T.expenses || 0), T.expenses ? "red" : "")}
-        ${row(t("dc_count"), String(T.count || 0))}
-        ${row(t("total_due"), `${inr(T.outstanding || 0)} <small class="muted">${t("dc_owing_n", { n: T.customers_owing || 0 })}</small>`)}
-        ${row(t("dc_profit"), T.profit == null ? `<small class="muted">${t("dc_profit_na")}</small>` : inr(T.profit))}
-        ${d.overdue.length ? `<div class="dc-sub">${t("owing_longest")}</div>` + d.overdue.map((o) => `<div class="dc-row"><span>${esc(o.label)} <small class="muted">${t("days_n", { n: o.days })}</small></span><b class="red">${inr(o.balance)}</b></div>`).join("") : ""}
-        ${d.low_stock.length ? `<div class="dc-sub">${t("low_stock_h")}</div><div class="sub">${d.low_stock.map((x) => esc(x.label)).join(", ")}</div>` : ""}
-        ${d.questions ? `<div class="mark mark-wrong">❓ ${t("questions")}: ${d.questions}</div>` : ""}
         ${g.expected != null ? row(t("g_expected"), inr(g.expected)) : ""}
         ${g.diff != null ? `<div class="mark ${Math.abs(g.diff) < 0.01 ? "mark-ok" : "mark-wrong"}">${Math.abs(g.diff) < 0.01 ? t("g_match") : g.diff < 0 ? t("g_short", { d: inr(-g.diff) }) : t("g_extra", { d: inr(g.diff) })}</div>` : ""}
+        ${stockHTML(d.stock)}
+        <div class="dc-sec">👥 ${t("sec_udhaar")}</div>
+        ${row(t("total_due"), `${inr(T.outstanding || 0)} <small class="muted">${t("dc_owing_n", { n: T.customers_owing || 0 })}</small>`)}
+        ${d.overdue.length ? `<div class="dc-sub">${t("owing_longest")}</div>` + d.overdue.map((o) => `<div class="dc-row"><span>${esc(o.label)} <small class="muted">${t("days_n", { n: o.days })}</small></span><b class="red">${inr(o.balance)}</b></div>`).join("") : ""}
+        ${d.questions ? `<div class="mark mark-wrong">❓ ${t("questions")}: ${d.questions}</div>` : ""}
+        <div class="sub muted">${t("dc_count")}: ${T.count || 0}</div>
       </div>`;
+  }
+  // today's stock as a plain table: morning | came in | sold | left, sold items first
+  function stockHTML(st) {
+    if (!st) return "";
+    const n = (v) => (v == null ? "?" : (Math.abs(v) < 1e-9 ? "–" : String(+(+v).toFixed(3))));
+    const hasAdj = st.rows.some((r) => Math.abs(r.adjust) > 1e-9);
+    const tr = (r) => `<tr class="st-${r.status}"><td>${esc(r.label)}<small>${esc(UNIT_T(r.unit))}</small></td>
+      <td>${n(r.opening)}</td><td>${n(r.in)}</td>${hasAdj ? `<td>${n(r.adjust)}</td>` : ""}<td class="st-sold">${n(r.sold)}</td>
+      <td class="st-left">${r.closing == null ? "?" : String(+(+r.closing).toFixed(3))}${r.status === "out" ? " ⛔" : r.status === "low" ? " ⚠️" : ""}</td></tr>`;
+    const head = `<tr><th>${t("st_item")}</th><th>${t("st_open")}</th><th>${t("st_in")}</th>${hasAdj ? `<th>${t("st_adj")}</th>` : ""}<th>${t("st_sold")}</th><th>${t("st_left")}</th></tr>`;
+    const active = st.rows.filter((r) => r.sold > 0 || Math.abs(r.in) > 1e-9 || Math.abs(r.adjust) > 1e-9);
+    const out = st.out.length ? `<div class="st-line st-out">⛔ ${t("st_out")}: ${st.out.map(esc).join(", ")}</div>` : "";
+    const low = st.low.length ? `<div class="st-line st-low">⚠️ ${t("st_low")}: ${st.low.map(esc).join(", ")}</div>` : "";
+    const unl = st.unlinked.count ? `<div class="sub muted">ℹ️ ${t("st_unlinked", { n: st.unlinked.count })}</div>` : "";
+    return `<div class="dc-sec">📦 ${t("sec_stock")}</div>
+      ${active.length ? `<div class="st-wrap"><table class="st-table">${head}${active.map(tr).join("")}</table></div>` : `<div class="sub">${t("st_none_sold")}</div>`}
+      ${unl}${active.some((r) => r.closing == null || r.opening == null) ? `<div class="sub muted">? = ${t("st_not_counted")}</div>` : ""}
+      ${out}${low}`;
   }
   // "aaj ki saari entry": every row with date-time, type, who, items, method, note; filters by type and method
   const TX_KINDS = { sale: ["bill", "sale"], udhaar: ["credit_given"], paid: ["credit_received"], expense: ["expense"], stock: ["stock_in", "stock_adjust"] };

@@ -47,7 +47,8 @@ def test_summary_counts_today_and_writes_nothing():
     r = talk("dukaan band")
     d = r["action"]["summary"]
     assert d["given"] == 200 and d["received"] == 100 and d["sales"]["upi"] == 28 and d["sales"]["bills"] == 1
-    assert "₹200" in r["reply"]["text"] and "Maggi" in r["reply"]["text"]
+    assert "₹200" in r["action"]["text"] and "Maggi" in r["action"]["text"]
+    assert len(r["reply"]["text"]) < len(r["action"]["text"])          # the chat line is short, the card has the rest
     assert len(ledger.list_entries(limit=500)) == n            # reading only
 
 
@@ -99,7 +100,9 @@ def test_send_summary_to_own_whatsapp_and_new_sentence_after_offer():
 @pytest.mark.parametrize("lang,word", [("en", "Today's hisaab"), ("ta", "இன்றைய கணக்கு"),
                                        ("mr", "आजचा हिशोब"), ("bn", "আজকের হিসাব")])
 def test_summary_in_shop_language(lang, word):
-    assert word in talk("dukaan band", lang=lang)["reply"]["text"]
+    r = talk("dukaan band", lang=lang)
+    assert word in r["action"]["text"]                                  # the full summary (WhatsApp, card)
+    assert r["reply"]["text"] == closing.headline(r["action"]["summary"], lang) + " " + closing.ask_line(r["action"]["summary"], lang)
 
 
 def test_customer_hisaab_question():
@@ -197,3 +200,55 @@ def test_closing_history_lists_past_days():
         closing.record_closing.__globals__["DOUBLE_TAP_SECONDS"] = 120
     h = closing.list_closings(365)
     assert len(h) == n + 1 and "sales" in h[0]["figures"] and h[0]["day"] == closing.today_ist().isoformat()
+
+
+# ------------------------------------------------------------------ day stock report
+def _row(st, label_part):
+    return next(r for r in st["rows"] if label_part in r["label"])
+
+
+def test_stock_table_morning_plus_in_minus_sold_is_left():
+    maggi = next(p for p in ledger.list_products() if "Maggi" in p["label"])
+    morning = ledger.stock_of(maggi["id"])
+    ledger.add_stock(maggi["id"], 10)
+    ledger.save_bill([{"product_id": maggi["id"], "name": "Maggi", "qty": 8, "unit": "packet", "amount": 112}], 112, "cash")
+    gone = ledger.save_bill([{"product_id": maggi["id"], "name": "Maggi", "qty": 1, "unit": "packet", "amount": 14}], 14, "cash")
+    ledger.void_bill(gone["id"])                                           # cancelled bill: not sold
+    ledger.add_stock(maggi["id"], -1, note="kharab", kind="adjust")
+    st = closing.day_summary()["stock"]
+    r = _row(st, "Maggi")
+    assert (r["opening"], r["in"], r["sold"], r["adjust"]) == (morning, 10, 8, -1)
+    assert r["closing"] == morning + 10 - 8 - 1 == ledger.stock_of(maggi["id"])
+    assert r["revenue"] == 112 and st["top"][0]["label"] == r["label"]
+    assert st["rows"][0]["label"] == r["label"]                            # sold items come first
+
+
+def test_sales_without_an_item_are_not_guessed_into_stock():
+    before = {r["id"]: r["sold"] for r in closing.stock_day()["rows"]}
+    ledger.save_bill([{"product_id": None, "name": "kuch saaman", "qty": None, "unit": None, "amount": 60}], 60, "cash")
+    talk("100 ka saman becha cash", "haan")
+    st = closing.stock_day()
+    assert all(r["sold"] == before[r["id"]] for r in st["rows"])
+    assert st["unlinked"]["count"] >= 2 and "kuch saaman" in st["unlinked"]["names"]
+
+
+def test_never_counted_stock_is_unknown_not_zero():
+    p = ledger.create_product("namkeen", "Haldiram Bhujia", "packet")    # added, never counted
+    r = _row(closing.stock_day(), "Haldiram")
+    assert r["opening"] is None and r["closing"] is None and r["status"] == "unknown"
+
+
+def test_finished_and_low_items_are_flagged():
+    p = next(p for p in ledger.list_products() if "Parle" in p["label"])
+    ledger.add_stock(p["id"], -ledger.stock_of(p["id"]), kind="adjust", note="count")
+    st = closing.stock_day()
+    assert p["label"] in st["out"] and _row(st, "Parle")["status"] == "out"
+
+
+def test_low_and_finished_stock_is_spoken_with_what_is_left():
+    p = next(p for p in ledger.list_products() if "Parle" in p["label"])
+    ledger.add_stock(p["id"], -ledger.stock_of(p["id"]), kind="adjust", note="count")
+    r = talk("dukaan band")
+    assert "माल कम है" in r["reply"]["speak"] and "Maggi" in r["reply"]["speak"] and "बचा" in r["reply"]["speak"]
+    assert "Parle-G खत्म हो गया है" in r["reply"]["speak"]
+    assert r["reply"]["speak"].index("माल कम है") < r["reply"]["speak"].index("सबसे पुराना बाकी")   # before the dues

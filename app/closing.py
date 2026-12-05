@@ -72,8 +72,83 @@ def day_summary() -> dict:
     tx = transactions()
     out["transactions"] = tx
     out["totals"] = totals(tx, s, out["galla"])
+    out["stock"] = stock_day()
     out["entries"] = out["totals"]["count"]
     return out
+
+
+def stock_day(day: str | None = None) -> dict:
+    """What happened to each product today, from the stock book only:
+    opening (before today) + bought + corrections - sold = closing. A product that was never counted
+    has no known stock: it shows as 'not counted', never as zero. Sales typed without a catalogue item
+    are counted separately: their goods are unknown, so they are not guessed into any product."""
+    day = day or today_ist().isoformat()
+    sid = ledger.shop_id()
+    moves = ledger._all("""SELECT m.product_id, m.qty, m.kind, m.created_at, o.kind AS orig_kind
+                           FROM stock_moves m LEFT JOIN stock_moves o ON o.id = m.reverses_id
+                           WHERE m.shop_id = ?""", (sid,))
+    by: dict[int, dict] = {}
+    for m in moves:
+        r = by.setdefault(m["product_id"], {"opening": 0.0, "in": 0.0, "sold": 0.0, "adjust": 0.0})
+        if m["created_at"][:10] < day:
+            r["opening"] += m["qty"]
+            continue
+        if m["created_at"][:10] > day:
+            continue
+        kind = m["orig_kind"] if m["kind"] == "reversal" else m["kind"]
+        if kind == "purchase":
+            r["in"] += m["qty"]
+        elif kind == "sale":
+            r["sold"] -= m["qty"]           # a sale is -qty; its undo is +qty
+        else:
+            r["adjust"] += m["qty"]
+    revenue = {r["product_id"]: r["s"] / 100 for r in ledger._all(
+        """SELECT l.product_id, SUM(l.line_paise) AS s FROM bill_lines l JOIN bills b ON b.id = l.bill_id
+           WHERE b.shop_id = ? AND substr(b.created_at,1,10) = ? AND l.product_id IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM bill_voids v WHERE v.bill_id = b.id) GROUP BY l.product_id""", (sid, day))}
+    rows = []
+    for p in ledger.list_products():
+        r = by.get(p["id"], {"opening": 0.0, "in": 0.0, "sold": 0.0, "adjust": 0.0})
+        moved = any(abs(r[k]) > 1e-9 for k in ("in", "sold", "adjust"))
+        if not p["counted"] and not moved:
+            status = "unknown"
+        elif p["counted"] and r["opening"] + r["in"] + r["adjust"] - r["sold"] <= 0:
+            status = "out"
+        elif p["counted"] and r["opening"] + r["in"] + r["adjust"] - r["sold"] <= p["low_stock"]:
+            status = "low"
+        else:
+            status = "ok"
+        rnd = lambda v: round(v, 3)  # noqa: E731
+        rows.append({"id": p["id"], "label": p["label"], "unit": p["unit"], "low_stock": p["low_stock"],
+                     "counted": p["counted"], "opening": rnd(r["opening"]) if p["counted"] else None,
+                     "in": rnd(r["in"]), "sold": rnd(r["sold"]), "adjust": rnd(r["adjust"]),
+                     "closing": rnd(r["opening"] + r["in"] + r["adjust"] - r["sold"]) if (p["counted"] or moved) else None,
+                     "revenue": round(revenue.get(p["id"], 0.0), 2), "status": status})
+    sold = sorted([r for r in rows if r["sold"] > 0], key=lambda r: (-r["sold"], r["label"]))
+    unlinked = ledger._all("""SELECT l.name, l.line_paise FROM bill_lines l JOIN bills b ON b.id = l.bill_id
+                              WHERE b.shop_id = ? AND substr(b.created_at,1,10) = ? AND l.product_id IS NULL
+                              AND NOT EXISTS (SELECT 1 FROM bill_voids v WHERE v.bill_id = b.id)""", (sid, day))
+    loose = ledger._one("""SELECT COUNT(*) FROM entries e WHERE shop_id = ? AND type IN ('sale','credit_given')
+                           AND bill_id IS NULL AND substr(created_at,1,10) = ?
+                           AND NOT EXISTS (SELECT 1 FROM entries r WHERE r.reverses_id = e.id)
+                           AND NOT EXISTS (SELECT 1 FROM stock_moves m WHERE m.entry_id = e.id)""", (sid, day))[0]
+    units: dict[str, float] = {}
+    for r in sold:
+        units[r["unit"]] = round(units.get(r["unit"], 0) + r["sold"], 3)
+    return {
+        "rows": sold + [r for r in rows if r["sold"] <= 0 and (r["in"] or r["adjust"])]
+                + [r for r in rows if r["sold"] <= 0 and not r["in"] and not r["adjust"]],
+        "sold_count": len(sold),
+        "top": sold[:3],
+        "least": sold[-3:][::-1] if len(sold) > 3 else [],
+        "not_sold": [r["label"] for r in rows if r["counted"] and r["sold"] <= 0 and r["status"] != "out"],
+        "low": [r["label"] for r in rows if r["status"] == "low"],
+        "out": [r["label"] for r in rows if r["status"] == "out"],
+        "units_sold": units,
+        "revenue_linked": round(sum(r["revenue"] for r in sold), 2),
+        "unlinked": {"count": len(unlinked) + loose, "names": [u["name"] for u in unlinked][:8]},
+        "not_counted": sum(1 for r in rows if r["status"] == "unknown"),
+    }
 
 
 TEXT = {
@@ -102,6 +177,38 @@ TEXT = {
 }
 
 
+STOCK_SAY = {
+    "hi": dict(low="ध्यान दीजिए, माल कम है: {list}।", item="{name} सिर्फ़ {q} बचा", out="{list} खत्म हो गया है।", more="और {n} सामान भी कम हैं।"),
+    "en": dict(low="Stock is running low: {list}.", item="{name}, only {q} left", out="{list} has run out.", more="{n} more items are low too."),
+    "mr": dict(low="लक्ष द्या, माल कमी आहे: {list}.", item="{name} फक्त {q} उरले", out="{list} संपले आहे.", more="आणखी {n} माल कमी आहे."),
+    "ta": dict(low="கவனியுங்கள், சரக்கு குறைவு: {list}.", item="{name} {q} மட்டுமே மீதி", out="{list} தீர்ந்துவிட்டது.", more="இன்னும் {n} பொருட்களும் குறைவு."),
+    "bn": dict(low="খেয়াল করুন, মাল কম: {list}।", item="{name} মাত্র {q} বাকি", out="{list} শেষ হয়ে গেছে।", more="আরও {n}টি মাল কম।"),
+}
+
+
+def stock_warning(d: dict, lang: str) -> str:
+    """'Dhyaan dijiye, maal kam hai: Maggi sirf 6 packet bacha. Parle-G khatam ho gaya hai.' (at most 4 named)"""
+    st = d.get("stock") or {}
+    t = STOCK_SAY.get(lang, STOCK_SAY["hi"])
+    rows = {r["label"]: r for r in st.get("rows", [])}
+    out, low = st.get("out", []), st.get("low", [])
+    parts = []
+    named = 0
+    if low:
+        items = [t["item"].format(name=l, q=qty_text(max(rows[l]["closing"] or 0, 0), rows[l]["unit"], lang))
+                 for l in low[:3] if l in rows]
+        named += len(items)
+        if items:
+            parts.append(t["low"].format(list=", ".join(items)))
+    if out:
+        parts.append(t["out"].format(list=", ".join(out[:max(1, 4 - named)])))
+        named += min(len(out), max(1, 4 - named))
+    left = len(low) + len(out) - named
+    if left > 0:
+        parts.append(t["more"].format(n=left))
+    return " ".join(parts)
+
+
 def render_summary(d: dict, lang: str, speak: bool = False) -> str:
     """Display text, or (speak=True) the spoken version without the date and stock numbers."""
     t = TEXT.get(lang, TEXT["hi"])
@@ -124,6 +231,11 @@ def render_summary(d: dict, lang: str, speak: bool = False) -> str:
                 label = {"cash": rest.split(",")[0], "upi": rest.split(",")[1], "udhaar": rest.split(",")[2]}[split[0][0]]
                 line = f"{head} ({label.strip().rsplit(' ', 1)[0]})" + line[-1]
             parts.append(line)
+    if speak:
+        # right after the sales, clearly and with how much is left, before the long list of dues
+        warn = stock_warning(d, lang)
+        if warn:
+            parts.append(warn)
     g = d.get("galla") or {}
     if g.get("expenses_total"):
         parts.append(t["exp"].format(t=m(g["expenses_total"])))
@@ -138,12 +250,28 @@ def render_summary(d: dict, lang: str, speak: bool = False) -> str:
     if d["overdue"]:
         parts.append(t["overdue"].format(list=", ".join(
             t["od"].format(name=o["label"], bal=m(o["balance"]), days=o["days"]) for o in d["overdue"])))
-    if d["low_stock"]:
+    if not speak and d["low_stock"]:
         parts.append(t["low"].format(list=", ".join(
-            p["label"] + ("" if speak else f" ({qty_text(max(p['stock'], 0), p['unit'], lang)})") for p in d["low_stock"][:5])))
+            p["label"] + f" ({qty_text(max(p['stock'], 0), p['unit'], lang)})" for p in d["low_stock"][:5])))
     if d["questions"]:
         parts.append(t["q"].format(n=d["questions"]))
     return " ".join(parts[1:] if speak else parts)
+
+
+HEADLINE = {
+    "hi": "आज: बिक्री {s}, उधार वसूली {c}, खर्च {e}। पूरा हिसाब और स्टॉक नीचे कार्ड में है।",
+    "en": "Today: sales {s}, udhaar collected {c}, expenses {e}. The full hisaab and stock are in the card below.",
+    "mr": "आज: विक्री {s}, उधार वसुली {c}, खर्च {e}. पूर्ण हिशोब आणि स्टॉक खाली कार्डमध्ये आहे.",
+    "ta": "இன்று: விற்பனை {s}, கடன் வசூல் {c}, செலவு {e}. முழு கணக்கும் சரக்கும் கீழே உள்ள அட்டையில்.",
+    "bn": "আজ: বিক্রি {s}, ধার আদায় {c}, খরচ {e}। পুরো হিসাব আর স্টক নিচের কার্ডে।",
+}
+
+
+def headline(d: dict, lang: str) -> str:
+    """The short chat line for 'dukaan band': the card carries the details, the bubble only the gist."""
+    t = d.get("totals") or {}
+    return HEADLINE.get(lang, HEADLINE["hi"]).format(s=money(t.get("sales", 0), lang), c=money(t.get("collected", 0), lang),
+                                                     e=money(t.get("expenses", 0), lang))
 
 
 def ask_line(d: dict, lang: str) -> str:

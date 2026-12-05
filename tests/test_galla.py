@@ -95,7 +95,7 @@ def test_count_without_opening_asks_for_it():
 def test_closing_summary_includes_drawer_and_expenses():
     talk("galle mein 1000 se shuru", "chai ka kharcha 50", "haan", "galle mein 950 hai")
     r = talk("dukaan band")
-    assert "₹950" in r["reply"]["text"] and "₹50" in r["reply"]["text"]
+    assert "₹950" in r["action"]["text"] and "₹50" in r["reply"]["text"]
     assert r["action"]["summary"]["galla"]["diff"] == 0
 
 

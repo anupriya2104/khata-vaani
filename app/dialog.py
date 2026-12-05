@@ -1971,7 +1971,7 @@ def _day_close(sess: Session, p: Parsed, text: str, lang: str) -> dict:
     shown, spoken = closing.render_summary(d, lang), closing.render_summary(d, lang, speak=True)
     ask = closing.ask_line(d, lang)
     sess.state, sess.target = "offer_remind", {"ids": [o["id"] for o in d["overdue"]], "summary": d}
-    reply = {"text": (shown + " " + ask).strip(), "speak": (spoken + " " + ask).strip(), "lang": lang}
+    reply = {"text": (closing.headline(d, lang) + " " + ask).strip(), "speak": (spoken + " " + ask).strip(), "lang": lang}
     return _resp(sess, reply, {"type": "day_close", "summary": d, "text": shown}, parsed=p)
 
 
