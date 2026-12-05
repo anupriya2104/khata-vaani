@@ -615,7 +615,7 @@
     const changed = code !== S.lang;
     S.lang = code;
     store.set("bk_lang", code);
-    if (changed) api("/api/me", { method: "PATCH", body: JSON.stringify({ lang: code }) }).catch(() => {});
+    if (changed && !(S.shop && S.shop.is_demo)) api("/api/me", { method: "PATCH", body: JSON.stringify({ lang: code }) }).catch(() => {});
     $("#langSheet").close();
     if ($("#settingsSheet").open) $("#settingsSheet").close();
     stopListening(); stopSpeaking();
@@ -1669,7 +1669,8 @@
       renderProfile();
       if (!h.demo_mode || !me.is_demo) $("#resetDemo").hidden = true;   // only the demo shop can be reset
       // the shop's saved language decides: this phone may still hold another shop's choice
-      if (me.lang && me.lang !== S.lang) { S.lang = me.lang; store.set("bk_lang", me.lang); applyI18n(); }
+      // (not for the shared demo shop: every visitor picks their own language there)
+      if (me.lang && me.lang !== S.lang && !me.is_demo) { S.lang = me.lang; store.set("bk_lang", me.lang); applyI18n(); }
     } catch (e) { if (e.message !== "login required") toast(t("no_connect")); }
     renderEngine();
     try { S.pin = await api("/api/pin/status"); } catch { /* */ }
