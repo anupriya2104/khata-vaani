@@ -92,6 +92,17 @@ Bill and stock replies are written in Hindi and English; Marathi falls back to H
 | `dukaan band` / `aaj ka hisaab` / `kadai moodu` / `আজকের হিসাব` | Spoken summary: udhaar given, money received, sales by cash/UPI/udhaar, total due, the 3 customers owing longest (oldest unpaid udhaar, first in first out), low stock, open customer questions. Then "Kal in 3 ko yaad dilaun?" prepares their reminders; "mujhe WhatsApp karo" sends the summary to the shop's own number |
 | `Anup ka hisaab` | Anup's balance |
 
+### PIN lock and installable app
+
+- **PIN lock:** Settings → 🔒 PIN lock. A 4-digit PIN locks the app after 5 minutes without use (`PIN_LOCK_MINUTES`),
+  after a server restart and on "Lock now". It is checked on the server: while locked, every khata API answers 423.
+  Easy PINs (1111, 1234, 9876) are refused; PINs are stored as salted PBKDF2 hashes. 5 wrong PINs: wait 5 minutes;
+  10: the phone is logged out and needs the OTP again. Forgot the PIN: log in again with OTP, then set a new PIN within
+  10 minutes. In the shared demo shop a PIN belongs to one browser only, so one visitor cannot lock out the others.
+- **Installable:** "Add to home screen" (Settings, or the browser menu) installs Khata Vaani like an app, with its own
+  icon and no browser bar. Long-press the icon for shortcuts: **बोलो** opens straight to the mic, **दुकान बंद** gives
+  the day's summary. The service worker never caches ledger data; balances always come live from the server.
+
 ### The customer's own hisaab: receipts and "sahi hai / galat hai"
 
 Disputes ("maine itna nahi liya tha") are the biggest pain of a paper khata, because only the shopkeeper can see it.
@@ -201,18 +212,19 @@ app/
   accounts.py    login: OTP (demo / Firebase), shops, sessions, UPI QR, pay links
   hisaab.py      customer's own hisaab link, WhatsApp receipts, "sahi / galat" answers and questions
   closing.py     "dukaan band": the day's summary, oldest dues, reminders for tomorrow
+  pinlock.py     4-digit PIN lock, checked on the server
   billing.py     counter speech: bill lines, brands and pack sizes, stock arriving, stock questions
   replies.py     reply templates hi / en / mr / bn / ta (display + spoken)
   reminders.py   WhatsApp reminder drafts (wa.me)
   speech.py      Sarvam STT / TTS
 static/          mobile web app (vanilla JS, no build step)
 eval/            phrase sets, accuracy reports, Wispr Flow dictation test, speech test on recordings
-tests/           pytest: numbers, ledger rules, dialogue flows, accounts, shop isolation, billing and stock, hisaab links, closing summary
+tests/           pytest: numbers, ledger rules, dialogue flows, accounts, shop isolation, billing and stock, hisaab links, closing summary, PIN lock
 ```
 
 ```bash
 # Without Docker you need Python 3.10 or newer
-pip install -r requirements.txt pytest && python -m pytest -q tests     # 141 tests
+pip install -r requirements.txt pytest && python -m pytest -q tests     # 155 tests
 uvicorn app.main:app --port 3000 --reload                               # dev server without Docker
 ```
 
