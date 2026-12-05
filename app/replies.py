@@ -7,6 +7,8 @@ text ("1200 रुपये") for TTS. Wording is gender-neutral and uses the re
 """
 from __future__ import annotations
 
+import re
+
 T: dict[str, dict[str, str]] = {
     "confirm_credit_given": {
         "hi": "{who} — {amount} उधार{item}। पहले {old} बाकी, अब {new} हो जाएगा। सही है? 'हाँ' बोलिए या बदलाव बोलिए।",
@@ -777,6 +779,24 @@ def item_part(item: str | None, q: float | None, unit: str | None, lang: str) ->
     return f", {bits}" if bits else ""
 
 
+# A balance sentence ("X का अब {bal} बाकी है") reads wrong when the balance is an advance:
+# "₹100 एडवांस बाकी". The shop is holding the customer's money, so say "जमा" (deposited) instead.
+ADVANCE_FIX = {
+    "hi": [(re.compile(r"एडवांस बाकी"), "एडवांस जमा")],
+    "mr": [(re.compile(r"आगाऊ बाकी"), "आगाऊ जमा")],
+    "bn": [(re.compile(r"অগ্রিম বাকি"), "অগ্রিম জমা")],
+    "ta": [(re.compile(r"அட்வான்ஸ் மீதி"), "அட்வான்ஸ் உள்ளது")],
+    "en": [(re.compile(r"\bowes (.+?) advance\b"), r"has \1 in advance"),
+           (re.compile(r"\((.+?) advance due\)"), r"(\1 in advance)")],
+}
+
+
+def _advance_words(text: str, lang: str) -> str:
+    for pat, rep in ADVANCE_FIX.get(lang, ()):
+        text = pat.sub(rep, text)
+    return text
+
+
 def render(key: str, lang: str, **ctx) -> dict:
     lang = lang if lang in LANGS else "hi"
     if lang not in T[key]:
@@ -784,7 +804,7 @@ def render(key: str, lang: str, **ctx) -> dict:
     tpl = T[key][lang]
     disp = {k: (money(v, lang) if isinstance(v, Money) else v) for k, v in ctx.items()}
     spk = {k: (money(v, lang, speak=True) if isinstance(v, Money) else v) for k, v in ctx.items()}
-    return {"text": tpl.format(**disp), "speak": tpl.format(**spk), "lang": lang}
+    return {"text": _advance_words(tpl.format(**disp), lang), "speak": _advance_words(tpl.format(**spk), lang), "lang": lang}
 
 
 def join(a: dict, b: dict) -> dict:
