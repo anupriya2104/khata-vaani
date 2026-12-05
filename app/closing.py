@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from urllib.parse import quote
 
-from . import accounts, hisaab, ledger
+from . import accounts, galla, hisaab, ledger
 from .dates import today_ist
 from . import lexicon as L
 from .replies import money, qty_text
@@ -60,49 +60,164 @@ def day_summary() -> dict:
         c["days"] = oldest_unpaid_days(c["id"])
     overdue = sorted(owing, key=lambda c: (-c["days"], -c["balance"]))[:3]
     low = [p for p in ledger.list_products() if p["low"]]
-    return {
+    out = {
         "date": today_ist().isoformat(), "entries": s["today_entries"], "given": s["today_given"],
         "received": s["today_received"], "sales": sales, "total_outstanding": s["total_outstanding"],
         "customers_owing": s["customers_owing"],
         "overdue": [{"id": c["id"], "label": c["label"], "balance": c["balance"], "days": c["days"]} for c in overdue],
         "low_stock": [{"id": p["id"], "label": p["label"], "stock": p["stock"], "unit": p["unit"]} for p in low],
         "questions": len(hisaab.open_questions()),
+        "galla": {k: v for k, v in galla.today().items() if k != "expenses"},
+    }
+    tx = transactions()
+    out["transactions"] = tx
+    out["totals"] = totals(tx, s, out["galla"])
+    out["stock"] = stock_day()
+    out["entries"] = out["totals"]["count"]
+    return out
+
+
+def stock_day(day: str | None = None) -> dict:
+    """What happened to each product today, from the stock book only:
+    opening (before today) + bought + corrections - sold = closing. A product that was never counted
+    has no known stock: it shows as 'not counted', never as zero. Sales typed without a catalogue item
+    are counted separately: their goods are unknown, so they are not guessed into any product."""
+    day = day or today_ist().isoformat()
+    sid = ledger.shop_id()
+    moves = ledger._all("""SELECT m.product_id, m.qty, m.kind, m.created_at, o.kind AS orig_kind
+                           FROM stock_moves m LEFT JOIN stock_moves o ON o.id = m.reverses_id
+                           WHERE m.shop_id = ?""", (sid,))
+    by: dict[int, dict] = {}
+    for m in moves:
+        r = by.setdefault(m["product_id"], {"opening": 0.0, "in": 0.0, "sold": 0.0, "adjust": 0.0})
+        if m["created_at"][:10] < day:
+            r["opening"] += m["qty"]
+            continue
+        if m["created_at"][:10] > day:
+            continue
+        kind = m["orig_kind"] if m["kind"] == "reversal" else m["kind"]
+        if kind == "purchase":
+            r["in"] += m["qty"]
+        elif kind == "sale":
+            r["sold"] -= m["qty"]           # a sale is -qty; its undo is +qty
+        else:
+            r["adjust"] += m["qty"]
+    revenue = {r["product_id"]: r["s"] / 100 for r in ledger._all(
+        """SELECT l.product_id, SUM(l.line_paise) AS s FROM bill_lines l JOIN bills b ON b.id = l.bill_id
+           WHERE b.shop_id = ? AND substr(b.created_at,1,10) = ? AND l.product_id IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM bill_voids v WHERE v.bill_id = b.id) GROUP BY l.product_id""", (sid, day))}
+    rows = []
+    for p in ledger.list_products():
+        r = by.get(p["id"], {"opening": 0.0, "in": 0.0, "sold": 0.0, "adjust": 0.0})
+        moved = any(abs(r[k]) > 1e-9 for k in ("in", "sold", "adjust"))
+        if not p["counted"] and not moved:
+            status = "unknown"
+        elif p["counted"] and r["opening"] + r["in"] + r["adjust"] - r["sold"] <= 0:
+            status = "out"
+        elif p["counted"] and r["opening"] + r["in"] + r["adjust"] - r["sold"] <= p["low_stock"]:
+            status = "low"
+        else:
+            status = "ok"
+        rnd = lambda v: round(v, 3)  # noqa: E731
+        rows.append({"id": p["id"], "label": p["label"], "unit": p["unit"], "low_stock": p["low_stock"],
+                     "counted": p["counted"], "opening": rnd(r["opening"]) if p["counted"] else None,
+                     "in": rnd(r["in"]), "sold": rnd(r["sold"]), "adjust": rnd(r["adjust"]),
+                     "closing": rnd(r["opening"] + r["in"] + r["adjust"] - r["sold"]) if (p["counted"] or moved) else None,
+                     "revenue": round(revenue.get(p["id"], 0.0), 2), "status": status})
+    sold = sorted([r for r in rows if r["sold"] > 0], key=lambda r: (-r["sold"], r["label"]))
+    unlinked = ledger._all("""SELECT l.name, l.line_paise FROM bill_lines l JOIN bills b ON b.id = l.bill_id
+                              WHERE b.shop_id = ? AND substr(b.created_at,1,10) = ? AND l.product_id IS NULL
+                              AND NOT EXISTS (SELECT 1 FROM bill_voids v WHERE v.bill_id = b.id)""", (sid, day))
+    loose = ledger._one("""SELECT COUNT(*) FROM entries e WHERE shop_id = ? AND type IN ('sale','credit_given')
+                           AND bill_id IS NULL AND substr(created_at,1,10) = ?
+                           AND NOT EXISTS (SELECT 1 FROM entries r WHERE r.reverses_id = e.id)
+                           AND NOT EXISTS (SELECT 1 FROM stock_moves m WHERE m.entry_id = e.id)""", (sid, day))[0]
+    units: dict[str, float] = {}
+    for r in sold:
+        units[r["unit"]] = round(units.get(r["unit"], 0) + r["sold"], 3)
+    return {
+        "rows": sold + [r for r in rows if r["sold"] <= 0 and (r["in"] or r["adjust"])]
+                + [r for r in rows if r["sold"] <= 0 and not r["in"] and not r["adjust"]],
+        "sold_count": len(sold),
+        "top": sold[:3],
+        "least": sold[-3:][::-1] if len(sold) > 3 else [],
+        "not_sold": [r["label"] for r in rows if r["counted"] and r["sold"] <= 0 and r["status"] != "out"],
+        "low": [r["label"] for r in rows if r["status"] == "low"],
+        "out": [r["label"] for r in rows if r["status"] == "out"],
+        "units_sold": units,
+        "revenue_linked": round(sum(r["revenue"] for r in sold), 2),
+        "unlinked": {"count": len(unlinked) + loose, "names": [u["name"] for u in unlinked][:8]},
+        "not_counted": sum(1 for r in rows if r["status"] == "unknown"),
     }
 
 
 TEXT = {
-    "hi": dict(head="आज का हिसाब ({date}):", ent="{n} एंट्री।", money="उधार दिया {g}, पैसे मिले {r}।",
+    "hi": dict(exp="खर्च {t}।", gexp="गल्ले में होना चाहिए {e}।", gok="गिना {c}: मिल गया ✓।", gshort="गिना {c}: {d} कम।", gextra="गिना {c}: {d} ज़्यादा।", head="आज का हिसाब ({date}):", ent="{n} एंट्री।", money="उधार दिया {g}, पैसे मिले {r}।",
                sales="बिक्री {t}: नकद {c}, UPI {u}, उधार {d}।", total="कुल बाकी {t}, {n} ग्राहकों पर।",
                overdue="सबसे पुराना बाकी: {list}।", od="{name} {bal} ({days} दिन)", low="कम स्टॉक: {list}।",
-               q="{n} ग्राहक सवाल बाकी हैं।", ask="कल इन {n} को याद दिलाऊँ?", quiet="आज कोई एंट्री नहीं हुई।"),
-    "en": dict(head="Today's hisaab ({date}):", ent="{n} entries.", money="Udhaar given {g}, received {r}.",
+               q="{n} ग्राहक सवाल बाकी हैं।", ask="सब ठीक है तो 'ओके' बोलिए — दुकान बंद हो जाएगी।", ask_remind=" कल के लिए 'याद दिलाओ' बोलिए तो इन {n} के रिमाइंडर तैयार कर दूँ।", quiet="आज कोई एंट्री नहीं हुई।"),
+    "en": dict(exp="Expenses {t}.", gexp="The drawer should have {e}.", gok="Counted {c}: matches ✓.", gshort="Counted {c}: {d} short.", gextra="Counted {c}: {d} extra.", head="Today's hisaab ({date}):", ent="{n} entries.", money="Udhaar given {g}, received {r}.",
                sales="Sales {t}: cash {c}, UPI {u}, udhaar {d}.", total="Total due {t} from {n} customers.",
                overdue="Owing longest: {list}.", od="{name} {bal} ({days} days)", low="Running low: {list}.",
-               q="{n} customer questions are open.", ask="Shall I prepare reminders for these {n} for tomorrow?",
+               q="{n} customer questions are open.", ask="If all is fine, say 'okay' and the shop closes.", ask_remind=" Say 'remind' to prepare reminders for these {n} for tomorrow.",
                quiet="No entries today."),
-    "ta": dict(head="இன்றைய கணக்கு ({date}):", ent="{n} பதிவுகள்.", money="கடன் கொடுத்தது {g}, வந்தது {r}.",
+    "ta": dict(exp="செலவு {t}.", gexp="கல்லாவில் {e} இருக்க வேண்டும்.", gok="எண்ணியது {c}: சரி ✓.", gshort="எண்ணியது {c}: {d} குறைவு.", gextra="எண்ணியது {c}: {d} அதிகம்.", head="இன்றைய கணக்கு ({date}):", ent="{n} பதிவுகள்.", money="கடன் கொடுத்தது {g}, வந்தது {r}.",
                sales="விற்பனை {t}: ரொக்கம் {c}, UPI {u}, கடன் {d}.", total="மொத்த மீதி {t}, {n} வாடிக்கையாளர்களிடம்.",
                overdue="நீண்ட நாள் மீதி: {list}.", od="{name} {bal} ({days} நாள்)", low="குறைந்த சரக்கு: {list}.",
-               q="{n} வாடிக்கையாளர் கேள்விகள் உள்ளன.", ask="நாளை இந்த {n} பேருக்கு நினைவூட்டல் தயார் செய்யவா?",
+               q="{n} வாடிக்கையாளர் கேள்விகள் உள்ளன.", ask="எல்லாம் சரி என்றால் 'ஓகே' சொல்லுங்கள் — கடை மூடப்படும்.", ask_remind=" நாளைக்கு இந்த {n} பேருக்கு நினைவூட்டல் வேண்டுமானால் 'நினைவூட்டு' சொல்லுங்கள்.",
                quiet="இன்று பதிவுகள் இல்லை."),
-    "mr": dict(head="आजचा हिशोब ({date}):", ent="{n} नोंदी.", money="उधार दिले {g}, पैसे मिळाले {r}.",
+    "mr": dict(exp="खर्च {t}.", gexp="गल्ल्यात {e} हवे.", gok="मोजले {c}: जुळले ✓.", gshort="मोजले {c}: {d} कमी.", gextra="मोजले {c}: {d} जास्त.", head="आजचा हिशोब ({date}):", ent="{n} नोंदी.", money="उधार दिले {g}, पैसे मिळाले {r}.",
                sales="विक्री {t}: रोख {c}, UPI {u}, उधार {d}.", total="एकूण बाकी {t}, {n} ग्राहकांकडे.",
                overdue="सर्वात जुनी बाकी: {list}.", od="{name} {bal} ({days} दिवस)", low="कमी स्टॉक: {list}.",
-               q="{n} ग्राहकांचे प्रश्न बाकी आहेत.", ask="उद्या या {n} जणांना आठवण करून देऊ?", quiet="आज एकही नोंद नाही."),
-    "bn": dict(head="আজকের হিসাব ({date}):", ent="{n}টি এন্ট্রি।", money="ধার দেওয়া {g}, পাওয়া গেছে {r}।",
+               q="{n} ग्राहकांचे प्रश्न बाकी आहेत.", ask="सगळं ठीक असेल तर 'ओके' म्हणा — दुकान बंद होईल.", ask_remind=" उद्यासाठी 'आठवण करा' म्हणा, या {n} जणांच्या आठवणी तयार करतो.", quiet="आज एकही नोंद नाही."),
+    "bn": dict(exp="খরচ {t}।", gexp="ক্যাশবাক্সে {e} থাকার কথা।", gok="গোনা {c}: মিলেছে ✓।", gshort="গোনা {c}: {d} কম।", gextra="গোনা {c}: {d} বেশি।", head="আজকের হিসাব ({date}):", ent="{n}টি এন্ট্রি।", money="ধার দেওয়া {g}, পাওয়া গেছে {r}।",
                sales="বিক্রি {t}: নগদ {c}, UPI {u}, ধার {d}।", total="মোট বাকি {t}, {n} জন খদ্দেরের কাছে।",
                overdue="সবচেয়ে পুরনো বাকি: {list}।", od="{name} {bal} ({days} দিন)", low="কম স্টক: {list}।",
-               q="{n}টি গ্রাহকের প্রশ্ন বাকি।", ask="কাল এই {n} জনকে মনে করিয়ে দেব?", quiet="আজ কোনো এন্ট্রি হয়নি।"),
+               q="{n}টি গ্রাহকের প্রশ্ন বাকি।", ask="সব ঠিক থাকলে 'ওকে' বলুন — দোকান বন্ধ হবে।", ask_remind=" কালকের জন্য 'মনে করাও' বললে এই {n} জনের রিমাইন্ডার তৈরি করে দেব।", quiet="আজ কোনো এন্ট্রি হয়নি।"),
 }
+
+
+STOCK_SAY = {
+    "hi": dict(low="ध्यान दीजिए, माल कम है: {list}।", item="{name} सिर्फ़ {q} बचा", out="{list} खत्म हो गया है।", more="और {n} सामान भी कम हैं।"),
+    "en": dict(low="Stock is running low: {list}.", item="{name}, only {q} left", out="{list} has run out.", more="{n} more items are low too."),
+    "mr": dict(low="लक्ष द्या, माल कमी आहे: {list}.", item="{name} फक्त {q} उरले", out="{list} संपले आहे.", more="आणखी {n} माल कमी आहे."),
+    "ta": dict(low="கவனியுங்கள், சரக்கு குறைவு: {list}.", item="{name} {q} மட்டுமே மீதி", out="{list} தீர்ந்துவிட்டது.", more="இன்னும் {n} பொருட்களும் குறைவு."),
+    "bn": dict(low="খেয়াল করুন, মাল কম: {list}।", item="{name} মাত্র {q} বাকি", out="{list} শেষ হয়ে গেছে।", more="আরও {n}টি মাল কম।"),
+}
+
+
+def stock_warning(d: dict, lang: str) -> str:
+    """'Dhyaan dijiye, maal kam hai: Maggi sirf 6 packet bacha. Parle-G khatam ho gaya hai.' (at most 4 named)"""
+    st = d.get("stock") or {}
+    t = STOCK_SAY.get(lang, STOCK_SAY["hi"])
+    rows = {r["label"]: r for r in st.get("rows", [])}
+    out, low = st.get("out", []), st.get("low", [])
+    parts = []
+    named = 0
+    if low:
+        items = [t["item"].format(name=l, q=qty_text(max(rows[l]["closing"] or 0, 0), rows[l]["unit"], lang))
+                 for l in low[:3] if l in rows]
+        named += len(items)
+        if items:
+            parts.append(t["low"].format(list=", ".join(items)))
+    if out:
+        parts.append(t["out"].format(list=", ".join(out[:max(1, 4 - named)])))
+        named += min(len(out), max(1, 4 - named))
+    left = len(low) + len(out) - named
+    if left > 0:
+        parts.append(t["more"].format(n=left))
+    return " ".join(parts)
 
 
 def render_summary(d: dict, lang: str, speak: bool = False) -> str:
     """Display text, or (speak=True) the spoken version without the date and stock numbers."""
     t = TEXT.get(lang, TEXT["hi"])
     m = lambda v: money(v, lang, speak)  # noqa: E731
-    sales = d["sales"]
+    tt = d.get("totals") or {}
+    sales = {"total": tt.get("sales", d["sales"]["total"]), "cash": tt.get("cash", d["sales"]["cash"]),
+             "upi": tt.get("upi", d["sales"]["upi"]), "udhaar": tt.get("udhaar", d["sales"]["udhaar"])}
     parts = [t["head"].format(date=datetime.fromisoformat(d["date"]).strftime("%d/%m"))]
-    if not d["entries"] and not sales["bills"]:
+    if not d["entries"]:
         parts.append(t["quiet"])
     else:
         parts.append(t["ent"].format(n=d["entries"]))
@@ -116,21 +231,182 @@ def render_summary(d: dict, lang: str, speak: bool = False) -> str:
                 label = {"cash": rest.split(",")[0], "upi": rest.split(",")[1], "udhaar": rest.split(",")[2]}[split[0][0]]
                 line = f"{head} ({label.strip().rsplit(' ', 1)[0]})" + line[-1]
             parts.append(line)
+    if speak:
+        # right after the sales, clearly and with how much is left, before the long list of dues
+        warn = stock_warning(d, lang)
+        if warn:
+            parts.append(warn)
+    g = d.get("galla") or {}
+    if g.get("expenses_total"):
+        parts.append(t["exp"].format(t=m(g["expenses_total"])))
+    if g.get("expected") is not None:
+        line = t["gexp"].format(e=m(g["expected"]))
+        if g.get("diff") is not None:
+            key = "gok" if abs(g["diff"]) < 0.01 else ("gshort" if g["diff"] < 0 else "gextra")
+            line += " " + t[key].format(c=m(g["counted"]), d=m(abs(g["diff"])))
+        parts.append(line)
     if d["customers_owing"]:
         parts.append(t["total"].format(t=m(d["total_outstanding"]), n=d["customers_owing"]))
     if d["overdue"]:
         parts.append(t["overdue"].format(list=", ".join(
             t["od"].format(name=o["label"], bal=m(o["balance"]), days=o["days"]) for o in d["overdue"])))
-    if d["low_stock"]:
+    if not speak and d["low_stock"]:
         parts.append(t["low"].format(list=", ".join(
-            p["label"] + ("" if speak else f" ({qty_text(max(p['stock'], 0), p['unit'], lang)})") for p in d["low_stock"][:5])))
+            p["label"] + f" ({qty_text(max(p['stock'], 0), p['unit'], lang)})" for p in d["low_stock"][:5])))
     if d["questions"]:
         parts.append(t["q"].format(n=d["questions"]))
     return " ".join(parts[1:] if speak else parts)
 
 
+HEADLINE = {
+    "hi": "आज: बिक्री {s}, उधार वसूली {c}, खर्च {e}। पूरा हिसाब और स्टॉक नीचे कार्ड में है।",
+    "en": "Today: sales {s}, udhaar collected {c}, expenses {e}. The full hisaab and stock are in the card below.",
+    "mr": "आज: विक्री {s}, उधार वसुली {c}, खर्च {e}. पूर्ण हिशोब आणि स्टॉक खाली कार्डमध्ये आहे.",
+    "ta": "இன்று: விற்பனை {s}, கடன் வசூல் {c}, செலவு {e}. முழு கணக்கும் சரக்கும் கீழே உள்ள அட்டையில்.",
+    "bn": "আজ: বিক্রি {s}, ধার আদায় {c}, খরচ {e}। পুরো হিসাব আর স্টক নিচের কার্ডে।",
+}
+
+
+def headline(d: dict, lang: str) -> str:
+    """The short chat line for 'dukaan band': the card carries the details, the bubble only the gist."""
+    t = d.get("totals") or {}
+    return HEADLINE.get(lang, HEADLINE["hi"]).format(s=money(t.get("sales", 0), lang), c=money(t.get("collected", 0), lang),
+                                                     e=money(t.get("expenses", 0), lang))
+
+
 def ask_line(d: dict, lang: str) -> str:
-    return TEXT.get(lang, TEXT["hi"])["ask"].format(n=len(d["overdue"])) if d["overdue"] else ""
+    """'Say okay and the shop closes', and the reminder offer when someone owes money."""
+    t = TEXT.get(lang, TEXT["hi"])
+    return t["ask"] + (t["ask_remind"].format(n=len(d["overdue"])) if d["overdue"] else "")
+
+
+def _who(name, nick) -> str:
+    return (name or "") + (f" ({nick})" if nick else "")
+
+
+def transactions(day: str | None = None) -> list[dict]:
+    """Every money or stock event of the day, oldest first, for 'aaj ki saari entry'.
+
+    A bill is one row (with its items), not the sale and udhaar entries it wrote into the ledger, so
+    nothing shows twice. Each row: at (date-time), kind, who, items, amount, method, note, cancelled."""
+    day = day or today_ist().isoformat()
+    sid = ledger.shop_id()
+    out = []
+    bills = ledger._all("""SELECT b.*, c.name AS cname, c.nickname AS cnick,
+                           (SELECT 1 FROM bill_voids v WHERE v.bill_id = b.id) AS voided
+                           FROM bills b LEFT JOIN customers c ON c.id = b.customer_id
+                           WHERE b.shop_id = ? AND substr(b.created_at,1,10) = ?""", (sid, day))
+    for b in bills:
+        lines = ledger._all("SELECT name, qty, unit, line_paise, product_id FROM bill_lines WHERE bill_id = ? ORDER BY id",
+                            (b["id"],))
+        total, paid = b["total_paise"] / 100, b["paid_paise"] / 100
+        out.append({"at": b["created_at"], "kind": "bill", "who": _who(b["cname"], b["cnick"]),
+                    "items": [{"name": l["name"], "qty": l["qty"], "unit": l["unit"], "amount": l["line_paise"] / 100,
+                               "linked": l["product_id"] is not None} for l in lines],
+                    "amount": total, "paid": paid, "due": round(total - paid, 2),
+                    "method": b["mode"], "paid_method": b["method"], "note": None,
+                    "cancelled": bool(b["voided"]), "id": f"b{b['id']}"})
+    for e in ledger._all("""SELECT e.*, c.name AS cname, c.nickname AS cnick,
+                            (SELECT r.id FROM entries r WHERE r.reverses_id = e.id) AS reversed_by
+                            FROM entries e LEFT JOIN customers c ON c.id = e.customer_id
+                            WHERE e.shop_id = ? AND substr(e.created_at,1,10) = ? AND e.type != 'reversal'
+                            AND e.bill_id IS NULL""", (sid, day)):
+        method = {"credit_given": "udhaar", "sale": "cash"}.get(e["type"])
+        if e["type"] in ("credit_received", "sale"):
+            method = "upi" if galla._is_upi(e["transcript"]) or "UPI" in (e["item"] or "") else "cash"
+        item = e["item"]
+        out.append({"at": e["created_at"], "kind": e["type"], "who": _who(e["cname"], e["cnick"]),
+                    "items": [{"name": item, "qty": e["quantity"], "unit": e["unit"], "amount": None,
+                               "linked": False}] if item else [],
+                    "amount": e["amount_paise"] / 100, "method": method, "note": None,
+                    "cancelled": bool(e["reversed_by"]), "id": e["id"]})
+    for x in galla.list_expenses(day, 500):
+        out.append({"at": x["created_at"], "kind": "expense", "who": x["category"], "items": [],
+                    "amount": x["amount"], "method": x["method"], "note": x.get("note"),
+                    "cancelled": bool(x["reversed_by"]), "id": f"x{x['id']}"})
+    for m in ledger._all("""SELECT m.*, p.name AS pname, p.unit AS punit,
+                            (SELECT r.id FROM stock_moves r WHERE r.reverses_id = m.id) AS reversed_by
+                            FROM stock_moves m JOIN products p ON p.id = m.product_id
+                            WHERE m.shop_id = ? AND substr(m.created_at,1,10) = ? AND m.kind IN ('purchase','adjust')""",
+                         (sid, day)):
+        out.append({"at": m["created_at"], "kind": "stock_in" if m["kind"] == "purchase" else "stock_adjust",
+                    "who": None, "items": [{"name": m["pname"], "qty": m["qty"], "unit": m["punit"],
+                                            "amount": m["cost_paise"] / 100 if m["cost_paise"] else None,
+                                            "linked": True}],
+                    "amount": m["cost_paise"] / 100 if m["cost_paise"] else None, "method": None,
+                    "note": m["note"], "cancelled": bool(m["reversed_by"]), "id": f"m{m['id']}"})
+    for r in out:
+        r["time"] = r["at"][11:16]
+    return sorted(out, key=lambda r: r["at"])
+
+
+def totals(tx: list[dict], s: dict, g: dict) -> dict:
+    """The closing card's numbers, kept apart so nothing counts twice:
+    sales = cash + UPI + udhaar (goods given on credit); udhaar collected is an old receivable coming in,
+    not a sale; expenses are separate. Stock bought is not an expense here (profit uses the cost of goods)."""
+    live = [r for r in tx if not r["cancelled"]]
+    cash = upi = udhaar = 0.0
+    for r in live:
+        if r["kind"] == "bill":
+            if r["paid"]:
+                if r["paid_method"] == "upi":
+                    upi += r["paid"]
+                else:
+                    cash += r["paid"]
+            udhaar += r["due"]
+        elif r["kind"] == "sale":
+            if r["method"] == "upi":
+                upi += r["amount"]
+            else:
+                cash += r["amount"]
+        elif r["kind"] == "credit_given":
+            udhaar += r["amount"]
+    coll = [r for r in live if r["kind"] == "credit_received"]
+    exp = [r for r in live if r["kind"] == "expense"]
+    rnd = lambda v: round(v, 2)  # noqa: E731
+    return {"sales": rnd(cash + upi + udhaar), "cash": rnd(cash), "upi": rnd(upi), "udhaar": rnd(udhaar),
+            "collected": rnd(sum(r["amount"] for r in coll)),
+            "collected_cash": rnd(sum(r["amount"] for r in coll if r["method"] != "upi")),
+            "collected_upi": rnd(sum(r["amount"] for r in coll if r["method"] == "upi")),
+            "expenses": rnd(sum(r["amount"] for r in exp)),
+            "count": len(live), "outstanding": s["total_outstanding"], "customers_owing": s["customers_owing"],
+            "cash_in_hand": g.get("expected"), "profit": None}
+
+
+# A second "okay" (a double tap, or the voice and the button together) within this many seconds is the same closing.
+DOUBLE_TAP_SECONDS = 120
+
+
+def record_closing(d: dict | None = None) -> dict:
+    """Save the day's closing figures once. Returns the closing row (the earlier one on a double tap)."""
+    import json
+    from datetime import timedelta
+    last = ledger._one("SELECT id, day, figures, created_at FROM day_closings WHERE shop_id = ? ORDER BY id DESC LIMIT 1",
+                       (ledger.shop_id(),))
+    now = ledger.now_ist()
+    if last and datetime.fromisoformat(last["created_at"]) > now - timedelta(seconds=DOUBLE_TAP_SECONDS):
+        return {"id": last["id"], "day": last["day"], "figures": json.loads(last["figures"]), "at": last["created_at"],
+                "repeat": True}
+    d = d or day_summary()
+    at = now.isoformat(timespec="seconds")
+    with ledger._lock:
+        conn = ledger.db()
+        try:
+            cur = conn.execute("INSERT INTO day_closings(shop_id, day, figures, created_at) VALUES (?,?,?,?)",
+                               (ledger.shop_id(), d["date"], json.dumps(d["totals"]), at))
+            cid = cur.lastrowid
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+    return {"id": cid, "day": d["date"], "figures": d["totals"], "at": at, "repeat": False}
+
+
+def list_closings(limit: int = 30) -> list[dict]:
+    import json
+    rows = ledger._all("SELECT id, day, figures, created_at FROM day_closings WHERE shop_id = ? ORDER BY id DESC LIMIT ?",
+                       (ledger.shop_id(), limit))
+    return [{"id": r["id"], "day": r["day"], "at": r["created_at"], "figures": json.loads(r["figures"])} for r in rows]
 
 
 def self_whatsapp(d: dict, lang: str) -> dict:

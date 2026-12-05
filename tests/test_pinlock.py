@@ -64,14 +64,49 @@ def test_lock_blocks_the_api_until_the_right_pin():
     assert c.get("/api/customers").status_code == 200
 
 
-def test_idle_and_restart_lock_the_app():
+def test_no_lock_while_working_by_default():
     c = demo()
     c.post("/api/pin/set", json={"new_pin": "4826"})
-    pinlock._active[sess_hash(c)] -= pinlock.LOCK_AFTER + 1     # phone left alone too long
+    pinlock._active[sess_hash(c)] = 0                            # hours without use: a quiet afternoon
+    assert c.get("/api/summary").status_code == 200              # the counter is never interrupted
+    pinlock._active.clear()                                      # server restarted / redeployed
+    assert c.get("/api/summary").status_code == 200
+    assert c.get("/api/pin/status").json()["idle_minutes"] == 0
+
+
+def test_optional_idle_lock():
+    c = demo()
+    c.post("/api/pin/set", json={"new_pin": "4826"})
+    assert c.post("/api/pin/idle", json={"minutes": 7}).status_code == 400   # only off / 5 / 15 / 30
+    assert c.post("/api/pin/idle", json={"minutes": 15}).json()["idle_minutes"] == 15
+    pinlock._active[sess_hash(c)] -= 15 * 60 + 1
     assert c.get("/api/summary").status_code == 423
     c.post("/api/pin/unlock", json={"pin": "4826"})
-    pinlock._active.clear()                                      # server restarted
+    assert c.get("/api/summary").status_code == 200
+
+
+def test_lock_survives_a_restart():
+    c = demo()
+    c.post("/api/pin/set", json={"new_pin": "4826"})
+    c.post("/api/pin/lock")
+    pinlock._active.clear()                                      # a deploy does not open a locked phone
     assert c.get("/api/summary").status_code == 423
+
+
+def test_dukaan_band_okay_locks_with_pin_or_logs_out_without():
+    c = demo()
+    c.post("/api/pin/set", json={"new_pin": "4826"})
+    def say(t):
+        return c.post("/api/utterance", json={"session_id": "z", "text": t, "lang": "hi"}).json()
+    r = say("dukaan band")
+    assert r["state"] == "offer_remind" and "ओके" in r["reply"]["text"]
+    assert say("okay")["action"]["type"] == "shop_close"
+    assert c.post("/api/shop/close").json()["result"] == "locked"
+    assert c.get("/api/customers").status_code == 423
+    assert c.post("/api/pin/unlock", json={"pin": "4826"}).status_code == 200
+    d = demo()                                                   # no PIN: closing logs this phone out
+    assert d.post("/api/shop/close").json()["result"] == "logged_out"
+    assert d.get("/api/customers").status_code == 401
 
 
 def test_wrong_pins_wait_then_logout():

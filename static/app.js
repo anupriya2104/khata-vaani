@@ -30,6 +30,7 @@
     return v;
   };
   const typeLabel = (type) => t("type_" + (type || "unknown"));
+  const catLabel = (c) => { const v = t("cat_" + c); return v === "cat_" + c ? c : v; };
   // promise dates: "15 Dec, Tue" in the shop's language
   const fmtDate = (iso) => {
     try {
@@ -117,10 +118,19 @@
     if (p.kind === "bill") return renderBillCard(p);
     if (p.kind === "offer_remind") {
       const d = p.summary;
-      $("#card").innerHTML = `<div class="receipt">${dayCardHTML(d)}
-        <div class="actions"><button class="yes" data-say="haan">📲 ${t("remind_these", { n: d.overdue.length })}</button>
-        <button data-say="mujhe whatsapp karo">${t("wa_me")}</button><button class="no" data-say="nahi">${t("receipt_no")}</button></div></div>`;
-      bindSay($("#card")); scrollBottom(); return;
+      const txList = (d.transactions || []).length ? txListHTML(d.transactions) : "";
+      $("#card").innerHTML = `<div class="receipt">${dayCardHTML(d)}<div class="body">${txList}</div>
+        <div class="actions close-actions"><button class="yes" data-say="okay">✓ ${t("close_ok")}</button>
+        ${d.overdue.length ? `<button data-say="yaad dilao">📲 ${t("remind_these", { n: d.overdue.length })}</button>` : ""}
+        <button data-say="mujhe whatsapp karo">${t("wa_me")}</button><button class="no" data-say="nahi">${t("close_not_yet")}</button></div></div>`;
+      bindTxFilters($("#card"));
+      // one tap is enough: after "okay" the buttons go quiet so a double tap cannot close twice
+      $("#card").querySelectorAll(".close-actions [data-say]").forEach((btn) => btn.addEventListener("click", () => {
+        if (btn.disabled) return;
+        if (btn.dataset.say === "okay") $("#card").querySelectorAll(".close-actions button").forEach((x) => { x.disabled = true; });
+        send(btn.dataset.say, { typed: true, button: true });
+      }));
+      scrollBottom(); return;
     }
     if (p.kind === "offer_receipt") {
       $("#card").innerHTML = `<div class="receipt"><div class="body"><div class="asking">${esc(t("receipt_q", { name: p.label }))}</div></div>
@@ -431,6 +441,7 @@
     else if (a.type === "receipt") addEntryReceipt(a.receipt);
     else if (a.type === "remind_list") { showTab("remind"); highlightReminders(a.customer_ids); }
     else if (a.type === "whatsapp_self") addSelfSummary(a);
+    else if (a.type === "shop_close") closeShop();
   }
 
   // ---------------------------------------------------------------- speech out
@@ -439,7 +450,61 @@
     if (S.audio) { S.audio.pause(); S.audio = null; }
     if (S.speaking) { S.speaking = false; setMic("idle"); }
   }
+  // ---------------------------------------------------------------- numbers for the voice
+  // An Indian voice reads "14" as "fourteen" and "10" as "ek shunya": every number is spoken as a word.
+  const NUM_WORDS = {
+    hi: { u: ("शून्य एक दो तीन चार पाँच छह सात आठ नौ दस ग्यारह बारह तेरह चौदह पंद्रह सोलह सत्रह अठारह उन्नीस " +
+      "बीस इक्कीस बाईस तेईस चौबीस पच्चीस छब्बीस सत्ताईस अट्ठाईस उनतीस तीस इकतीस बत्तीस तैंतीस चौंतीस पैंतीस छत्तीस सैंतीस अड़तीस उनतालीस " +
+      "चालीस इकतालीस बयालीस तैंतालीस चवालीस पैंतालीस छियालीस सैंतालीस अड़तालीस उनचास पचास इक्यावन बावन तिरपन चौवन पचपन छप्पन सत्तावन अट्ठावन उनसठ " +
+      "साठ इकसठ बासठ तिरसठ चौंसठ पैंसठ छियासठ सड़सठ अड़सठ उनहत्तर सत्तर इकहत्तर बहत्तर तिहत्तर चौहत्तर पचहत्तर छिहत्तर सतहत्तर अठहत्तर उन्यासी " +
+      "अस्सी इक्यासी बयासी तिरासी चौरासी पचासी छियासी सत्तासी अट्ठासी नवासी नब्बे इक्यानवे बानवे तिरानवे चौरानवे पंचानवे छियानवे सत्तानवे अट्ठानवे निन्यानवे").split(" "),
+      hundred: (k, w) => `${w} सौ`, thousand: "हज़ार", lakh: "लाख", crore: "करोड़", point: "दशमलव",
+      half: { 0.5: "आधा", 1.5: "डेढ़", 2.5: "ढाई" },
+      unit: { g: "ग्राम", gm: "ग्राम", ml: "मिलीलीटर", kg: "किलो", l: "लीटर", L: "लीटर" } },
+    mr: { u: ("शून्य एक दोन तीन चार पाच सहा सात आठ नऊ दहा अकरा बारा तेरा चौदा पंधरा सोळा सतरा अठरा एकोणीस " +
+      "वीस एकवीस बावीस तेवीस चोवीस पंचवीस सव्वीस सत्तावीस अठ्ठावीस एकोणतीस तीस एकतीस बत्तीस तेहतीस चौतीस पस्तीस छत्तीस सदतीस अडतीस एकोणचाळीस " +
+      "चाळीस एक्केचाळीस बेचाळीस त्रेचाळीस चव्वेचाळीस पंचेचाळीस सेहेचाळीस सत्तेचाळीस अठ्ठेचाळीस एकोणपन्नास पन्नास एक्कावन्न बावन्न त्रेपन्न चोपन्न पंचावन्न छप्पन्न सत्तावन्न अठ्ठावन्न एकोणसाठ " +
+      "साठ एकसष्ठ बासष्ठ त्रेसष्ठ चौसष्ठ पासष्ठ सहासष्ठ सदुसष्ठ अडुसष्ठ एकोणसत्तर सत्तर एक्काहत्तर बाहत्तर त्र्याहत्तर चौऱ्याहत्तर पंच्याहत्तर शहात्तर सत्याहत्तर अठ्ठ्याहत्तर एकोणऐंशी " +
+      "ऐंशी एक्क्याऐंशी ब्याऐंशी त्र्याऐंशी चौऱ्याऐंशी पंच्याऐंशी शहाऐंशी सत्याऐंशी अठ्ठ्याऐंशी एकोणनव्वद नव्वद एक्क्याण्णव ब्याण्णव त्र्याण्णव चौऱ्याण्णव पंचाण्णव शहाण्णव सत्त्याण्णव अठ्ठ्याण्णव नव्व्याण्णव").split(" "),
+      hundred: (k, w, rest) => (k === 1 && !rest ? "शंभर" : `${w}शे`), thousand: "हजार", lakh: "लाख", crore: "कोटी", point: "दशांश",
+      half: { 0.5: "अर्धा", 1.5: "दीड", 2.5: "अडीच" },
+      unit: { g: "ग्रॅम", gm: "ग्रॅम", ml: "मिलि", kg: "किलो", l: "लिटर", L: "लिटर" } },
+  };
+  function numWords(n, W) {
+    if (n < 100) return W.u[n];
+    const parts = [];
+    for (const [size, word] of [[1e7, W.crore], [1e5, W.lakh], [1e3, W.thousand]]) {
+      if (n >= size) { parts.push(`${numWords(Math.floor(n / size), W)} ${word}`); n %= size; }
+    }
+    if (n >= 100) { const k = Math.floor(n / 100); n %= 100; parts.push(W.hundred(k, W.u[k], n)); }
+    if (n) parts.push(W.u[n]);
+    return parts.join(" ");
+  }
+  function sayNumbers(txt, lang) {
+    const W = NUM_WORDS[lang];
+    if (!W) return txt;
+    return txt.replace(/(\d[\d,]*(?:\.\d+)?)(\s?(?:kg|gm|g|ml|l|L)\b)?/g, (m, num, unit) => {
+      const plain = num.replace(/,/g, "");
+      let words;
+      if (!num.includes(",") && /^(91)?[6-9]\d{9}$/.test(plain)) words = plain.split("").map((d) => W.u[+d]).join(" ");   // phone numbers: digit by digit
+      else {
+        const v = parseFloat(plain);
+        if (W.half[v]) words = W.half[v];
+        else if (Number.isInteger(v)) words = numWords(v, W);
+        else { const [a, b] = plain.split("."); words = `${numWords(+a, W)} ${W.point} ${b.length <= 2 && b[0] !== "0" ? numWords(+b, W) : b.split("").map((d) => W.u[+d]).join(" ")}`; }
+      }
+      return words + (unit ? " " + (W.unit[unit.trim()] || unit.trim()) : "");
+    });
+  }
+  // emoji and marks are for the eye only: a voice would read 🙏 as "folded hands" and ✓ as "check mark"
+  // and "UPI" in Latin letters comes out letter by letter in an Indian voice: give it the spoken word
+  const UPI_SAY = { hi: "यूपीआई", mr: "यूपीआय", ta: "யூபிஐ", bn: "ইউপিআই", en: "U P I" };
+  const forVoice = (txt, lang) => String(txt || "").replace(/\bupi\b/gi, UPI_SAY[lang] || UPI_SAY.hi).replace(/[\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\u200D\uFE0F\u2713\u2717\u2714\u2718]/gu, "")
+    .replace(/\s+([।.,!?])/g, "$1").replace(/\s{2,}/g, " ").trim();
+  // signs are for the eye: "+10 → 16" would come out as "jod das ... "
+  const voiceText = (txt, lang) => sayNumbers(forVoice(txt, lang).replace(/\s*[→➜]\s*/g, ", ").replace(/(^|\s)\+(?=\d)/g, "$1"), lang);
   function speak(reply) {
+    if (reply && reply.speak) reply = { ...reply, speak: voiceText(reply.speak, reply.lang) };
     if (!S.speakOn || !reply || !reply.speak) return Promise.resolve();
     S.speaking = true; setMic("speaking");
     const done = () => { if (S.speaking) { S.speaking = false; setMic("idle"); } };
@@ -655,6 +720,8 @@
         api("/api/reminders"), api("/api/entries?limit=80"), api("/api/products"), api("/api/bills?today=true"),
         api("/api/questions")]);
       renderQuestions(qs);
+      api("/api/galla").then(renderGalla).catch(() => {});
+      api("/api/closings?limit=14").then((r) => renderClosings(r.closings)).catch(() => {});
       S.customers = custs;
       $("#totalDue").textContent = inr(sum.total_outstanding);
       $("#owingCount").textContent = `${sum.customers_owing} ${t("customers_n")}`;
@@ -675,15 +742,146 @@
   }
   function dayCardHTML(d) {
     const row = (k, v, cls) => `<div class="dc-row"><span>${esc(k)}</span><b class="${cls || ""}">${v}</b></div>`;
+    const T = d.totals || {};
+    const g = d.galla || {};
+    const split = (a, b) => `<small class="muted">${t("cash")} ${inr(a)} · UPI ${inr(b)}</small>`;
     return `<header><span class="who">🌙 ${t("day_title")}</span><span class="pill">${esc(new Date(d.date).toLocaleDateString("en-IN"))}</span></header>
       <div class="body day-card">
-        ${row(t("today_given"), inr(d.given), "red")}${row(t("today_recv"), inr(d.received), "green")}
-        ${d.sales.total ? row(t("today_sales"), `${inr(d.sales.total)} <small>(${t("cash")} ${inr(d.sales.cash)} · UPI ${inr(d.sales.upi)} · ${t("udhaar")} ${inr(d.sales.udhaar)})</small>`) : ""}
-        ${row(t("total_due"), inr(d.total_outstanding))}
+        <div class="dc-sec">💰 ${t("sec_money")}</div>
+        <div class="dc-big"><span>${t("dc_sales")}</span><b>${inr(T.sales || 0)}</b></div>
+        <div class="dc-grid">
+          <div><small>${t("cash")}</small><b>${inr(T.cash || 0)}</b></div>
+          <div><small>UPI</small><b>${inr(T.upi || 0)}</b></div>
+          <div><small>${t("udhaar")}</small><b class="red">${inr(T.udhaar || 0)}</b></div>
+        </div>
+        ${row(t("dc_collected"), `${inr(T.collected || 0)} ${T.collected ? split(T.collected_cash, T.collected_upi) : ""}`, "green")}
+        ${row(t("g_exp_total"), inr(T.expenses || 0), T.expenses ? "red" : "")}
+        ${g.expected != null ? row(t("g_expected"), inr(g.expected)) : ""}
+        ${g.diff != null ? `<div class="mark ${Math.abs(g.diff) < 0.01 ? "mark-ok" : "mark-wrong"}">${Math.abs(g.diff) < 0.01 ? t("g_match") : g.diff < 0 ? t("g_short", { d: inr(-g.diff) }) : t("g_extra", { d: inr(g.diff) })}</div>` : ""}
+        ${stockHTML(d.stock)}
+        <div class="dc-sec">👥 ${t("sec_udhaar")}</div>
+        ${row(t("total_due"), `${inr(T.outstanding || 0)} <small class="muted">${t("dc_owing_n", { n: T.customers_owing || 0 })}</small>`)}
         ${d.overdue.length ? `<div class="dc-sub">${t("owing_longest")}</div>` + d.overdue.map((o) => `<div class="dc-row"><span>${esc(o.label)} <small class="muted">${t("days_n", { n: o.days })}</small></span><b class="red">${inr(o.balance)}</b></div>`).join("") : ""}
-        ${d.low_stock.length ? `<div class="dc-sub">${t("low_stock_h")}</div><div class="sub">${d.low_stock.map((x) => esc(x.label)).join(", ")}</div>` : ""}
         ${d.questions ? `<div class="mark mark-wrong">❓ ${t("questions")}: ${d.questions}</div>` : ""}
+        <div class="sub muted">${t("dc_count")}: ${T.count || 0}</div>
       </div>`;
+  }
+  // today's stock as a plain table: morning | came in | sold | left, sold items first
+  function stockHTML(st) {
+    if (!st) return "";
+    const n = (v) => (v == null ? "?" : (Math.abs(v) < 1e-9 ? "–" : String(+(+v).toFixed(3))));
+    const hasAdj = st.rows.some((r) => Math.abs(r.adjust) > 1e-9);
+    const tr = (r) => `<tr class="st-${r.status}"><td>${esc(r.label)}<small>${esc(UNIT_T(r.unit))}</small></td>
+      <td>${n(r.opening)}</td><td>${n(r.in)}</td>${hasAdj ? `<td>${n(r.adjust)}</td>` : ""}<td class="st-sold">${n(r.sold)}</td>
+      <td class="st-left">${r.closing == null ? "?" : String(+(+r.closing).toFixed(3))}${r.status === "out" ? " ⛔" : r.status === "low" ? " ⚠️" : ""}</td></tr>`;
+    const head = `<tr><th>${t("st_item")}</th><th>${t("st_open")}</th><th>${t("st_in")}</th>${hasAdj ? `<th>${t("st_adj")}</th>` : ""}<th>${t("st_sold")}</th><th>${t("st_left")}</th></tr>`;
+    const active = st.rows.filter((r) => r.sold > 0 || Math.abs(r.in) > 1e-9 || Math.abs(r.adjust) > 1e-9);
+    const out = st.out.length ? `<div class="st-line st-out">⛔ ${t("st_out")}: ${st.out.map(esc).join(", ")}</div>` : "";
+    const low = st.low.length ? `<div class="st-line st-low">⚠️ ${t("st_low")}: ${st.low.map(esc).join(", ")}</div>` : "";
+    const unl = st.unlinked.count ? `<div class="sub muted">ℹ️ ${t("st_unlinked", { n: st.unlinked.count })}</div>` : "";
+    return `<div class="dc-sec">📦 ${t("sec_stock")}</div>
+      ${active.length ? `<div class="st-wrap"><table class="st-table">${head}${active.map(tr).join("")}</table></div>` : `<div class="sub">${t("st_none_sold")}</div>`}
+      ${unl}${active.some((r) => r.closing == null || r.opening == null) ? `<div class="sub muted">? = ${t("st_not_counted")}</div>` : ""}
+      ${out}${low}`;
+  }
+  // "aaj ki saari entry": every row with date-time, type, who, items, method, note; filters by type and method
+  const TX_KINDS = { sale: ["bill", "sale"], udhaar: ["credit_given"], paid: ["credit_received"], expense: ["expense"], stock: ["stock_in", "stock_adjust"] };
+  const txKind = (x) => (x.kind === "bill" ? t("tx_bill") : x.kind === "expense" ? t("tx_expense")
+    : x.kind === "stock_in" ? t("tx_stock_in") : x.kind === "stock_adjust" ? t("tx_stock_adjust") : typeLabel(x.kind));
+  const txMethod = (m) => ({ cash: t("cash"), upi: "UPI", udhaar: t("udhaar"), part: t("tx_part") }[m] || "");
+  function txRowHTML(x) {
+    const items = (x.items || []).map((i) => esc(i.name) + (i.qty ? ` ${qtyTxt(i.qty, i.unit)}` : "") + (i.amount != null && x.kind === "bill" ? ` ${inr(i.amount)}` : "")).join(", ");
+    const who = x.who ? (x.kind === "expense" ? catLabel(x.who) : x.who) : "";
+    const cls = x.kind === "credit_received" ? "green" : (x.kind === "credit_given" || x.kind === "expense") ? "red" : "";
+    const day = new Date(x.at).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+    const method = x.kind === "bill" && x.method === "part" ? `${txMethod(x.paid_method)} ${inr(x.paid)} + ${t("udhaar")} ${inr(x.due)}` : txMethod(x.method);
+    return `<div class="tx-row${x.cancelled ? " tx-x" : ""}" data-kind="${esc(x.kind)}" data-method="${esc(x.kind === "bill" && x.method === "part" ? "part" : x.method || "")}">
+      <div class="tx-top"><span><small class="muted">${day} ${esc(x.time)}</small> <b>${esc(txKind(x))}</b>${who ? " · " + esc(who) : ""}</span>
+      <b class="${cls}">${x.amount != null ? inr(x.amount) : "—"}</b></div>
+      ${items ? `<div class="sub">${items}</div>` : ""}
+      <div class="tx-meta">${method ? `<span class="chip-s">${esc(method)}</span>` : ""}${x.note ? `<span class="muted">${esc(x.note)}</span>` : ""}${x.cancelled ? `<span class="chip-s red">${t("tx_cancelled")}</span>` : ""}</div></div>`;
+  }
+  function txListHTML(tx) {
+    const kinds = ["all", ...Object.keys(TX_KINDS)].map((k) => `<button type="button" class="chip${k === "all" ? " on" : ""}" data-fk="${k}">${t("txf_" + k)}</button>`).join("");
+    const methods = ["all", "cash", "upi", "udhaar"].map((m) => `<button type="button" class="chip${m === "all" ? " on" : ""}" data-fm="${m}">${m === "all" ? t("txf_all_pay") : txMethod(m)}</button>`).join("");
+    return `<details class="tx-list"><summary>${t("tx_all", { n: tx.filter((x) => !x.cancelled).length })}</summary>
+      <div class="tx-filters">${kinds}</div><div class="tx-filters">${methods}</div>
+      <div class="tx-rows">${tx.map(txRowHTML).join("")}</div><div class="sub tx-none" hidden>${t("tx_none")}</div></details>`;
+  }
+  function bindTxFilters(root) {
+    const box = root.querySelector(".tx-list");
+    if (!box) return;
+    let fk = "all", fm = "all";
+    const apply = () => {
+      let shown = 0;
+      box.querySelectorAll(".tx-row").forEach((r) => {
+        const okK = fk === "all" || TX_KINDS[fk].includes(r.dataset.kind);
+        const m = r.dataset.method;
+        const okM = fm === "all" || m === fm || (m === "part" && (fm === "udhaar" || fm === "cash" || fm === "upi"));
+        r.hidden = !(okK && okM); if (!r.hidden) shown++;
+      });
+      box.querySelector(".tx-none").hidden = shown > 0;
+    };
+    box.querySelectorAll("[data-fk]").forEach((b) => b.addEventListener("click", () => {
+      fk = b.dataset.fk; box.querySelectorAll("[data-fk]").forEach((x) => x.classList.toggle("on", x === b)); apply(); }));
+    box.querySelectorAll("[data-fm]").forEach((b) => b.addEventListener("click", () => {
+      fm = b.dataset.fm; box.querySelectorAll("[data-fm]").forEach((x) => x.classList.toggle("on", x === b)); apply(); }));
+  }
+  function renderClosings(list) {
+    const box = $("#closingsBox");
+    if (!box) return;
+    if (!list.length) { box.innerHTML = ""; return; }
+    box.innerHTML = `<details class="receipt closings"><summary class="dc-sub">${t("closings_h")}</summary><div class="body">` + list.map((c) => {
+      const f = c.figures || {};
+      return `<div class="tx-row"><div class="tx-top"><span><b>${esc(new Date(c.day).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" }))}</b>
+        <small class="muted">${t("closed_at", { t: esc(c.at.slice(11, 16)) })}</small></span><b>${inr(f.sales || 0)}</b></div>
+        <div class="sub">${t("cash")} ${inr(f.cash || 0)} · UPI ${inr(f.upi || 0)} · ${t("udhaar")} ${inr(f.udhaar || 0)} · ${t("dc_collected")} ${inr(f.collected || 0)} · ${t("g_exp_total")} ${inr(f.expenses || 0)}</div></div>`;
+    }).join("") + "</div></details>";
+  }
+  function renderGalla(g) {
+    const row = (k, v, cls) => `<div class="dc-row"><span>${esc(k)}</span><b class="${cls || ""}">${v}</b></div>`;
+    let body = "";
+    if (g.opening == null) {
+      body = `<div class="sub">${t("g_no_open")}</div>`;
+    } else {
+      body = row(t("g_open"), inr(g.opening)) + row("+ " + t("g_sales"), inr(g.cash_sales), "green")
+        + row("+ " + t("g_recv"), inr(g.cash_received), "green") + row("− " + t("g_exp"), inr(g.expenses_cash), "red")
+        + row("= " + t("g_expected"), inr(g.expected));
+      if (g.counted != null) {
+        const d = g.diff, ok = Math.abs(d) < 0.01;
+        body += row(t("g_counted"), inr(g.counted)) +
+          `<div class="mark ${ok ? "mark-ok" : "mark-wrong"}">${ok ? t("g_match") : (d < 0 ? t("g_short", { d: inr(-d) }) : t("g_extra", { d: inr(d) }))}</div>`;
+      }
+      if (g.upi_received) body += `<div class="sub">${t("g_upi_note", { a: inr(g.upi_received) })}</div>`;
+    }
+    if ((g.expenses || []).length) {
+      body += `<div class="dc-sub">${t("g_exp_total")}</div>` + g.expenses.map((x) => `<div class="dc-row"><span>${esc(catLabel(x.category))}${x.note ? " · " + esc(x.note) : ""} <small class="muted">${x.method === "upi" ? "UPI" : t("cash")}</small></span>
+        <span><b class="red">${inr(x.amount)}</b> <button class="chip-add" data-xrev="${x.id}" aria-label="cancel">✕</button></span></div>`).join("");
+    }
+    $("#gallaBox").innerHTML = `<div class="receipt galla-card"><header><span class="who">💰 ${t("g_title")}</span>
+      <span class="pill">${t("g_exp_total")}: ${inr(g.expenses_total)}</span></header>
+      <div class="body day-card">${body}</div>
+      <div class="actions"><button id="gOpen">${t("g_btn_open")}</button><button id="gCount">${t("g_btn_count")}</button>
+      <button id="gExp">${t("g_btn_exp")}</button></div></div>`;
+    $$("#gallaBox [data-xrev]").forEach((btn) => btn.addEventListener("click", async () => {
+      if (!confirm(t("g_cancel_q"))) return;
+      try { await api(`/api/expenses/${btn.dataset.xrev}/reverse`, { method: "POST" }); refreshAll(true); }
+      catch (e) { toast(e.message); }
+    }));
+    const ask = (msg) => { const v = parseFloat((prompt(msg) || "").replace(/[^\d.]/g, "")); return v >= 0 ? v : null; };
+    $("#gOpen").addEventListener("click", async () => {
+      const v = ask(t("g_ask_open")); if (v == null) return;
+      try { renderGalla(await api("/api/galla", { method: "POST", body: JSON.stringify({ kind: "open", amount: v }) })); toast("✓"); }
+      catch (e) { toast(e.message); }
+    });
+    $("#gCount").addEventListener("click", () => {
+      const v = ask(t("g_ask_count")); if (v == null) return;
+      showTab("talk"); send(`galle mein ${v} hai`, { typed: true, button: true });
+    });
+    $("#gExp").addEventListener("click", () => {
+      const v = (prompt(t("g_ask_exp")) || "").trim(); if (!v) return;
+      showTab("talk"); send(`kharcha ${v}`, { typed: true, button: true });
+    });
   }
   function highlightReminders(ids) {
     setTimeout(() => {
@@ -1315,7 +1513,9 @@
   async function refreshPinState() {
     try { S.pin = await api("/api/pin/status"); } catch { return; }
     const p = S.pin;
-    $("#pinState").textContent = (p.has_pin ? t("pin_on", { m: p.lock_after_minutes }) : t("pin_off")) + (p.per_session ? t("pin_demo") : "");
+    $("#pinState").textContent = (p.has_pin ? (p.idle_minutes ? t("pin_on_idle", { m: p.idle_minutes }) : t("pin_on")) : t("pin_off")) + (p.per_session ? t("pin_demo") : "");
+    $("#pinIdleBox").hidden = !p.has_pin;
+    $("#pinIdle").value = String(p.idle_minutes || 0);
     $("#pinSet").hidden = p.has_pin; $("#pinChange").hidden = !p.has_pin; $("#pinRemove").hidden = !p.has_pin; $("#pinLockNow").hidden = !p.has_pin;
   }
   $("#pinSet").addEventListener("click", () => { PIN.current = ""; pinOpen("set1", t("pin_new")); });
@@ -1325,15 +1525,41 @@
   });
   $("#pinRemove").addEventListener("click", () => { PIN.next = "remove"; pinOpen("current", t("pin_current")); });
   $("#pinLockNow").addEventListener("click", async () => { await pinPost("/api/pin/lock"); showLock(); });
+  $("#pinIdle").addEventListener("change", async (ev) => {
+    const r = await pinPost("/api/pin/idle", { minutes: +ev.target.value });
+    if (r.ok) { S.pin.idle_minutes = r.d.idle_minutes; refreshPinState(); toast("✓"); } else toast(pinErr(r.d));
+  });
+  let closingNow = false;
+  async function closeShop() {
+    if (closingNow) return;        // the voice "okay" and a tap together still close once
+    closingNow = true;
+    pauseLoop(); stopListening();   // the mic must not open again while the shop is closing
+    // "dukaan band" -> okay: with a PIN the app locks; without one this phone is logged out (OTP tomorrow)
+    let r = null;
+    try { r = await pinPost("/api/shop/close"); } catch { /* offline */ }
+    if (r && r.status === 423) { closingNow = false; showLock(); return; }      // already locked
+    if (!r || !r.ok) {                                                           // not closed: say so, stay open
+      closingNow = false; toast(t("close_failed")); return;
+    }
+    // let "दुकान बंद। आज का हिसाब सेव है। कल मिलते हैं" finish before the lock or the login page
+    const started = Date.now();
+    await new Promise((res) => setTimeout(res, 600));             // speech starts just after this action
+    while (S.speaking && Date.now() - started < 15000) await new Promise((res) => setTimeout(res, 200));
+    await new Promise((res) => setTimeout(res, Math.max(400, 1800 - (Date.now() - started))));
+    closingNow = false;
+    if (r.d.result === "locked") showLock();
+    else location.replace("/login");
+  }
+  const idleMs = () => (S.pin && S.pin.idle_minutes ? S.pin.idle_minutes * 60000 : 0);
   async function lockIfIdle() {
-    if (!S.pin || !S.pin.has_pin || PIN.mode) return;
-    if (Date.now() - lastInput > S.pin.lock_after_minutes * 60000) { await pinPost("/api/pin/lock"); showLock(); }
+    if (!S.pin || !S.pin.has_pin || PIN.mode || !idleMs()) return;
+    if (Date.now() - lastInput > idleMs()) { await pinPost("/api/pin/lock"); showLock(); }
   }
   setInterval(lockIfIdle, 15000);
   document.addEventListener("visibilitychange", async () => {
     if (document.hidden) { hiddenAt = Date.now(); return; }
     if (!S.pin || !S.pin.has_pin) return;
-    if (hiddenAt && Date.now() - hiddenAt > S.pin.lock_after_minutes * 60000) { await pinPost("/api/pin/lock"); showLock(); }
+    if (hiddenAt && idleMs() && Date.now() - hiddenAt > idleMs()) { await pinPost("/api/pin/lock"); showLock(); }
     else { try { S.pin = await api("/api/pin/status"); if (S.pin.locked) showLock(); } catch { /* */ } }
   });
 
