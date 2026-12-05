@@ -337,12 +337,14 @@ def pin_idle(body: IdleIn, request: Request):
 def shop_close(request: Request):
     """'Dukaan band' -> okay: with a PIN the app locks (opened again with the PIN); without one, this
     phone is logged out (opened again with the OTP)."""
+    from . import closing
     shop, info = _pin_ctx(request)
+    rec = closing.record_closing()   # once: a double tap returns the same closing
     if pinlock.has_pin(shop, info["hash"]):
         pinlock.lock_now(info["hash"])
-        return {"result": "locked"}
+        return {"result": "locked", "closing": rec}
     accounts.end_session(request.cookies.get(accounts.COOKIE))
-    resp = JSONResponse({"result": "logged_out"})
+    resp = JSONResponse({"result": "logged_out", "closing": rec})
     resp.delete_cookie(accounts.COOKIE, path="/")
     return resp
 
@@ -625,6 +627,13 @@ def day_close(lang: str = "hi") -> dict:
     lang = lang if lang in closing.TEXT else "hi"
     d = closing.day_summary()
     return {"summary": d, "text": closing.render_summary(d, lang), "self": closing.self_whatsapp(d, lang)}
+
+
+@app.get("/api/closings")
+def closings_list(limit: int = 30) -> dict:
+    """Past day closings, newest first (figures as they were when the shop closed)."""
+    from . import closing
+    return {"closings": closing.list_closings(max(1, min(limit, 365)))}
 
 
 class ExpenseIn(BaseModel):

@@ -60,7 +60,7 @@ def day_summary() -> dict:
         c["days"] = oldest_unpaid_days(c["id"])
     overdue = sorted(owing, key=lambda c: (-c["days"], -c["balance"]))[:3]
     low = [p for p in ledger.list_products() if p["low"]]
-    return {
+    out = {
         "date": today_ist().isoformat(), "entries": s["today_entries"], "given": s["today_given"],
         "received": s["today_received"], "sales": sales, "total_outstanding": s["total_outstanding"],
         "customers_owing": s["customers_owing"],
@@ -68,8 +68,12 @@ def day_summary() -> dict:
         "low_stock": [{"id": p["id"], "label": p["label"], "stock": p["stock"], "unit": p["unit"]} for p in low],
         "questions": len(hisaab.open_questions()),
         "galla": {k: v for k, v in galla.today().items() if k != "expenses"},
-        "transactions": transactions(),
     }
+    tx = transactions()
+    out["transactions"] = tx
+    out["totals"] = totals(tx, s, out["galla"])
+    out["entries"] = out["totals"]["count"]
+    return out
 
 
 TEXT = {
@@ -102,9 +106,11 @@ def render_summary(d: dict, lang: str, speak: bool = False) -> str:
     """Display text, or (speak=True) the spoken version without the date and stock numbers."""
     t = TEXT.get(lang, TEXT["hi"])
     m = lambda v: money(v, lang, speak)  # noqa: E731
-    sales = d["sales"]
+    tt = d.get("totals") or {}
+    sales = {"total": tt.get("sales", d["sales"]["total"]), "cash": tt.get("cash", d["sales"]["cash"]),
+             "upi": tt.get("upi", d["sales"]["upi"]), "udhaar": tt.get("udhaar", d["sales"]["udhaar"])}
     parts = [t["head"].format(date=datetime.fromisoformat(d["date"]).strftime("%d/%m"))]
-    if not d["entries"] and not sales["bills"]:
+    if not d["entries"]:
         parts.append(t["quiet"])
     else:
         parts.append(t["ent"].format(n=d["entries"]))
@@ -146,21 +152,133 @@ def ask_line(d: dict, lang: str) -> str:
     return t["ask"] + (t["ask_remind"].format(n=len(d["overdue"])) if d["overdue"] else "")
 
 
+def _who(name, nick) -> str:
+    return (name or "") + (f" ({nick})" if nick else "")
+
+
 def transactions(day: str | None = None) -> list[dict]:
-    """Every entry, bill payment and expense of the day, oldest first, for the closing screen."""
+    """Every money or stock event of the day, oldest first, for 'aaj ki saari entry'.
+
+    A bill is one row (with its items), not the sale and udhaar entries it wrote into the ledger, so
+    nothing shows twice. Each row: at (date-time), kind, who, items, amount, method, note, cancelled."""
     day = day or today_ist().isoformat()
+    sid = ledger.shop_id()
     out = []
-    for e in ledger.list_entries(limit=1000):
-        if e["created_at"][:10] != day or e["type"] == "reversal":
-            continue
-        out.append({"time": e["created_at"][11:16], "kind": e["type"], "who": (e.get("customer_name") or "") + (f" ({e['customer_nickname']})" if e.get("customer_nickname") else ""),
-                    "item": e.get("item"), "amount": e["amount"], "cancelled": bool(e.get("reversed_by")),
-                    "id": e["id"]})
+    bills = ledger._all("""SELECT b.*, c.name AS cname, c.nickname AS cnick,
+                           (SELECT 1 FROM bill_voids v WHERE v.bill_id = b.id) AS voided
+                           FROM bills b LEFT JOIN customers c ON c.id = b.customer_id
+                           WHERE b.shop_id = ? AND substr(b.created_at,1,10) = ?""", (sid, day))
+    for b in bills:
+        lines = ledger._all("SELECT name, qty, unit, line_paise, product_id FROM bill_lines WHERE bill_id = ? ORDER BY id",
+                            (b["id"],))
+        total, paid = b["total_paise"] / 100, b["paid_paise"] / 100
+        out.append({"at": b["created_at"], "kind": "bill", "who": _who(b["cname"], b["cnick"]),
+                    "items": [{"name": l["name"], "qty": l["qty"], "unit": l["unit"], "amount": l["line_paise"] / 100,
+                               "linked": l["product_id"] is not None} for l in lines],
+                    "amount": total, "paid": paid, "due": round(total - paid, 2),
+                    "method": b["mode"], "paid_method": b["method"], "note": None,
+                    "cancelled": bool(b["voided"]), "id": f"b{b['id']}"})
+    for e in ledger._all("""SELECT e.*, c.name AS cname, c.nickname AS cnick,
+                            (SELECT r.id FROM entries r WHERE r.reverses_id = e.id) AS reversed_by
+                            FROM entries e LEFT JOIN customers c ON c.id = e.customer_id
+                            WHERE e.shop_id = ? AND substr(e.created_at,1,10) = ? AND e.type != 'reversal'
+                            AND e.bill_id IS NULL""", (sid, day)):
+        method = {"credit_given": "udhaar", "sale": "cash"}.get(e["type"])
+        if e["type"] in ("credit_received", "sale"):
+            method = "upi" if galla._is_upi(e["transcript"]) or "UPI" in (e["item"] or "") else "cash"
+        item = e["item"]
+        out.append({"at": e["created_at"], "kind": e["type"], "who": _who(e["cname"], e["cnick"]),
+                    "items": [{"name": item, "qty": e["quantity"], "unit": e["unit"], "amount": None,
+                               "linked": False}] if item else [],
+                    "amount": e["amount_paise"] / 100, "method": method, "note": None,
+                    "cancelled": bool(e["reversed_by"]), "id": e["id"]})
     for x in galla.list_expenses(day, 500):
-        out.append({"time": x["created_at"][11:16], "kind": "expense", "who": x["category"], "item": x.get("note"),
-                    "amount": x["amount"], "cancelled": bool(x["reversed_by"]), "id": f"x{x['id']}",
-                    "method": x["method"]})
-    return sorted(out, key=lambda r: r["time"])
+        out.append({"at": x["created_at"], "kind": "expense", "who": x["category"], "items": [],
+                    "amount": x["amount"], "method": x["method"], "note": x.get("note"),
+                    "cancelled": bool(x["reversed_by"]), "id": f"x{x['id']}"})
+    for m in ledger._all("""SELECT m.*, p.name AS pname, p.unit AS punit,
+                            (SELECT r.id FROM stock_moves r WHERE r.reverses_id = m.id) AS reversed_by
+                            FROM stock_moves m JOIN products p ON p.id = m.product_id
+                            WHERE m.shop_id = ? AND substr(m.created_at,1,10) = ? AND m.kind IN ('purchase','adjust')""",
+                         (sid, day)):
+        out.append({"at": m["created_at"], "kind": "stock_in" if m["kind"] == "purchase" else "stock_adjust",
+                    "who": None, "items": [{"name": m["pname"], "qty": m["qty"], "unit": m["punit"],
+                                            "amount": m["cost_paise"] / 100 if m["cost_paise"] else None,
+                                            "linked": True}],
+                    "amount": m["cost_paise"] / 100 if m["cost_paise"] else None, "method": None,
+                    "note": m["note"], "cancelled": bool(m["reversed_by"]), "id": f"m{m['id']}"})
+    for r in out:
+        r["time"] = r["at"][11:16]
+    return sorted(out, key=lambda r: r["at"])
+
+
+def totals(tx: list[dict], s: dict, g: dict) -> dict:
+    """The closing card's numbers, kept apart so nothing counts twice:
+    sales = cash + UPI + udhaar (goods given on credit); udhaar collected is an old receivable coming in,
+    not a sale; expenses are separate. Stock bought is not an expense here (profit uses the cost of goods)."""
+    live = [r for r in tx if not r["cancelled"]]
+    cash = upi = udhaar = 0.0
+    for r in live:
+        if r["kind"] == "bill":
+            if r["paid"]:
+                if r["paid_method"] == "upi":
+                    upi += r["paid"]
+                else:
+                    cash += r["paid"]
+            udhaar += r["due"]
+        elif r["kind"] == "sale":
+            if r["method"] == "upi":
+                upi += r["amount"]
+            else:
+                cash += r["amount"]
+        elif r["kind"] == "credit_given":
+            udhaar += r["amount"]
+    coll = [r for r in live if r["kind"] == "credit_received"]
+    exp = [r for r in live if r["kind"] == "expense"]
+    rnd = lambda v: round(v, 2)  # noqa: E731
+    return {"sales": rnd(cash + upi + udhaar), "cash": rnd(cash), "upi": rnd(upi), "udhaar": rnd(udhaar),
+            "collected": rnd(sum(r["amount"] for r in coll)),
+            "collected_cash": rnd(sum(r["amount"] for r in coll if r["method"] != "upi")),
+            "collected_upi": rnd(sum(r["amount"] for r in coll if r["method"] == "upi")),
+            "expenses": rnd(sum(r["amount"] for r in exp)),
+            "count": len(live), "outstanding": s["total_outstanding"], "customers_owing": s["customers_owing"],
+            "cash_in_hand": g.get("expected"), "profit": None}
+
+
+# A second "okay" (a double tap, or the voice and the button together) within this many seconds is the same closing.
+DOUBLE_TAP_SECONDS = 120
+
+
+def record_closing(d: dict | None = None) -> dict:
+    """Save the day's closing figures once. Returns the closing row (the earlier one on a double tap)."""
+    import json
+    from datetime import timedelta
+    last = ledger._one("SELECT id, day, figures, created_at FROM day_closings WHERE shop_id = ? ORDER BY id DESC LIMIT 1",
+                       (ledger.shop_id(),))
+    now = ledger.now_ist()
+    if last and datetime.fromisoformat(last["created_at"]) > now - timedelta(seconds=DOUBLE_TAP_SECONDS):
+        return {"id": last["id"], "day": last["day"], "figures": json.loads(last["figures"]), "at": last["created_at"],
+                "repeat": True}
+    d = d or day_summary()
+    at = now.isoformat(timespec="seconds")
+    with ledger._lock:
+        conn = ledger.db()
+        try:
+            cur = conn.execute("INSERT INTO day_closings(shop_id, day, figures, created_at) VALUES (?,?,?,?)",
+                               (ledger.shop_id(), d["date"], json.dumps(d["totals"]), at))
+            cid = cur.lastrowid
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+    return {"id": cid, "day": d["date"], "figures": d["totals"], "at": at, "repeat": False}
+
+
+def list_closings(limit: int = 30) -> list[dict]:
+    import json
+    rows = ledger._all("SELECT id, day, figures, created_at FROM day_closings WHERE shop_id = ? ORDER BY id DESC LIMIT ?",
+                       (ledger.shop_id(), limit))
+    return [{"id": r["id"], "day": r["day"], "at": r["created_at"], "figures": json.loads(r["figures"])} for r in rows]
 
 
 def self_whatsapp(d: dict, lang: str) -> dict:

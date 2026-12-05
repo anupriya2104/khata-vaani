@@ -118,16 +118,19 @@
     if (p.kind === "bill") return renderBillCard(p);
     if (p.kind === "offer_remind") {
       const d = p.summary;
-      const tx = d.transactions || [];
-      const kindLabel = (k) => k === "expense" ? t("tx_expense") : typeLabel(k);
-      const txList = tx.length ? `<details class="tx-list"><summary>${t("tx_all", { n: tx.length })}</summary>` + tx.map((x) =>
-        `<div class="dc-row${x.cancelled ? " tx-x" : ""}"><span><small class="muted">${esc(x.time)}</small> ${esc(kindLabel(x.kind))}${x.who ? " · " + esc(x.kind === "expense" ? catLabel(x.who) : x.who) : ""}${x.item ? ` <small class="muted">${esc(x.item)}</small>` : ""}</span>
-        <b class="${x.kind === "credit_received" ? "green" : x.kind === "sale" ? "" : "red"}">${inr(x.amount)}</b></div>`).join("") + "</details>" : "";
+      const txList = (d.transactions || []).length ? txListHTML(d.transactions) : "";
       $("#card").innerHTML = `<div class="receipt">${dayCardHTML(d)}<div class="body">${txList}</div>
         <div class="actions close-actions"><button class="yes" data-say="okay">✓ ${t("close_ok")}</button>
         ${d.overdue.length ? `<button data-say="yaad dilao">📲 ${t("remind_these", { n: d.overdue.length })}</button>` : ""}
         <button data-say="mujhe whatsapp karo">${t("wa_me")}</button><button class="no" data-say="nahi">${t("close_not_yet")}</button></div></div>`;
-      bindSay($("#card")); scrollBottom(); return;
+      bindTxFilters($("#card"));
+      // one tap is enough: after "okay" the buttons go quiet so a double tap cannot close twice
+      $("#card").querySelectorAll(".close-actions [data-say]").forEach((btn) => btn.addEventListener("click", () => {
+        if (btn.disabled) return;
+        if (btn.dataset.say === "okay") $("#card").querySelectorAll(".close-actions button").forEach((x) => { x.disabled = true; });
+        send(btn.dataset.say, { typed: true, button: true });
+      }));
+      scrollBottom(); return;
     }
     if (p.kind === "offer_receipt") {
       $("#card").innerHTML = `<div class="receipt"><div class="body"><div class="asking">${esc(t("receipt_q", { name: p.label }))}</div></div>
@@ -668,6 +671,7 @@
         api("/api/questions")]);
       renderQuestions(qs);
       api("/api/galla").then(renderGalla).catch(() => {});
+      api("/api/closings?limit=14").then((r) => renderClosings(r.closings)).catch(() => {});
       S.customers = custs;
       $("#totalDue").textContent = inr(sum.total_outstanding);
       $("#owingCount").textContent = `${sum.customers_owing} ${t("customers_n")}`;
@@ -688,18 +692,82 @@
   }
   function dayCardHTML(d) {
     const row = (k, v, cls) => `<div class="dc-row"><span>${esc(k)}</span><b class="${cls || ""}">${v}</b></div>`;
+    const T = d.totals || {};
+    const g = d.galla || {};
+    const split = (a, b) => `<small class="muted">${t("cash")} ${inr(a)} · UPI ${inr(b)}</small>`;
     return `<header><span class="who">🌙 ${t("day_title")}</span><span class="pill">${esc(new Date(d.date).toLocaleDateString("en-IN"))}</span></header>
       <div class="body day-card">
-        ${row(t("today_given"), inr(d.given), "red")}${row(t("today_recv"), inr(d.received), "green")}
-        ${d.sales.total ? row(t("today_sales"), `${inr(d.sales.total)} <small>(${t("cash")} ${inr(d.sales.cash)} · UPI ${inr(d.sales.upi)} · ${t("udhaar")} ${inr(d.sales.udhaar)})</small>`) : ""}
-        ${row(t("total_due"), inr(d.total_outstanding))}
+        <div class="dc-big"><span>${t("dc_sales")}</span><b>${inr(T.sales || 0)}</b></div>
+        <div class="dc-grid">
+          <div><small>${t("cash")}</small><b>${inr(T.cash || 0)}</b></div>
+          <div><small>UPI</small><b>${inr(T.upi || 0)}</b></div>
+          <div><small>${t("udhaar")}</small><b class="red">${inr(T.udhaar || 0)}</b></div>
+        </div>
+        ${row(t("dc_collected"), `${inr(T.collected || 0)} ${T.collected ? split(T.collected_cash, T.collected_upi) : ""}`, "green")}
+        ${row(t("g_exp_total"), inr(T.expenses || 0), T.expenses ? "red" : "")}
+        ${row(t("dc_count"), String(T.count || 0))}
+        ${row(t("total_due"), `${inr(T.outstanding || 0)} <small class="muted">${t("dc_owing_n", { n: T.customers_owing || 0 })}</small>`)}
+        ${row(t("dc_profit"), T.profit == null ? `<small class="muted">${t("dc_profit_na")}</small>` : inr(T.profit))}
         ${d.overdue.length ? `<div class="dc-sub">${t("owing_longest")}</div>` + d.overdue.map((o) => `<div class="dc-row"><span>${esc(o.label)} <small class="muted">${t("days_n", { n: o.days })}</small></span><b class="red">${inr(o.balance)}</b></div>`).join("") : ""}
         ${d.low_stock.length ? `<div class="dc-sub">${t("low_stock_h")}</div><div class="sub">${d.low_stock.map((x) => esc(x.label)).join(", ")}</div>` : ""}
         ${d.questions ? `<div class="mark mark-wrong">❓ ${t("questions")}: ${d.questions}</div>` : ""}
-        ${d.galla && d.galla.expenses_total ? row(t("g_exp_total"), inr(d.galla.expenses_total), "red") : ""}
-        ${d.galla && d.galla.expected != null ? row(t("g_expected"), inr(d.galla.expected)) : ""}
-        ${d.galla && d.galla.diff != null ? `<div class="mark ${Math.abs(d.galla.diff) < 0.01 ? "mark-ok" : "mark-wrong"}">${Math.abs(d.galla.diff) < 0.01 ? t("g_match") : d.galla.diff < 0 ? t("g_short", { d: inr(-d.galla.diff) }) : t("g_extra", { d: inr(d.galla.diff) })}</div>` : ""}
+        ${g.expected != null ? row(t("g_expected"), inr(g.expected)) : ""}
+        ${g.diff != null ? `<div class="mark ${Math.abs(g.diff) < 0.01 ? "mark-ok" : "mark-wrong"}">${Math.abs(g.diff) < 0.01 ? t("g_match") : g.diff < 0 ? t("g_short", { d: inr(-g.diff) }) : t("g_extra", { d: inr(g.diff) })}</div>` : ""}
       </div>`;
+  }
+  // "aaj ki saari entry": every row with date-time, type, who, items, method, note; filters by type and method
+  const TX_KINDS = { sale: ["bill", "sale"], udhaar: ["credit_given"], paid: ["credit_received"], expense: ["expense"], stock: ["stock_in", "stock_adjust"] };
+  const txKind = (x) => (x.kind === "bill" ? t("tx_bill") : x.kind === "expense" ? t("tx_expense")
+    : x.kind === "stock_in" ? t("tx_stock_in") : x.kind === "stock_adjust" ? t("tx_stock_adjust") : typeLabel(x.kind));
+  const txMethod = (m) => ({ cash: t("cash"), upi: "UPI", udhaar: t("udhaar"), part: t("tx_part") }[m] || "");
+  function txRowHTML(x) {
+    const items = (x.items || []).map((i) => esc(i.name) + (i.qty ? ` ${qtyTxt(i.qty, i.unit)}` : "") + (i.amount != null && x.kind === "bill" ? ` ${inr(i.amount)}` : "")).join(", ");
+    const who = x.who ? (x.kind === "expense" ? catLabel(x.who) : x.who) : "";
+    const cls = x.kind === "credit_received" ? "green" : (x.kind === "credit_given" || x.kind === "expense") ? "red" : "";
+    const day = new Date(x.at).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+    const method = x.kind === "bill" && x.method === "part" ? `${txMethod(x.paid_method)} ${inr(x.paid)} + ${t("udhaar")} ${inr(x.due)}` : txMethod(x.method);
+    return `<div class="tx-row${x.cancelled ? " tx-x" : ""}" data-kind="${esc(x.kind)}" data-method="${esc(x.kind === "bill" && x.method === "part" ? "part" : x.method || "")}">
+      <div class="tx-top"><span><small class="muted">${day} ${esc(x.time)}</small> <b>${esc(txKind(x))}</b>${who ? " · " + esc(who) : ""}</span>
+      <b class="${cls}">${x.amount != null ? inr(x.amount) : "—"}</b></div>
+      ${items ? `<div class="sub">${items}</div>` : ""}
+      <div class="tx-meta">${method ? `<span class="chip-s">${esc(method)}</span>` : ""}${x.note ? `<span class="muted">${esc(x.note)}</span>` : ""}${x.cancelled ? `<span class="chip-s red">${t("tx_cancelled")}</span>` : ""}</div></div>`;
+  }
+  function txListHTML(tx) {
+    const kinds = ["all", ...Object.keys(TX_KINDS)].map((k) => `<button type="button" class="chip${k === "all" ? " on" : ""}" data-fk="${k}">${t("txf_" + k)}</button>`).join("");
+    const methods = ["all", "cash", "upi", "udhaar"].map((m) => `<button type="button" class="chip${m === "all" ? " on" : ""}" data-fm="${m}">${m === "all" ? t("txf_all_pay") : txMethod(m)}</button>`).join("");
+    return `<details class="tx-list"><summary>${t("tx_all", { n: tx.filter((x) => !x.cancelled).length })}</summary>
+      <div class="tx-filters">${kinds}</div><div class="tx-filters">${methods}</div>
+      <div class="tx-rows">${tx.map(txRowHTML).join("")}</div><div class="sub tx-none" hidden>${t("tx_none")}</div></details>`;
+  }
+  function bindTxFilters(root) {
+    const box = root.querySelector(".tx-list");
+    if (!box) return;
+    let fk = "all", fm = "all";
+    const apply = () => {
+      let shown = 0;
+      box.querySelectorAll(".tx-row").forEach((r) => {
+        const okK = fk === "all" || TX_KINDS[fk].includes(r.dataset.kind);
+        const m = r.dataset.method;
+        const okM = fm === "all" || m === fm || (m === "part" && (fm === "udhaar" || fm === "cash" || fm === "upi"));
+        r.hidden = !(okK && okM); if (!r.hidden) shown++;
+      });
+      box.querySelector(".tx-none").hidden = shown > 0;
+    };
+    box.querySelectorAll("[data-fk]").forEach((b) => b.addEventListener("click", () => {
+      fk = b.dataset.fk; box.querySelectorAll("[data-fk]").forEach((x) => x.classList.toggle("on", x === b)); apply(); }));
+    box.querySelectorAll("[data-fm]").forEach((b) => b.addEventListener("click", () => {
+      fm = b.dataset.fm; box.querySelectorAll("[data-fm]").forEach((x) => x.classList.toggle("on", x === b)); apply(); }));
+  }
+  function renderClosings(list) {
+    const box = $("#closingsBox");
+    if (!box) return;
+    if (!list.length) { box.innerHTML = ""; return; }
+    box.innerHTML = `<details class="receipt closings"><summary class="dc-sub">${t("closings_h")}</summary><div class="body">` + list.map((c) => {
+      const f = c.figures || {};
+      return `<div class="tx-row"><div class="tx-top"><span><b>${esc(new Date(c.day).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" }))}</b>
+        <small class="muted">${t("closed_at", { t: esc(c.at.slice(11, 16)) })}</small></span><b>${inr(f.sales || 0)}</b></div>
+        <div class="sub">${t("cash")} ${inr(f.cash || 0)} · UPI ${inr(f.upi || 0)} · ${t("udhaar")} ${inr(f.udhaar || 0)} · ${t("dc_collected")} ${inr(f.collected || 0)} · ${t("g_exp_total")} ${inr(f.expenses || 0)}</div></div>`;
+    }).join("") + "</div></details>";
   }
   function renderGalla(g) {
     const row = (k, v, cls) => `<div class="dc-row"><span>${esc(k)}</span><b class="${cls || ""}">${v}</b></div>`;
@@ -1394,17 +1462,19 @@
   });
   let closingNow = false;
   async function closeShop() {
-    // "dukaan band" -> okay: with a PIN the app locks; without one this phone is logged out (OTP tomorrow)
     if (closingNow) return;        // the voice "okay" and a tap together still close once
     closingNow = true;
     pauseLoop(); stopListening();   // the mic must not open again while the shop is closing
+    // "dukaan band" -> okay: with a PIN the app locks; without one this phone is logged out (OTP tomorrow)
     let r = null;
     try { r = await pinPost("/api/shop/close"); } catch { /* offline */ }
     if (r && r.status === 423) { closingNow = false; showLock(); return; }      // already locked
-    if (!r || !r.ok) { closingNow = false; toast(t("err_server")); return; }    // not closed: stay open
+    if (!r || !r.ok) {                                                           // not closed: say so, stay open
+      closingNow = false; toast(t("close_failed")); return;
+    }
     // let "दुकान बंद। आज का हिसाब सेव है। कल मिलते हैं" finish before the lock or the login page
     const started = Date.now();
-    await new Promise((res) => setTimeout(res, 600));
+    await new Promise((res) => setTimeout(res, 600));             // speech starts just after this action
     while (S.speaking && Date.now() - started < 15000) await new Promise((res) => setTimeout(res, 200));
     await new Promise((res) => setTimeout(res, Math.max(400, 1800 - (Date.now() - started))));
     closingNow = false;

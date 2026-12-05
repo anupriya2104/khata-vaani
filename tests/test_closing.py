@@ -130,3 +130,70 @@ def test_close_request_during_an_open_entry_asks_about_it_first():
     r = talk("maggi 2 packet 28", sid="b2")
     r = talk("dukaan band", sid="b2")
     assert r["state"] == "bill" and len(r["pending"]["lines"]) == 1
+
+
+# ------------------------------------------------------------------ closing card v2
+def _totals():
+    return closing.day_summary()["totals"]
+
+
+def test_cash_upi_udhaar_kept_apart_and_nothing_counts_twice():
+    before = _totals()
+    pid = ledger.list_products()[0]["id"]
+    ledger.save_bill([{"product_id": pid, "name": "x", "qty": 1, "unit": "packet", "amount": 100}], 100, "cash")
+    ledger.save_bill([{"product_id": None, "name": "chai patti", "qty": None, "unit": None, "amount": 60}], 60, "upi")
+    ledger.save_bill([{"product_id": None, "name": "atta", "qty": None, "unit": None, "amount": 300}], 100, "cash",
+                     customer_id=3)                                        # ₹100 paid, ₹200 on khata
+    gone = ledger.save_bill([{"product_id": None, "name": "oil", "qty": None, "unit": None, "amount": 500}], 500, "cash")
+    ledger.void_bill(gone["id"])                                           # cancelled: counts nowhere
+    talk("Ramesh ko 50 ka udhaar", "haan", "nahi")                         # udhaar sale without a bill
+    talk("Anup ne 70 diye", "haan", "nahi")                                # old udhaar coming in: not a sale
+    talk("Anu tailor ne 30 UPI se diye", "haan", "nahi")
+    talk("chai ka kharcha 40", "haan")
+    ledger.add_stock(pid, 10, cost=90)                                     # stock bought: not a sale, not an expense
+    t = _totals()
+    d = {k: round(t[k] - before[k], 2) for k in ("sales", "cash", "upi", "udhaar", "collected", "collected_cash",
+                                                 "collected_upi", "expenses", "count")}
+    assert d["cash"] == 200 and d["upi"] == 60 and d["udhaar"] == 250
+    assert d["sales"] == d["cash"] + d["upi"] + d["udhaar"] == 510
+    assert d["collected"] == 100 and d["collected_cash"] == 70 and d["collected_upi"] == 30
+    assert d["expenses"] == 40
+    assert d["count"] == 3 + 1 + 2 + 1 + 1                                 # 3 bills, udhaar, 2 payments, expense, stock in
+    assert t["profit"] is None                                             # no cost data yet: never invented
+
+
+def test_entry_list_shows_a_bill_once_with_its_items_and_method():
+    ledger.save_bill([{"product_id": None, "name": "sabun", "qty": 2, "unit": "piece", "amount": 80},
+                      {"product_id": None, "name": "biscuit", "qty": None, "unit": None, "amount": 20}], 0, None,
+                     customer_id=3)
+    tx = closing.transactions()
+    bills = [r for r in tx if r["kind"] == "bill" and r["amount"] == 100 and r["method"] == "udhaar"]
+    assert len(bills) == 1 and [i["name"] for i in bills[-1]["items"]] == ["sabun", "biscuit"]
+    assert not any(r["kind"] == "credit_given" and r["amount"] == 100 and r["at"] >= bills[-1]["at"] for r in tx)
+    assert all(len(r["at"]) >= 16 for r in tx)                              # date and time on every row
+
+
+def test_okay_twice_saves_one_closing_and_history_keeps_it():
+    c = client()
+    assert sign_up(c, "9876500071").status_code == 200
+    first = c.post("/api/shop/close").json()
+    assert first["result"] == "logged_out" and first["closing"]["repeat"] is False
+    shop = ledger._one("SELECT shop_id FROM day_closings WHERE id = ?", (first["closing"]["id"],))[0]
+    ledger.CURRENT_SHOP.set(shop)
+    try:
+        rec = closing.record_closing()                                      # the double tap
+    finally:
+        ledger.CURRENT_SHOP.set(ledger.DEMO_SHOP_ID)
+    assert rec["repeat"] is True and rec["id"] == first["closing"]["id"]
+
+
+def test_closing_history_lists_past_days():
+    ledger.CURRENT_SHOP.set(ledger.DEMO_SHOP_ID)
+    n = len(closing.list_closings(365))
+    closing.record_closing.__globals__["DOUBLE_TAP_SECONDS"] = 0
+    try:
+        closing.record_closing()
+    finally:
+        closing.record_closing.__globals__["DOUBLE_TAP_SECONDS"] = 120
+    h = closing.list_closings(365)
+    assert len(h) == n + 1 and "sales" in h[0]["figures"] and h[0]["day"] == closing.today_ist().isoformat()

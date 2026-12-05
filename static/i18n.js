@@ -12,6 +12,7 @@ window.BK_LANGS = [
 
 window.BK_I18N = {
   hi: {
+    dc_sales: "कुल बिक्री", dc_collected: "उधार वसूली", dc_count: "कुल एंट्री", dc_owing_n: "{n} ग्राहकों पर", dc_profit: "मुनाफ़ा", dc_profit_na: "उपलब्ध नहीं — सामान की लागत नहीं लिखी", tx_bill: "बिल", tx_stock_in: "माल आया", tx_stock_adjust: "स्टॉक सुधार", tx_part: "आधा उधार", tx_cancelled: "रद्द", txf_all: "सब", txf_sale: "बिक्री", txf_udhaar: "उधार", txf_paid: "वसूली", txf_expense: "खर्च", txf_stock: "स्टॉक", txf_all_pay: "हर तरह", tx_none: "इस फ़िल्टर में कोई एंट्री नहीं।", closings_h: "📅 पिछले दिनों का हिसाब", closed_at: "{t} बजे बंद", close_failed: "दुकान बंद नहीं हो पाई — इंटरनेट देखिए और फिर 'ओके' दबाइए।",
     "cat_bijli": "बिजली", "cat_kiraya": "किराया", "cat_chai-nashta": "चाय-नाश्ता", "cat_tankhwah": "तनख्वाह", "cat_aana-jaana": "आना-जाना", "cat_paani": "पानी", "cat_safai": "सफ़ाई", "cat_phone": "फ़ोन", "cat_kharcha": "खर्चा",
     pin_on: "PIN लगा है · 'दुकान बंद' करने पर ऐप लॉक होगा, सुबह PIN से खुलेगा", pin_on_idle: "PIN लगा है · दुकान बंद पर, और {m} मिनट बिना इस्तेमाल के ऐप लॉक होगा", pin_idle: "अपने-आप लॉक", pin_idle_off: "बंद (सिर्फ़ दुकान बंद पर)", close_ok: "ओके, दुकान बंद", close_not_yet: "अभी नहीं", tx_all: "आज की सारी एंट्री ({n})", tx_expense: "खर्चा",
     g_cancel_q: "यह खर्चा हटाएँ? (उलटी एंट्री लिखी जाएगी)",
@@ -77,6 +78,7 @@ window.BK_I18N = {
     bill_voided: "बिल रद्द हुआ", say_price: "दाम बोलिए", say_qty: "कितने किलो/लीटर?", p_no_price: "दाम यहाँ नहीं रखा जाता — बिल बनाते समय बोलिए।", history: "हिसाब", mv_purchase: "आया", mv_sale: "बिका", mv_adjust: "गिनती सुधार", mv_reversal: "वापस",
   },
   en: {
+    dc_sales: "Total sales", dc_collected: "Udhaar collected", dc_count: "Entries", dc_owing_n: "from {n} customers", dc_profit: "Profit", dc_profit_na: "Not available — item costs not recorded", tx_bill: "Bill", tx_stock_in: "Stock in", tx_stock_adjust: "Stock correction", tx_part: "Part udhaar", tx_cancelled: "Cancelled", txf_all: "All", txf_sale: "Sales", txf_udhaar: "Udhaar", txf_paid: "Collected", txf_expense: "Expenses", txf_stock: "Stock", txf_all_pay: "Any payment", tx_none: "No entries for this filter.", closings_h: "📅 Past days", closed_at: "closed {t}", close_failed: "Could not close the shop — check the internet and press 'okay' again.",
     "cat_bijli": "electricity", "cat_kiraya": "rent", "cat_chai-nashta": "tea and snacks", "cat_tankhwah": "salary", "cat_aana-jaana": "transport", "cat_paani": "water", "cat_safai": "cleaning", "cat_phone": "phone", "cat_kharcha": "expense",
     pin_on: "PIN is on · the app locks when you close the shop and opens with the PIN", pin_on_idle: "PIN is on · locks when you close the shop, and after {m} minutes without use", pin_idle: "Lock on its own", pin_idle_off: "Off (only at closing)", close_ok: "Okay, close shop", close_not_yet: "Not yet", tx_all: "All of today's entries ({n})", tx_expense: "Expense",
     g_cancel_q: "Cancel this expense? (a reversal is written)",
@@ -142,6 +144,7 @@ window.BK_I18N = {
     bill_voided: "Bill cancelled", say_price: "say the price", say_qty: "how many kg / litres?", p_no_price: "Prices are not stored — say them while billing.", history: "History", mv_purchase: "arrived", mv_sale: "sold", mv_adjust: "count fixed", mv_reversal: "returned",
   },
   ta: {
+    dc_sales: "மொத்த விற்பனை", dc_collected: "கடன் வசூல்", dc_count: "பதிவுகள்", dc_owing_n: "{n} வாடிக்கையாளர்களிடம்", dc_profit: "லாபம்", dc_profit_na: "கிடைக்கவில்லை — பொருள் விலை பதியவில்லை", tx_bill: "பில்", tx_stock_in: "சரக்கு வந்தது", tx_stock_adjust: "சரக்கு திருத்தம்", tx_part: "பாதி கடன்", tx_cancelled: "ரத்து", txf_all: "எல்லாம்", txf_sale: "விற்பனை", txf_udhaar: "கடன்", txf_paid: "வசூல்", txf_expense: "செலவு", txf_stock: "சரக்கு", txf_all_pay: "எந்த முறையும்", tx_none: "இந்த வடிகட்டியில் பதிவு இல்லை.", closings_h: "📅 முந்தைய நாட்கள்", closed_at: "{t} மணிக்கு மூடப்பட்டது", close_failed: "கடை மூடவில்லை — இணையத்தைப் பார்த்து மீண்டும் 'ஓகே' அழுத்துங்கள்.",
     "cat_bijli": "மின்சாரம்", "cat_kiraya": "வாடகை", "cat_chai-nashta": "டீ-சிற்றுண்டி", "cat_tankhwah": "சம்பளம்", "cat_aana-jaana": "போக்குவரத்து", "cat_paani": "தண்ணீர்", "cat_safai": "சுத்தம்", "cat_phone": "போன்", "cat_kharcha": "செலவு",
     pin_on: "PIN உள்ளது · கடை மூடும்போது ஆப் பூட்டப்படும், PIN-ஆல் திறக்கும்", pin_on_idle: "PIN உள்ளது · கடை மூடும்போதும், {m} நிமிடம் பயன்படுத்தாவிட்டாலும் பூட்டும்", pin_idle: "தானாகப் பூட்டு", pin_idle_off: "வேண்டாம் (கடை மூடும்போது மட்டும்)", close_ok: "ஓகே, கடை மூடு", close_not_yet: "இப்போது வேண்டாம்", tx_all: "இன்றைய எல்லா பதிவுகளும் ({n})", tx_expense: "செலவு",
     g_cancel_q: "இந்தச் செலவை நீக்கவா?",
@@ -194,6 +197,7 @@ window.BK_I18N = {
     lang_set: "மொழி: தமிழ். இனி ஆப் தமிழில் கேட்கும், பேசும்.", beta: "பீட்டா", soon: "விரைவில்",
   },
   mr: {
+    dc_sales: "एकूण विक्री", dc_collected: "उधार वसुली", dc_count: "एकूण नोंदी", dc_owing_n: "{n} ग्राहकांकडे", dc_profit: "नफा", dc_profit_na: "उपलब्ध नाही — मालाची किंमत लिहिलेली नाही", tx_bill: "बिल", tx_stock_in: "माल आला", tx_stock_adjust: "स्टॉक दुरुस्ती", tx_part: "अर्धे उधार", tx_cancelled: "रद्द", txf_all: "सर्व", txf_sale: "विक्री", txf_udhaar: "उधार", txf_paid: "वसुली", txf_expense: "खर्च", txf_stock: "स्टॉक", txf_all_pay: "कोणतेही पेमेंट", tx_none: "या फिल्टरमध्ये नोंद नाही.", closings_h: "📅 मागील दिवसांचा हिशोब", closed_at: "{t} ला बंद", close_failed: "दुकान बंद झाले नाही — इंटरनेट तपासा आणि पुन्हा 'ओके' दाबा.",
     "cat_bijli": "वीज", "cat_kiraya": "भाडे", "cat_chai-nashta": "चहा-नाश्ता", "cat_tankhwah": "पगार", "cat_aana-jaana": "प्रवास", "cat_paani": "पाणी", "cat_safai": "साफसफाई", "cat_phone": "फोन", "cat_kharcha": "खर्च",
     pin_on: "PIN लागला आहे · दुकान बंद केल्यावर ॲप लॉक होईल, PIN ने उघडेल", pin_on_idle: "PIN लागला आहे · दुकान बंद केल्यावर आणि {m} मिनिटे वापर नसल्यास लॉक होईल", pin_idle: "आपोआप लॉक", pin_idle_off: "बंद (फक्त दुकान बंद करताना)", close_ok: "ओके, दुकान बंद", close_not_yet: "आत्ता नको", tx_all: "आजच्या सर्व नोंदी ({n})", tx_expense: "खर्च",
     g_cancel_q: "हा खर्च काढायचा?",
@@ -320,6 +324,7 @@ window.BK_I18N = {
     soon: "लवकरच",
   },
   bn: {
+    dc_sales: "মোট বিক্রি", dc_collected: "ধার আদায়", dc_count: "মোট এন্ট্রি", dc_owing_n: "{n} জনের কাছে", dc_profit: "লাভ", dc_profit_na: "পাওয়া যায়নি — মালের দাম লেখা নেই", tx_bill: "বিল", tx_stock_in: "মাল এল", tx_stock_adjust: "স্টক সংশোধন", tx_part: "আংশিক ধার", tx_cancelled: "বাতিল", txf_all: "সব", txf_sale: "বিক্রি", txf_udhaar: "ধার", txf_paid: "আদায়", txf_expense: "খরচ", txf_stock: "স্টক", txf_all_pay: "যেকোনো পেমেন্ট", tx_none: "এই ফিল্টারে কোনো এন্ট্রি নেই।", closings_h: "📅 আগের দিনগুলো", closed_at: "{t}-এ বন্ধ", close_failed: "দোকান বন্ধ হয়নি — ইন্টারনেট দেখে আবার 'ওকে' চাপুন।",
     "cat_bijli": "বিদ্যুৎ", "cat_kiraya": "ভাড়া", "cat_chai-nashta": "চা-জলখাবার", "cat_tankhwah": "বেতন", "cat_aana-jaana": "যাতায়াত", "cat_paani": "জল", "cat_safai": "পরিষ্কার", "cat_phone": "ফোন", "cat_kharcha": "খরচ",
     pin_on: "PIN চালু · দোকান বন্ধ করলে অ্যাপ লক হবে, PIN দিয়ে খুলবে", pin_on_idle: "PIN চালু · দোকান বন্ধ করলে এবং {m} মিনিট ব্যবহার না হলে লক হবে", pin_idle: "নিজে থেকে লক", pin_idle_off: "বন্ধ (শুধু দোকান বন্ধের সময়)", close_ok: "ওকে, দোকান বন্ধ", close_not_yet: "এখন না", tx_all: "আজকের সব এন্ট্রি ({n})", tx_expense: "খরচ",
     g_cancel_q: "এই খরচ সরাবেন?",
