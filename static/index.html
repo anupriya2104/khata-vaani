@@ -219,6 +219,18 @@
   <button class="ghost wide danger" id="logoutBtn" data-i18n="logout">लॉग आउट</button>
 </dialog>
 
+<dialog id="phoneAsk" class="sheet">
+  <form method="dialog" class="sheet-close"><button aria-label="Close">✕</button></form>
+  <h2 id="paTitle"></h2>
+  <div class="sub muted" id="paNote" data-i18n="pa_note"></div>
+  <form id="paForm" class="mform" novalidate>
+    <label><span data-i18n="pa_label">मोबाइल नंबर</span><input id="paPhone" type="tel" inputmode="numeric" maxlength="14" autocomplete="off" placeholder="98765 43210"></label>
+    <small class="err-line" id="paErr" role="alert"></small>
+    <button class="primary wide" type="submit" id="paSave"></button>
+    <button class="ghost wide" type="button" id="paSkip" data-i18n="pa_skip"></button>
+  </form>
+</dialog>
+
 <dialog id="profileSheet" class="sheet">
   <form method="dialog" class="sheet-close"><button aria-label="Close">✕</button></form>
   <h2 data-i18n="edit_profile">प्रोफ़ाइल बदलें</h2>
