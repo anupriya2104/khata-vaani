@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import accounts, dialog, ledger, llm, reminders, speech
+from . import accounts, db, dialog, guard, ledger, llm, reminders, speech, vaada
 from .numbers import valid_phone
 from .replies import money
 
@@ -137,6 +137,7 @@ class ManualEntry(BaseModel):
     quantity: float | None = None
     unit: str | None = None
     lang: str = "hi"
+    confirm_unusual: bool = False     # the shopkeeper saw the unusual-amount warning and pressed Save again
 
 
 class ContactIn(BaseModel):
@@ -205,6 +206,7 @@ class SignupIn(BaseModel):
     city: str | None = Field(default=None, max_length=200)
     upi_confirmed: bool = False
     accept_terms: bool = False
+    starter_items: bool = True       # start with the common product list (billing by voice works on day one)
 
 
 class ProfileIn(BaseModel):
@@ -241,7 +243,11 @@ def firebase_verify(body: FirebaseIn, request: Request):
 @app.post("/api/auth/signup")
 def signup(body: SignupIn, request: Request):
     data = body.model_dump()
-    return _login_response(request, accounts.signup(data.pop("signup_token"), data, _device(request)))
+    starter = data.pop("starter_items", True)
+    out = accounts.signup(data.pop("signup_token"), data, _device(request))
+    if starter and out.get("shop"):
+        ledger.seed_starter(out["shop"]["id"])
+    return _login_response(request, out)
 
 
 @app.post("/api/auth/demo")
@@ -307,6 +313,7 @@ def health(request: Request) -> dict:
             "server_tts": speech.tts_enabled(),
             "llm": llm.enabled(),
             "llm_model": cfg["model"] if llm.enabled() else None,
+            "database": "postgresql" if db.is_postgres() else "sqlite",
         },
         "messages": {
             "server_stt": None if speech.stt_enabled() else "key not set (SARVAM_API_KEY) — using browser speech",
@@ -321,7 +328,8 @@ def health(request: Request) -> dict:
 @app.post("/api/utterance")
 def utterance(u: Utterance) -> dict:
     # conversation state is kept per shop, so two shops can never continue each other's entry
-    return dialog.handle(f"{ledger.shop_id()}:{u.session_id}", u.text, u.lang_hint, u.lang)
+    lang = u.lang if u.lang in dialog.SUPPORTED_LANGS else (reminders.current_shop().get("lang") or "hi")
+    return dialog.handle(f"{ledger.shop_id()}:{u.session_id}", u.text, u.lang_hint, lang)
 
 
 @app.post("/api/stt")
@@ -421,7 +429,12 @@ def void(bid: int) -> dict:
 
 @app.get("/api/customers")
 def customers() -> list[dict]:
-    return ledger.list_customers()
+    out = ledger.list_customers()
+    live = vaada.active_map()
+    for c in out:
+        p = live.get(c["id"]) if c["balance"] > 0 else None
+        c["promise"] = {"status": p["status"], "due": p["due_date"], "amount": p["amount"]} if p else None
+    return out
 
 
 @app.get("/api/customers/{cid}")
@@ -429,7 +442,45 @@ def customer(cid: int) -> dict:
     c = ledger.get_customer(cid)
     if not c:
         raise HTTPException(404, "customer not found")
-    return {"customer": c, "entries": ledger.list_entries(cid, 200), "reminder": reminders.draft(c)}
+    a = vaada.active(cid)
+    return {"customer": c, "entries": ledger.list_entries(cid, 200), "reminder": reminders.draft(c),
+            "promise": a, "promise_record": vaada.record(cid),
+            "promises": [p for p in vaada.for_customer(cid) if p["status"] not in ("replaced",)][-10:]}
+
+
+class PromiseIn(BaseModel):
+    customer_id: int
+    due: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    amount: float | None = Field(default=None, gt=0, lt=10_000_000)
+
+
+@app.get("/api/promises")
+def promises() -> dict:
+    """Due today, missed and still unpaid, and due in the next 7 days."""
+    return vaada.board()
+
+
+@app.post("/api/promises")
+def add_promise(m: PromiseIn) -> dict:
+    """Typed promise from the customer sheet. Without an amount, the whole balance is promised."""
+    c = ledger.get_customer(m.customer_id)
+    if not c:
+        raise HTTPException(404, "customer not found")
+    if c["balance"] <= 0:
+        raise HTTPException(409, "nothing is due from this customer")
+    amount = min(m.amount or c["balance"], c["balance"])
+    try:
+        return vaada.add(m.customer_id, amount, m.due, transcript=None, language=c.get("lang"), source="form")
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+
+
+@app.post("/api/promises/{pid}/cancel")
+def cancel_promise(pid: int) -> dict:
+    try:
+        return vaada.cancel(pid)
+    except ValueError as e:
+        raise HTTPException(409, str(e))
 
 
 @app.patch("/api/customers/{cid}")
@@ -448,20 +499,26 @@ def entries(limit: int = 100) -> list[dict]:
 
 
 @app.post("/api/entries")
-def manual_entry(m: ManualEntry) -> dict:
-    """Fallback form. Pressing Save on the form is the shopkeeper's confirmation."""
+def manual_entry(m: ManualEntry):
+    """Fallback form. Pressing Save on the form is the shopkeeper's confirmation.
+    An amount far outside this customer's usual range is refused once (409) with the range, so the
+    form can ask "are you sure?"; the second Save sends confirm_unusual and goes through."""
     if m.type not in ledger.EFFECT_SIGN:
         raise HTTPException(422, "type must be sale, credit_given or credit_received")
     cid = m.customer_id
-    if cid is None and m.new_name:
-        if m.phone and not valid_phone(m.phone):
-            raise HTTPException(422, "phone must be 10 digits starting with 6-9")
-        cid = ledger.create_customer(m.new_name, m.nickname, m.phone, m.lang,
-                                     verified=bool(m.phone or m.nickname))["id"]
-    if m.type != "sale" and cid is None:
-        raise HTTPException(422, "credit entries need a customer")
     if cid is not None and not ledger.get_customer(cid):
         raise HTTPException(404, "customer not found")
+    if cid is None and m.new_name and m.phone and not valid_phone(m.phone):
+        raise HTTPException(422, "phone must be 10 digits starting with 6-9")
+    if m.type != "sale" and cid is None and not m.new_name:
+        raise HTTPException(422, "credit entries need a customer")
+    if not m.confirm_unusual:
+        g = guard.check(m.type, m.amount, cid)
+        if g:   # checked before a new customer is created, so the second Save does not make a duplicate
+            return JSONResponse({"error": "unusual_amount", "guard": g}, status_code=409)
+    if cid is None and m.new_name:
+        cid = ledger.create_customer(m.new_name, m.nickname, m.phone, m.lang,
+                                     verified=bool(m.phone or m.nickname))["id"]
     e = ledger.add_entry(m.type, m.amount, cid, m.item, m.quantity, m.unit, m.lang, None, source="form")
     bal = ledger.balance(cid) if cid else None
     return {"entry": e, "balance": bal}
@@ -519,14 +576,29 @@ PAY_TEXT = {
            "After paying, tell the shopkeeper. Your khata updates when they record it.",
            "Demo shop: this UPI ID is not real. Do not pay.", "This link was not found or has expired.",
            "Nothing is due on this account right now. Thank you!"),
+    "ta": ("செலுத்த வேண்டிய தொகை", "UPI செயலியில் செலுத்துங்கள்", "UPI ID நகலெடு", "நகலெடுக்கப்பட்டது",
+           "இந்த QR ஐ எந்த UPI செயலியிலும் (PhonePe, Google Pay, Paytm, BHIM) ஸ்கேன் செய்யுங்கள்.",
+           "செலுத்திய பின் கடைக்காரரிடம் சொல்லுங்கள். அவர் பதிவு செய்ததும் உங்கள் கணக்கு மாறும்.",
+           "டெமோ கடை: இந்த UPI ID உண்மையானது அல்ல. பணம் செலுத்த வேண்டாம்.", "இந்த இணைப்பு கிடைக்கவில்லை அல்லது காலாவதியானது.",
+           "இந்த கணக்கில் இப்போது எதுவும் பாக்கி இல்லை. நன்றி!"),
+    "mr": ("बाकी रक्कम", "UPI ॲपने पैसे भरा", "UPI ID कॉपी करा", "कॉपी झाले",
+           "हा QR कोणत्याही UPI ॲपने (PhonePe, Google Pay, Paytm, BHIM) स्कॅन करा.",
+           "पैसे भरल्यावर दुकानदारांना सांगा. त्यांनी नोंद केल्यावर तुमचे खाते अपडेट होईल.",
+           "डेमो दुकान: हा UPI ID खरा नाही, पैसे भरू नका.", "ही लिंक सापडली नाही किंवा जुनी झाली आहे.",
+           "या खात्यावर आत्ता काहीही बाकी नाही. धन्यवाद!"),
+    "bn": ("বাকি টাকা", "UPI অ্যাপে টাকা দিন", "UPI ID কপি করুন", "কপি হয়েছে",
+           "এই QR যেকোনো UPI অ্যাপ (PhonePe, Google Pay, Paytm, BHIM) দিয়ে স্ক্যান করুন।",
+           "টাকা দেওয়ার পর দোকানদারকে জানান। উনি লিখলে তবেই আপনার খাতা আপডেট হবে।",
+           "ডেমো দোকান: এই UPI ID আসল নয়, টাকা দেবেন না।", "এই লিংক পাওয়া যায়নি বা পুরনো হয়ে গেছে।",
+           "এই খাতায় এখন কিছু বাকি নেই। ধন্যবাদ!"),
 }
 
 
-def _pay_page(body: str, title: str, status: int = 200) -> HTMLResponse:
-    page = f"""<!DOCTYPE html><html lang="hi"><head><meta charset="utf-8">
+def _pay_page(body: str, title: str, status: int = 200, lang: str = "hi") -> HTMLResponse:
+    page = f"""<!DOCTYPE html><html lang="{lang}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
 <title>{html.escape(title)}</title><style>
-body{{margin:0;font-family:system-ui,'Noto Sans Devanagari',sans-serif;background:#FBF6EE;color:#3B1410}}
+body{{margin:0;font-family:system-ui,'Noto Sans Devanagari','Noto Sans Tamil','Noto Sans Bengali',sans-serif;background:#FBF6EE;color:#3B1410}}
 main{{max-width:420px;margin:0 auto;padding:24px 20px 40px;text-align:center}}
 h1{{font-size:22px;margin:8px 0 4px}} .amt{{font-size:44px;font-weight:800;color:#A0521D;margin:6px 0 2px}}
 .lbl{{font-size:15px;color:#6B5048}} img{{width:260px;height:260px;margin:18px auto 8px;display:block;
@@ -545,12 +617,13 @@ def pay_page(token: str) -> HTMLResponse:
     if not p:
         t = PAY_TEXT["en"]
         return _pay_page(f"<h1>Khata Vaani</h1><p class='note'>{PAY_TEXT['hi'][7]}<br>{t[7]}</p>", "Khata Vaani", 404)
-    lang = "hi" if p["customer_lang"] in ("hi", "mr") else "en"
+    # the customer's own language; else the shop's
+    lang = next((x for x in (p["customer_lang"], p["shop_lang"]) if x in PAY_TEXT), "hi")
     t = PAY_TEXT[lang]
     e = html.escape
     if p["settled"]:
         return _pay_page(f"<h1>{e(p['shop_name'])}</h1><div class='lbl'>{e(p['customer_name'])}</div>"
-                         f"<p class='note' style='margin-top:18px'>{t[8]}</p>", p["shop_name"])
+                         f"<p class='note' style='margin-top:18px'>{t[8]}</p>", p["shop_name"], lang=lang)
     body = f"""<h1>{e(p['shop_name'])}</h1><div class="lbl">{e(p['customer_name'])} · {t[0]}</div>
 <div class="amt">{e(money(p['amount'], 'en'))}</div>
 <img src="/pay/{e(token)}/qr.png" alt="UPI QR code for {e(p['upi_id'])}">
@@ -558,7 +631,7 @@ def pay_page(token: str) -> HTMLResponse:
 <a class="btn pay" href="{e(p['uri'])}">{t[1]}</a>
 <button class="btn copy" onclick="navigator.clipboard.writeText('{e(p['upi_id'])}').then(()=>this.textContent='{t[3]}')">{t[2]}</button>
 <p class="note" style="margin-top:16px">{t[5]}</p>{f'<div class="warn">{t[6]}</div>' if p['is_demo'] else ''}"""
-    return _pay_page(body, f"{p['shop_name']} · {money(p['amount'], 'en')}")
+    return _pay_page(body, f"{p['shop_name']} · {money(p['amount'], 'en')}", lang=lang)
 
 
 @app.get("/pay/{token}/qr.png")

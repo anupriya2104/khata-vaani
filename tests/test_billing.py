@@ -10,7 +10,7 @@ os.environ["SARVAM_API_KEY"] = ""
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app import billing, dialog, ledger  # noqa: E402
+from app import billing, db, dialog, ledger  # noqa: E402
 from app.main import app  # noqa: E402
 
 
@@ -52,7 +52,7 @@ def test_bill_line_parsing(text, name, qty, amount, need):
 
 
 def test_products_keep_no_price():
-    cols = [r[1] for r in ledger.db().execute("PRAGMA table_info(products)")]
+    cols = ledger.columns("products")
     assert not any("price" in c for c in cols)
 
 
@@ -163,7 +163,7 @@ def test_stock_and_bills_are_append_only():
     conn = ledger.db()
     for sql in ("UPDATE stock_moves SET qty = 0", "DELETE FROM stock_moves", "UPDATE bills SET total_paise = 1",
                 "DELETE FROM bill_lines"):
-        with pytest.raises(sqlite3.IntegrityError):
+        with pytest.raises(ledger.IntegrityError):
             conn.execute(sql)
 
 
@@ -184,6 +184,7 @@ def test_product_and_stock_api():
     assert "sales" in s and s["low_stock"] >= 1
 
 
+@pytest.mark.skipif(db.is_postgres(), reason="upgrading an old SQLite file")
 def test_old_database_gets_bill_column(tmp_path):
     path = tmp_path / "old.db"
     conn = sqlite3.connect(path)

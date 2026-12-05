@@ -139,6 +139,16 @@ Reports: `eval/REPORT_wispr_final.md`, `eval/REPORT_wispr_round2.md`, `eval/REPO
 | `FIREBASE_PROJECT_ID`, `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN` | Firebase phone auth for real OTP SMS | Demo OTP |
 | `APP_SECRET` | Hashes OTPs and session tokens | Random secret kept in the database |
 | `PUBLIC_BASE_URL` | Address used in pay links (set to your Render URL) | Taken from the request |
+| `DATABASE_URL` | PostgreSQL (e.g. Neon): data survives restarts and redeploys | SQLite file at `DB_PATH` |
+
+## Database
+
+SQLite on a laptop; PostgreSQL in production. Set `DATABASE_URL` (a free Neon database works) and the
+app creates its tables, append-only triggers and the demo shop on first start. The same append-only rules
+hold in both: entries, bills, stock moves and promises can never be updated or deleted, even with SQL typed
+by hand; corrections are reversal entries. The whole test suite runs on both:
+`TEST_DATABASE_URL=postgresql://.../kvtest python -m pytest -q tests` (an empty database made only for
+tests). The tests ignore `DATABASE_URL`, so they can never wipe the live shops.
 
 ## Login and accounts
 
@@ -167,7 +177,11 @@ app/
   lexicon.py     Hindi / English / Marathi / Bengali / Tamil word lists
   textnorm.py    Unicode normalisation, Devanagari/Tamil transliteration, phonetic name keys
   llm.py         optional LLM gap-filler with guard rails
-  ledger.py      append-only SQLite ledger, products, stock moves, bills, demo seed
+  ledger.py      append-only ledger, products, stock moves, bills, demo seed
+  db.py          SQLite or PostgreSQL (DATABASE_URL): same SQL, append-only triggers on both
+  guard.py       unusual-amount guard (usual range per customer / price per unit)
+  vaada.py       promises to pay; kept / missed worked out from the ledger
+  dates.py       spoken due dates in five languages
   accounts.py    login: OTP (demo / Firebase), shops, sessions, UPI QR, pay links
   billing.py     counter speech: bill lines, brands and pack sizes, stock arriving, stock questions
   replies.py     reply templates hi / en / mr / bn / ta (display + spoken)
@@ -180,7 +194,7 @@ tests/           pytest: numbers, ledger rules, dialogue flows, accounts, shop i
 
 ```bash
 # Without Docker you need Python 3.10 or newer
-pip install -r requirements.txt pytest && python -m pytest -q tests     # 102 tests
+pip install -r requirements.txt pytest && python -m pytest -q tests     # 218 tests on a throw-away SQLite file (never your real database)
 uvicorn app.main:app --port 3000 --reload                               # dev server without Docker
 ```
 

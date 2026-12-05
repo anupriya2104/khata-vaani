@@ -42,9 +42,9 @@ def test_quantity_vs_amount():
 
 def test_ledger_is_append_only():
     e = ledger.add_entry("credit_given", 100, customer_id=1)
-    with pytest.raises(sqlite3.IntegrityError):
+    with pytest.raises(ledger.IntegrityError):
         ledger.db().execute("UPDATE entries SET amount_paise = 1 WHERE id = ?", (e["id"],))
-    with pytest.raises(sqlite3.IntegrityError):
+    with pytest.raises(ledger.IntegrityError):
         ledger.db().execute("DELETE FROM entries WHERE id = ?", (e["id"],))
 
 
@@ -106,7 +106,7 @@ def test_new_customer_phone_validation_and_skip():
     assert r["state"] == "confirm"
     talk("haan")
     c = [c for c in ledger.list_customers() if c["name"] == "Kavya"][0]
-    assert c["verified"] == 0 and c["label"].endswith("(naya)")
+    assert c["verified"] == 0 and c["label"] == c["name"]          # "new" is shown by the screen, in the shop's language
 
 
 def test_undo_writes_reversal():

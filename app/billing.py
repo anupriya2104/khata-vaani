@@ -34,30 +34,44 @@ CATEGORY_WORDS = {
 }
 CATEGORY_NAME = {"hi": {"salt": "नमक", "sugar": "चीनी", "atta": "आटा", "oil": "तेल", "milk": "दूध", "biscuit": "बिस्कुट",
                         "noodles": "नूडल्स", "detergent": "सर्फ", "soap": "साबुन", "tea": "चाय पत्ती", "rice": "चावल",
-                        "dal": "दाल"}}
+                        "dal": "दाल"},
+                 "en": {"salt": "salt", "sugar": "sugar", "atta": "atta", "oil": "oil", "milk": "milk", "biscuit": "biscuit",
+                        "noodles": "noodles", "detergent": "detergent", "soap": "soap", "tea": "tea", "rice": "rice", "dal": "dal"},
+                 "ta": {"salt": "உப்பு", "sugar": "சர்க்கரை", "atta": "மாவு", "oil": "எண்ணெய்", "milk": "பால்", "biscuit": "பிஸ்கட்",
+                        "noodles": "நூடுல்ஸ்", "detergent": "சோப்புத்தூள்", "soap": "சோப்பு", "tea": "டீத்தூள்", "rice": "அரிசி",
+                        "dal": "பருப்பு"},
+                 "mr": {"salt": "मीठ", "sugar": "साखर", "atta": "पीठ", "oil": "तेल", "milk": "दूध", "biscuit": "बिस्किट",
+                        "noodles": "नूडल्स", "detergent": "डिटर्जंट", "soap": "साबण", "tea": "चहा पावडर", "rice": "तांदूळ", "dal": "डाळ"},
+                 "bn": {"salt": "নুন", "sugar": "চিনি", "atta": "আটা", "oil": "তেল", "milk": "দুধ", "biscuit": "বিস্কুট",
+                        "noodles": "নুডলস", "detergent": "ডিটারজেন্ট", "soap": "সাবান", "tea": "চা পাতা", "rice": "চাল", "dal": "ডাল"}}
 
 _GENERIC = {phonetic_key(w): cat for cat, ws in CATEGORY_WORDS.items() for w in ws}
 
 STOCK_IN_WORDS = L._n(["aaya", "aayi", "aaye", "aya", "aayaa", "aagaya", "aagaye", "arrived", "kharida", "kharide",
                        "kharidi", "mangaya", "mangwaya", "restock", "आया", "आई", "आए", "आये", "खरीदा", "खरीदे",
-                       "मंगाया", "आला", "आली", "आले", "এসেছে", "এল", "vandhuchu", "vanthathu"])
-STOCK_WORDS = L._n(["stock", "स्टॉक", "maal", "माल", "inventory"])
+                       "मंगाया", "आला", "आली", "आले", "এসেছে", "এল", "vandhuchu", "vanthathu", "வந்தது", "வந்துச்சு",
+                       "வாங்கினேன்", "घेतले", "কিনলাম", "এসেছে"])
+STOCK_WORDS = L._n(["stock", "स्टॉक", "maal", "माल", "inventory", "ஸ்டாக்", "স্টক", "சரக்கு"])
 STOCK_ADD = L._n(["add", "jodo", "जोड़ो", "daalo", "dalo", "badhao", "बढ़ाओ"])
 LEFT_WORDS = L._n(["bacha", "bache", "bachi", "bachaa", "बचा", "बचे", "बची", "left", "remaining", "baaki", "बाकी",
-                   "kitna", "kitne", "kitni", "कितना", "कितने", "कितनी", "how", "many", "much"])
+                   "kitna", "kitne", "kitni", "कितना", "कितने", "कितनी", "how", "many", "much", "மீதி", "எவ்வளவு",
+                   "எத்தனை", "किती", "उरले", "उरला", "उरली", "কত", "কতটা", "বাকি", "আছে"])
 LOW_WORDS = L._n(["khatam", "khatm", "khtm", "kam", "low", "finish", "finished", "खतम", "खत्म", "कम", "shortage",
-                  "मंगाना", "mangana", "order"])
+                  "मंगाना", "mangana", "order", "தீர்ந்து", "தீர்ந்தது", "குறைவு", "कमी", "संपले", "संपत", "শেষ", "কম",
+                  "ফুরিয়ে"])
 SALES_WORDS = L._n(["bikri", "bikree", "becha", "bechi", "beche", "sale", "sales", "dhandha", "dhanda", "kamai",
-                    "galla", "bik", "बिक्री", "बेचा", "धंधा", "कमाई", "गल्ला", "बिका", "विक्री", "বিক্রি"])
+                    "galla", "bik", "बिक्री", "बेचा", "धंधा", "कमाई", "गल्ला", "बिका", "विक्री", "বিক্রি", "விற்பனை",
+                    "virpanai", "धंदा"])
 CASH_WORDS = L._n(["nakad", "naqad", "nagad", "cash", "rokda", "rokra", "rokada", "नकद", "नगद", "कैश", "रोकड़ा",
                    "rokkam", "ரொக்கம்", "रोख", "নগদ", "ক্যাশ"])
 UPI_WORDS = L._n(["upi", "gpay", "googlepay", "google", "phonepe", "paytm", "online", "scan", "qr", "bhim",
                   "यूपीआई", "ऑनलाइन", "पेटीएम", "फोनपे", "gpay"])
 UDHAAR_WORDS = L.GIVEN_WORDS
 DONE_WORDS = L._n(["bas", "बस", "total", "टोटल", "kul", "कुल", "hogaya", "itna", "itnaa", "इतना", "bill", "बिल",
-                   "finish", "done", "that's", "thats", "bus", "पूरा", "poora", "pura"])
-BILL_WORDS = L._n(["bill", "बिल", "billing", "receipt", "रसीद"])
-SPLIT_RE = re.compile(r",|;|\+|\n|\b(?:and|aur|phir|plus)\b|और|फिर|आणि|আর", re.I)
+                   "finish", "done", "that's", "thats", "bus", "पूरा", "poora", "pura", "போதும்", "pothum", "podhum",
+                   "அவ்வளவுதான்", "மொத்தம்", "झाले", "एवढेच", "एकूण", "ব্যস", "মোট", "এইটুকু"])
+BILL_WORDS = L._n(["bill", "बिल", "billing", "receipt", "रसीद", "பில்", "বিল"])
+SPLIT_RE = re.compile(r",|;|\+|\n|\b(?:and|aur|phir|plus)\b|और|फिर|आणि|आणखी|আর|এবং|மற்றும்|அப்புறம்", re.I)
 COUNT_UNITS = {"packet": 1, "piece": 1, "bottle": 1, "dozen": 12, "bori": 1}
 BASE = {"kg": ("g", 1000), "g": ("g", 1), "l": ("ml", 1000), "ml": ("ml", 1)}
 
@@ -73,6 +87,18 @@ def _index(products: list[dict]) -> list[tuple[dict, set[str]]]:
         brand = _keys(" ".join(x for x in (p.get("brand"), p["name"], p.get("aliases")) if x))
         out.append((p, {k for k in brand if k not in _GENERIC}))
     return out
+
+
+def skeleton(key: str) -> str:
+    """Consonant outline of a sound key. Tamil script does not mark g/k, b/p or d/t, and vowels drift
+    between scripts ('maggi' / 'मॅगी' / 'மேகி' / 'ম্যাগি' -> 'mk'), so names typed in Indian scripts
+    are also compared by this outline."""
+    s = re.sub(r"(?<=[^aeiou ])j", "", key.replace(" ", ""))          # Bengali ya-phala: 'mjagi' -> 'magi'
+    for a, b in (("g", "k"), ("b", "p"), ("d", "t"), ("f", "p"), ("c", "s"), ("z", "s"), ("q", "k"), ("w", "v"),
+                 ("y", ""), ("h", "")):
+        s = s.replace(a, b)
+    s = re.sub(r"[aeiou]", "", s)
+    return re.sub(r"(.)\1+", r"\1", s)
 
 
 def _hit(key: str, keys: set[str]) -> bool:
@@ -97,9 +123,12 @@ def match(toks: list[str], products: list[dict]) -> tuple[list[dict], set[int], 
         if k in _GENERIC:
             cats.add(_GENERIC[k])
             used.add(i)
+    indic = [bool(re.search(r"[^\x00-\x7f]", t)) for t in toks]
+    skels = [skeleton(k) if k and indic[i] else "" for i, k in enumerate(keys)]
     branded = []
     for p, bkeys in _index(products):
-        pos = {i for i, k in enumerate(keys) if k and len(k) >= 2 and _hit(k, bkeys)}
+        bsk = {skeleton(k) for k in bkeys}
+        pos = {i for i, k in enumerate(keys) if k and len(k) >= 2 and (_hit(k, bkeys) or (len(skels[i]) >= 2 and skels[i] in bsk))}
         if pos:
             branded.append((p, pos))
     cat = next(iter(cats)) if len(cats) == 1 else None
@@ -193,7 +222,7 @@ def line_for(p: dict, toks: list[str], used: set[int]) -> dict:
     line = {"product_id": p["id"], "name": p["label"], "category": p["category"],
             "qty": round(qty, 3) if qty is not None else None, "unit": p["unit"], "amount": amount,
             "need": need, "qty_said": qty_said, "price_said": amount is not None, "stock_before": p["stock"]}
-    if qty is not None and p["stock"] < qty:
+    if qty is not None and p["stock"] < qty and p.get("counted", True):
         line["short"] = True
     return line
 
