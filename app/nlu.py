@@ -191,8 +191,10 @@ def _match_known(toks: list[str], customers: list[dict], used: set[int]):
                     score = 0.0
                     for key in variants:
                         sc = 1.0 if key == k else SequenceMatcher(None, key, k).ratio()
-                        if len(k) <= 4 and key != k and sc < 0.9:
-                            continue
+                        if key != k and sc < 0.9 and min(len(k), len(key)) <= 4:
+                            continue        # short names: "Sita" is not "Sunita", "Anu" is not "Anup"
+                        if key != k and sc < 0.95 and _skeleton(key)[:1] != _skeleton(k)[:1]:
+                            continue        # a different first sound is a different person: "Mohan" / "Sohan"
                         score = max(score, sc)
                     if indic and score < 0.95:
                         ks = _skeleton(k)

@@ -4,6 +4,8 @@
 split() finds the entries in two ways:
   1. separators: commas, "aur", "phir", "and", "और", "आणि", "আর", "மற்றும்" ...
   2. no separators (speech recognition often drops commas): each known customer's name starts a new entry.
+  3. no separators and new names: "<name> ne/ko" after an amount starts a new entry
+     ("रमेश को 200 का उधार सीता ने सौ दिए").
 It returns entries only when there are 2 to 8 of them and EVERY part is a complete entry (a name and an
 amount). Anything else ("doodh aur bread 80", "50 aur 30") stays one sentence for the normal flow.
 
@@ -16,6 +18,7 @@ import re
 
 from . import lexicon as L
 from . import nlu
+from .numbers import parse_numbers
 from .textnorm import normalize
 
 MAX_ENTRIES = 8
@@ -52,9 +55,30 @@ def _by_names(text: str, customers: list[dict]) -> list[str]:
     return [" ".join(raw[a:b]) for a, b in zip(bounds, bounds[1:]) if b > a]
 
 
+def _by_particles(text: str) -> list[str]:
+    """No separators, names not in the khata yet: a word followed by ne/ko/se, after an amount, starts a new entry."""
+    toks = normalize(text).split()
+    raw = text.split()
+    if len(toks) != len(raw):
+        raw = toks
+    num_at = {i for sp in parse_numbers(toks) for i in range(sp.start, sp.end)}
+    starts, seen_amount = [0], False
+    for i, t in enumerate(toks):
+        if (seen_amount and i > starts[-1] and i + 1 < len(toks) and toks[i + 1] in L.PARTICLES
+                and i not in num_at and t not in L.STOPWORDS and not any(ch.isdigit() for ch in t)):
+            starts.append(i)
+            seen_amount = False
+        if i in num_at:
+            seen_amount = True
+    if len(starts) < 2:
+        return []
+    bounds = starts + [len(toks)]
+    return [" ".join(raw[a:b]) for a, b in zip(bounds, bounds[1:]) if b > a]
+
+
 def split(text: str, customers: list[dict]) -> list[dict] | None:
     """[{text, parsed}, ...] when the sentence holds 2-8 complete entries, else None."""
-    for parts in (_by_separators(text), _by_names(text, customers)):
+    for parts in (_by_separators(text), _by_names(text, customers), _by_particles(text)):
         if not 2 <= len(parts) <= MAX_ENTRIES:
             continue
         parsed = [nlu.parse(part, customers) for part in parts]
