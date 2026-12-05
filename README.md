@@ -105,8 +105,13 @@ day's galla card and expenses; the "dukaan band" summary adds expenses and the d
 
 ### PIN lock and installable app
 
-- **PIN lock:** Settings → 🔒 PIN lock. A 4-digit PIN locks the app after 5 minutes without use (`PIN_LOCK_MINUTES`),
-  after a server restart and on "Lock now". It is checked on the server: while locked, every khata API answers 423.
+- **Closing time:** the shopkeeper says "dukaan band". The app shows the day's summary and every entry of the day
+  (udhaar, payments, cash sales, expenses), and offers to remind the oldest dues. Saying "okay" closes the shop: with a
+  PIN the app locks (the lock survives restarts; next morning the PIN opens it), without a PIN this phone is logged out
+  and needs the OTP again. "Nahi" keeps the shop open. The app does not lock while the shopkeeper is working.
+- **PIN lock:** Settings → 🔒 PIN lock. A 4-digit PIN locks the app at closing time and on "Lock now". An extra
+  lock after 5/15/30 minutes without use is optional (Settings, off by default; server default `PIN_LOCK_MINUTES`).
+  It is checked on the server: while locked, every khata API answers 423.
   Easy PINs (1111, 1234, 9876) are refused; PINs are stored as salted PBKDF2 hashes. 5 wrong PINs: wait 5 minutes;
   10: the phone is logged out and needs the OTP again. Forgot the PIN: log in again with OTP, then set a new PIN within
   10 minutes. In the shared demo shop a PIN belongs to one browser only, so one visitor cannot lock out the others.

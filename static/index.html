@@ -204,6 +204,9 @@
     <button class="ghost danger" id="pinRemove" data-i18n="pin_remove">PIN हटाएँ</button>
     <button class="ghost" id="pinLockNow" data-i18n="pin_lock_now">अभी लॉक करें</button>
   </div>
+  <label class="toggle" id="pinIdleBox" hidden><span data-i18n="pin_idle">अपने-आप लॉक</span>
+    <select id="pinIdle"><option value="0" data-i18n="pin_idle_off">बंद (सिर्फ़ दुकान बंद पर)</option>
+      <option value="5">5 min</option><option value="15">15 min</option><option value="30">30 min</option></select></label>
   <h3 class="sheet-sub" data-i18n="install_h">📲 ऐप की तरह इस्तेमाल करें</h3>
   <button class="ghost wide" id="installBtn" hidden data-i18n="install_btn">होम स्क्रीन पर जोड़ें</button>
   <div class="sub" id="installNote"></div>

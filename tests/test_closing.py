@@ -66,13 +66,31 @@ def test_offer_reminders_for_the_oldest_dues():
     r = talk("dukaan band")
     ids = [o["id"] for o in r["action"]["summary"]["overdue"]]
     assert r["state"] == "offer_remind" and len(ids) == 3 and r["pending"]["kind"] == "offer_remind"
-    r = talk("haan teeno ko")
+    r = talk("yaad dilao")
     assert r["action"] == {"type": "remind_list", "customer_ids": ids}
+
+
+@pytest.mark.parametrize("answer", ["okay", "theek hai", "haan", "ओके", "dukaan band karo", "சரி"])
+def test_okay_closes_the_shop(answer):
+    talk("dukaan band")
+    r = talk(answer)
+    assert r["action"] == {"type": "shop_close"} and r["state"] == "idle"
+
+
+def test_nahi_keeps_the_shop_open_and_lists_the_day():
+    talk("Anup ko 200 ka udhaar", "haan", "nahi", "chai ka kharcha 50", "haan")
+    r = talk("dukaan band")
+    tx = r["action"]["summary"]["transactions"]
+    assert [t["kind"] for t in tx] == ["credit_given", "expense"] and tx[0]["who"] == "Anup"
+    r = talk("nahi")
+    assert r["state"] == "idle" and r["action"] is None and "खुली" in r["reply"]["text"]
 
 
 def test_send_summary_to_own_whatsapp_and_new_sentence_after_offer():
     r = talk("dukaan band", "mujhe whatsapp karo")
     assert r["action"]["type"] == "whatsapp_self" and "wa.me" in r["action"]["whatsapp_url"]
+    assert r["state"] == "offer_remind"                          # "okay" can still close the shop after
+    talk("nahi")
     talk("dukaan band")
     r = talk("Anup ko 50 ka udhaar")                           # the offer is dropped, the entry goes on
     assert r["state"] == "confirm"

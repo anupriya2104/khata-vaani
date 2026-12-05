@@ -322,6 +322,31 @@ def pin_remove(body: PinIn, request: Request):
     return _pin_call(lambda: pinlock.remove_pin(shop, info["hash"], body.pin), request)
 
 
+class IdleIn(BaseModel):
+    minutes: int = Field(ge=0, le=60)
+
+
+@app.post("/api/pin/idle")
+def pin_idle(body: IdleIn, request: Request):
+    """Optional: also lock after some minutes without use (off by default)."""
+    shop, info = _pin_ctx(request)
+    return _pin_call(lambda: pinlock.set_idle_minutes(shop, info["hash"], body.minutes), request)
+
+
+@app.post("/api/shop/close")
+def shop_close(request: Request):
+    """'Dukaan band' -> okay: with a PIN the app locks (opened again with the PIN); without one, this
+    phone is logged out (opened again with the OTP)."""
+    shop, info = _pin_ctx(request)
+    if pinlock.has_pin(shop, info["hash"]):
+        pinlock.lock_now(info["hash"])
+        return {"result": "locked"}
+    accounts.end_session(request.cookies.get(accounts.COOKIE))
+    resp = JSONResponse({"result": "logged_out"})
+    resp.delete_cookie(accounts.COOKIE, path="/")
+    return resp
+
+
 @app.post("/api/pin/lock")
 def pin_lock(request: Request) -> dict:
     _, info = _pin_ctx(request)

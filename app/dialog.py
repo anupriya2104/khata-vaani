@@ -457,7 +457,9 @@ def handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str | 
     if state == "idle" and p.intent in ("promise", "promise_query", "promise_cancel"):
         return _vaada_idle(sess, p, text, lang, customers)
     if state != "idle" and closing.is_close_request(text) and p.amount is None:
-        if state in ("offer_receipt", "offer_remind", "confirm_phone"):
+        if state == "offer_remind":
+            return _on_offer_remind(sess, p, text, lang, customers)
+        if state in ("offer_receipt", "confirm_phone"):
             _clear(sess)                       # a question that needed no answer: just close the day
             return _day_close(sess, p, text, lang)
         if state in ("confirm", "ask_field", "choose_customer") and sess.pending:
@@ -1968,28 +1970,38 @@ def _day_close(sess: Session, p: Parsed, text: str, lang: str) -> dict:
         return _resp(sess, render("self_ready", lang), {"type": "whatsapp_self", **closing.self_whatsapp(d, lang)}, parsed=p)
     shown, spoken = closing.render_summary(d, lang), closing.render_summary(d, lang, speak=True)
     ask = closing.ask_line(d, lang)
-    if ask:
-        sess.state, sess.target = "offer_remind", {"ids": [o["id"] for o in d["overdue"]], "summary": d}
+    sess.state, sess.target = "offer_remind", {"ids": [o["id"] for o in d["overdue"]], "summary": d}
     reply = {"text": (shown + " " + ask).strip(), "speak": (spoken + " " + ask).strip(), "lang": lang}
     return _resp(sess, reply, {"type": "day_close", "summary": d, "text": shown}, parsed=p)
 
 
+OK_WORDS = L._n(["ok", "okay", "okk", "okey", "theek", "thik", "thick", "sahi", "done", "haan", "ha", "han", "yes",
+                  "band", "bandh", "close", "ओके", "ठीक", "सही", "हाँ", "हां", "बंद", "ஓகே", "சரி", "மூடு", "ठीक", "हो",
+                  "ওকে", "ঠিক", "বন্ধ", "হ্যাঁ"])
+REMIND_WORDS = L._n(["yaad", "remind", "reminder", "reminders", "teeno", "tino", "sabko", "teenon", "याद", "तीनों",
+                     "सबको", "आठवण", "நினைவூட்டு", "நினைவூட்டல்", "মনে", "রিমাইন্ডার"])
+
+
 def _on_offer_remind(sess: Session, p: Parsed, text: str, lang: str, customers: list[dict]) -> dict:
+    """After the closing summary: 'okay' closes the shop (the app locks), 'yaad dilao' prepares tomorrow's
+    reminders, 'mujhe WhatsApp karo' sends the summary to the shop's own number."""
     ids = sess.target["ids"]
     s = set(normalize(text).split())
     if closing.wants_self_whatsapp(text):
-        _clear(sess)
-        d = closing.day_summary()
+        d = closing.day_summary()          # stay here: the shopkeeper can still say "okay"
         return _resp(sess, render("self_ready", lang), {"type": "whatsapp_self", **closing.self_whatsapp(d, lang)}, parsed=p)
-    all_words = L._n(["teeno", "tino", "sabko", "sab", "sabhi", "teenon", "all", "three", "तीनों", "सबको", "सब",
-                      "तिघांना", "सगळ्यांना", "மூணு", "எல்லாருக்கும்", "তিনজনকে", "সবাইকে"])
-    if (p.yes and not p.no) or (s & all_words and p.amount is None and not p.no):
+    if s & REMIND_WORDS and p.amount is None and not p.no:
         _clear(sess)
-        return _resp(sess, render("remind_prepared", lang, n=len(ids)),
+        if not ids:
+            return _resp(sess, render("receipt_skip", lang), parsed=p)
+        return _resp(sess, join(render("remind_prepared", lang, n=len(ids)), render("remind_then_close", lang)),
                      {"type": "remind_list", "customer_ids": ids}, parsed=p)
+    if (p.yes or s & OK_WORDS) and not p.no and p.amount is None and not (p.customer and not p.new_name):
+        _clear(sess)
+        return _resp(sess, render("shop_closed", lang), {"type": "shop_close"}, parsed=p)
     _clear(sess)
     if p.no or p.cancel:
-        return _resp(sess, render("receipt_skip", lang), parsed=p)
+        return _resp(sess, render("shop_open", lang), parsed=p)
     return handle_parsed(sess, p, text, lang, customers)
 
 

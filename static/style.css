@@ -401,3 +401,9 @@ button.yes.alt { background: #1d6b3a; }
 
 .galla-card { margin: 0 0 12px; }
 .galla-card .actions button { flex: 1; }
+
+.tx-list summary { cursor: pointer; font-weight: 700; color: var(--ink-2); padding: 6px 0; }
+.tx-list .tx-x span, .tx-list .tx-x b { text-decoration: line-through; opacity: .55; }
+.close-actions { flex-wrap: wrap; }
+.close-actions button { flex: 1 1 45%; }
+#pinIdleBox select { margin-left: 8px; font: inherit; padding: 6px 8px; border-radius: 8px; }

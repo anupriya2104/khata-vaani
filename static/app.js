@@ -30,6 +30,7 @@
     return v;
   };
   const typeLabel = (type) => t("type_" + (type || "unknown"));
+  const catLabel = (c) => { const v = t("cat_" + c); return v === "cat_" + c ? c : v; };
   // promise dates: "15 Dec, Tue" in the shop's language
   const fmtDate = (iso) => {
     try {
@@ -117,9 +118,15 @@
     if (p.kind === "bill") return renderBillCard(p);
     if (p.kind === "offer_remind") {
       const d = p.summary;
-      $("#card").innerHTML = `<div class="receipt">${dayCardHTML(d)}
-        <div class="actions"><button class="yes" data-say="haan">📲 ${t("remind_these", { n: d.overdue.length })}</button>
-        <button data-say="mujhe whatsapp karo">${t("wa_me")}</button><button class="no" data-say="nahi">${t("receipt_no")}</button></div></div>`;
+      const tx = d.transactions || [];
+      const kindLabel = (k) => k === "expense" ? t("tx_expense") : typeLabel(k);
+      const txList = tx.length ? `<details class="tx-list"><summary>${t("tx_all", { n: tx.length })}</summary>` + tx.map((x) =>
+        `<div class="dc-row${x.cancelled ? " tx-x" : ""}"><span><small class="muted">${esc(x.time)}</small> ${esc(kindLabel(x.kind))}${x.who ? " · " + esc(x.kind === "expense" ? catLabel(x.who) : x.who) : ""}${x.item ? ` <small class="muted">${esc(x.item)}</small>` : ""}</span>
+        <b class="${x.kind === "credit_received" ? "green" : x.kind === "sale" ? "" : "red"}">${inr(x.amount)}</b></div>`).join("") + "</details>" : "";
+      $("#card").innerHTML = `<div class="receipt">${dayCardHTML(d)}<div class="body">${txList}</div>
+        <div class="actions close-actions"><button class="yes" data-say="okay">✓ ${t("close_ok")}</button>
+        ${d.overdue.length ? `<button data-say="yaad dilao">📲 ${t("remind_these", { n: d.overdue.length })}</button>` : ""}
+        <button data-say="mujhe whatsapp karo">${t("wa_me")}</button><button class="no" data-say="nahi">${t("close_not_yet")}</button></div></div>`;
       bindSay($("#card")); scrollBottom(); return;
     }
     if (p.kind === "offer_receipt") {
@@ -431,6 +438,7 @@
     else if (a.type === "receipt") addEntryReceipt(a.receipt);
     else if (a.type === "remind_list") { showTab("remind"); highlightReminders(a.customer_ids); }
     else if (a.type === "whatsapp_self") addSelfSummary(a);
+    else if (a.type === "shop_close") closeShop();
   }
 
   // ---------------------------------------------------------------- speech out
@@ -439,7 +447,11 @@
     if (S.audio) { S.audio.pause(); S.audio = null; }
     if (S.speaking) { S.speaking = false; setMic("idle"); }
   }
+  // emoji and marks are for the eye only: a voice would read 🙏 as "folded hands" and ✓ as "check mark"
+  const forVoice = (txt) => String(txt || "").replace(/[\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\u200D\uFE0F\u2713\u2717\u2714\u2718]/gu, "")
+    .replace(/\s+([।.,!?])/g, "$1").replace(/\s{2,}/g, " ").trim();
   function speak(reply) {
+    if (reply && reply.speak) reply = { ...reply, speak: forVoice(reply.speak) };
     if (!S.speakOn || !reply || !reply.speak) return Promise.resolve();
     S.speaking = true; setMic("speaking");
     const done = () => { if (S.speaking) { S.speaking = false; setMic("idle"); } };
@@ -706,7 +718,7 @@
       if (g.upi_received) body += `<div class="sub">${t("g_upi_note", { a: inr(g.upi_received) })}</div>`;
     }
     if ((g.expenses || []).length) {
-      body += `<div class="dc-sub">${t("g_exp_total")}</div>` + g.expenses.map((x) => `<div class="dc-row"><span>${esc(x.category)}${x.note ? " · " + esc(x.note) : ""} <small class="muted">${x.method === "upi" ? "UPI" : t("cash")}</small></span>
+      body += `<div class="dc-sub">${t("g_exp_total")}</div>` + g.expenses.map((x) => `<div class="dc-row"><span>${esc(catLabel(x.category))}${x.note ? " · " + esc(x.note) : ""} <small class="muted">${x.method === "upi" ? "UPI" : t("cash")}</small></span>
         <span><b class="red">${inr(x.amount)}</b> <button class="chip-add" data-xrev="${x.id}" aria-label="cancel">✕</button></span></div>`).join("");
     }
     $("#gallaBox").innerHTML = `<div class="receipt galla-card"><header><span class="who">💰 ${t("g_title")}</span>
@@ -1364,7 +1376,9 @@
   async function refreshPinState() {
     try { S.pin = await api("/api/pin/status"); } catch { return; }
     const p = S.pin;
-    $("#pinState").textContent = (p.has_pin ? t("pin_on", { m: p.lock_after_minutes }) : t("pin_off")) + (p.per_session ? t("pin_demo") : "");
+    $("#pinState").textContent = (p.has_pin ? (p.idle_minutes ? t("pin_on_idle", { m: p.idle_minutes }) : t("pin_on")) : t("pin_off")) + (p.per_session ? t("pin_demo") : "");
+    $("#pinIdleBox").hidden = !p.has_pin;
+    $("#pinIdle").value = String(p.idle_minutes || 0);
     $("#pinSet").hidden = p.has_pin; $("#pinChange").hidden = !p.has_pin; $("#pinRemove").hidden = !p.has_pin; $("#pinLockNow").hidden = !p.has_pin;
   }
   $("#pinSet").addEventListener("click", () => { PIN.current = ""; pinOpen("set1", t("pin_new")); });
@@ -1374,15 +1388,39 @@
   });
   $("#pinRemove").addEventListener("click", () => { PIN.next = "remove"; pinOpen("current", t("pin_current")); });
   $("#pinLockNow").addEventListener("click", async () => { await pinPost("/api/pin/lock"); showLock(); });
+  $("#pinIdle").addEventListener("change", async (ev) => {
+    const r = await pinPost("/api/pin/idle", { minutes: +ev.target.value });
+    if (r.ok) { S.pin.idle_minutes = r.d.idle_minutes; refreshPinState(); toast("✓"); } else toast(pinErr(r.d));
+  });
+  let closingNow = false;
+  async function closeShop() {
+    // "dukaan band" -> okay: with a PIN the app locks; without one this phone is logged out (OTP tomorrow)
+    if (closingNow) return;        // the voice "okay" and a tap together still close once
+    closingNow = true;
+    pauseLoop(); stopListening();   // the mic must not open again while the shop is closing
+    let r = null;
+    try { r = await pinPost("/api/shop/close"); } catch { /* offline */ }
+    if (r && r.status === 423) { closingNow = false; showLock(); return; }      // already locked
+    if (!r || !r.ok) { closingNow = false; toast(t("err_server")); return; }    // not closed: stay open
+    // let "दुकान बंद। आज का हिसाब सेव है। कल मिलते हैं" finish before the lock or the login page
+    const started = Date.now();
+    await new Promise((res) => setTimeout(res, 600));
+    while (S.speaking && Date.now() - started < 15000) await new Promise((res) => setTimeout(res, 200));
+    await new Promise((res) => setTimeout(res, Math.max(400, 1800 - (Date.now() - started))));
+    closingNow = false;
+    if (r.d.result === "locked") showLock();
+    else location.replace("/login");
+  }
+  const idleMs = () => (S.pin && S.pin.idle_minutes ? S.pin.idle_minutes * 60000 : 0);
   async function lockIfIdle() {
-    if (!S.pin || !S.pin.has_pin || PIN.mode) return;
-    if (Date.now() - lastInput > S.pin.lock_after_minutes * 60000) { await pinPost("/api/pin/lock"); showLock(); }
+    if (!S.pin || !S.pin.has_pin || PIN.mode || !idleMs()) return;
+    if (Date.now() - lastInput > idleMs()) { await pinPost("/api/pin/lock"); showLock(); }
   }
   setInterval(lockIfIdle, 15000);
   document.addEventListener("visibilitychange", async () => {
     if (document.hidden) { hiddenAt = Date.now(); return; }
     if (!S.pin || !S.pin.has_pin) return;
-    if (hiddenAt && Date.now() - hiddenAt > S.pin.lock_after_minutes * 60000) { await pinPost("/api/pin/lock"); showLock(); }
+    if (hiddenAt && idleMs() && Date.now() - hiddenAt > idleMs()) { await pinPost("/api/pin/lock"); showLock(); }
     else { try { S.pin = await api("/api/pin/status"); if (S.pin.locked) showLock(); } catch { /* */ } }
   });
 

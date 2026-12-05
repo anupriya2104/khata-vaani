@@ -68,6 +68,7 @@ def day_summary() -> dict:
         "low_stock": [{"id": p["id"], "label": p["label"], "stock": p["stock"], "unit": p["unit"]} for p in low],
         "questions": len(hisaab.open_questions()),
         "galla": {k: v for k, v in galla.today().items() if k != "expenses"},
+        "transactions": transactions(),
     }
 
 
@@ -75,25 +76,25 @@ TEXT = {
     "hi": dict(exp="खर्च {t}।", gexp="गल्ले में होना चाहिए {e}।", gok="गिना {c}: मिल गया ✓।", gshort="गिना {c}: {d} कम।", gextra="गिना {c}: {d} ज़्यादा।", head="आज का हिसाब ({date}):", ent="{n} एंट्री।", money="उधार दिया {g}, पैसे मिले {r}।",
                sales="बिक्री {t}: नकद {c}, UPI {u}, उधार {d}।", total="कुल बाकी {t}, {n} ग्राहकों पर।",
                overdue="सबसे पुराना बाकी: {list}।", od="{name} {bal} ({days} दिन)", low="कम स्टॉक: {list}।",
-               q="{n} ग्राहक सवाल बाकी हैं।", ask="कल इन {n} को याद दिलाऊँ?", quiet="आज कोई एंट्री नहीं हुई।"),
+               q="{n} ग्राहक सवाल बाकी हैं।", ask="सब ठीक है तो 'ओके' बोलिए — दुकान बंद हो जाएगी।", ask_remind=" कल के लिए 'याद दिलाओ' बोलिए तो इन {n} के रिमाइंडर तैयार कर दूँ।", quiet="आज कोई एंट्री नहीं हुई।"),
     "en": dict(exp="Expenses {t}.", gexp="The drawer should have {e}.", gok="Counted {c}: matches ✓.", gshort="Counted {c}: {d} short.", gextra="Counted {c}: {d} extra.", head="Today's hisaab ({date}):", ent="{n} entries.", money="Udhaar given {g}, received {r}.",
                sales="Sales {t}: cash {c}, UPI {u}, udhaar {d}.", total="Total due {t} from {n} customers.",
                overdue="Owing longest: {list}.", od="{name} {bal} ({days} days)", low="Running low: {list}.",
-               q="{n} customer questions are open.", ask="Shall I prepare reminders for these {n} for tomorrow?",
+               q="{n} customer questions are open.", ask="If all is fine, say 'okay' and the shop closes.", ask_remind=" Say 'remind' to prepare reminders for these {n} for tomorrow.",
                quiet="No entries today."),
     "ta": dict(exp="செலவு {t}.", gexp="கல்லாவில் {e} இருக்க வேண்டும்.", gok="எண்ணியது {c}: சரி ✓.", gshort="எண்ணியது {c}: {d} குறைவு.", gextra="எண்ணியது {c}: {d} அதிகம்.", head="இன்றைய கணக்கு ({date}):", ent="{n} பதிவுகள்.", money="கடன் கொடுத்தது {g}, வந்தது {r}.",
                sales="விற்பனை {t}: ரொக்கம் {c}, UPI {u}, கடன் {d}.", total="மொத்த மீதி {t}, {n} வாடிக்கையாளர்களிடம்.",
                overdue="நீண்ட நாள் மீதி: {list}.", od="{name} {bal} ({days} நாள்)", low="குறைந்த சரக்கு: {list}.",
-               q="{n} வாடிக்கையாளர் கேள்விகள் உள்ளன.", ask="நாளை இந்த {n} பேருக்கு நினைவூட்டல் தயார் செய்யவா?",
+               q="{n} வாடிக்கையாளர் கேள்விகள் உள்ளன.", ask="எல்லாம் சரி என்றால் 'ஓகே' சொல்லுங்கள் — கடை மூடப்படும்.", ask_remind=" நாளைக்கு இந்த {n} பேருக்கு நினைவூட்டல் வேண்டுமானால் 'நினைவூட்டு' சொல்லுங்கள்.",
                quiet="இன்று பதிவுகள் இல்லை."),
     "mr": dict(exp="खर्च {t}.", gexp="गल्ल्यात {e} हवे.", gok="मोजले {c}: जुळले ✓.", gshort="मोजले {c}: {d} कमी.", gextra="मोजले {c}: {d} जास्त.", head="आजचा हिशोब ({date}):", ent="{n} नोंदी.", money="उधार दिले {g}, पैसे मिळाले {r}.",
                sales="विक्री {t}: रोख {c}, UPI {u}, उधार {d}.", total="एकूण बाकी {t}, {n} ग्राहकांकडे.",
                overdue="सर्वात जुनी बाकी: {list}.", od="{name} {bal} ({days} दिवस)", low="कमी स्टॉक: {list}.",
-               q="{n} ग्राहकांचे प्रश्न बाकी आहेत.", ask="उद्या या {n} जणांना आठवण करून देऊ?", quiet="आज एकही नोंद नाही."),
+               q="{n} ग्राहकांचे प्रश्न बाकी आहेत.", ask="सगळं ठीक असेल तर 'ओके' म्हणा — दुकान बंद होईल.", ask_remind=" उद्यासाठी 'आठवण करा' म्हणा, या {n} जणांच्या आठवणी तयार करतो.", quiet="आज एकही नोंद नाही."),
     "bn": dict(exp="খরচ {t}।", gexp="ক্যাশবাক্সে {e} থাকার কথা।", gok="গোনা {c}: মিলেছে ✓।", gshort="গোনা {c}: {d} কম।", gextra="গোনা {c}: {d} বেশি।", head="আজকের হিসাব ({date}):", ent="{n}টি এন্ট্রি।", money="ধার দেওয়া {g}, পাওয়া গেছে {r}।",
                sales="বিক্রি {t}: নগদ {c}, UPI {u}, ধার {d}।", total="মোট বাকি {t}, {n} জন খদ্দেরের কাছে।",
                overdue="সবচেয়ে পুরনো বাকি: {list}।", od="{name} {bal} ({days} দিন)", low="কম স্টক: {list}।",
-               q="{n}টি গ্রাহকের প্রশ্ন বাকি।", ask="কাল এই {n} জনকে মনে করিয়ে দেব?", quiet="আজ কোনো এন্ট্রি হয়নি।"),
+               q="{n}টি গ্রাহকের প্রশ্ন বাকি।", ask="সব ঠিক থাকলে 'ওকে' বলুন — দোকান বন্ধ হবে।", ask_remind=" কালকের জন্য 'মনে করাও' বললে এই {n} জনের রিমাইন্ডার তৈরি করে দেব।", quiet="আজ কোনো এন্ট্রি হয়নি।"),
 }
 
 
@@ -140,7 +141,26 @@ def render_summary(d: dict, lang: str, speak: bool = False) -> str:
 
 
 def ask_line(d: dict, lang: str) -> str:
-    return TEXT.get(lang, TEXT["hi"])["ask"].format(n=len(d["overdue"])) if d["overdue"] else ""
+    """'Say okay and the shop closes', and the reminder offer when someone owes money."""
+    t = TEXT.get(lang, TEXT["hi"])
+    return t["ask"] + (t["ask_remind"].format(n=len(d["overdue"])) if d["overdue"] else "")
+
+
+def transactions(day: str | None = None) -> list[dict]:
+    """Every entry, bill payment and expense of the day, oldest first, for the closing screen."""
+    day = day or today_ist().isoformat()
+    out = []
+    for e in ledger.list_entries(limit=1000):
+        if e["created_at"][:10] != day or e["type"] == "reversal":
+            continue
+        out.append({"time": e["created_at"][11:16], "kind": e["type"], "who": (e.get("customer_name") or "") + (f" ({e['customer_nickname']})" if e.get("customer_nickname") else ""),
+                    "item": e.get("item"), "amount": e["amount"], "cancelled": bool(e.get("reversed_by")),
+                    "id": e["id"]})
+    for x in galla.list_expenses(day, 500):
+        out.append({"time": x["created_at"][11:16], "kind": "expense", "who": x["category"], "item": x.get("note"),
+                    "amount": x["amount"], "cancelled": bool(x["reversed_by"]), "id": f"x{x['id']}",
+                    "method": x["method"]})
+    return sorted(out, key=lambda r: r["time"])
 
 
 def self_whatsapp(d: dict, lang: str) -> dict:
