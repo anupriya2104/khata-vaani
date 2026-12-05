@@ -256,7 +256,37 @@ BEGIN SELECT RAISE(ABORT, 'customer feedback is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS resolutions_no_delete BEFORE DELETE ON feedback_resolutions
 BEGIN SELECT RAISE(ABORT, 'customer feedback is append-only'); END;
 """
-SCHEMA = SCHEMA + STOCK_SCHEMA + HISAAB_SCHEMA + PROMISE_SCHEMA
+GALLA_SCHEMA = """
+CREATE TABLE IF NOT EXISTS expenses (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    shop_id      INTEGER NOT NULL REFERENCES shops(id),
+    amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
+    category     TEXT NOT NULL,                  -- bijli, kiraya, chai-nashta ...
+    method       TEXT NOT NULL CHECK (method IN ('cash','upi')),
+    note         TEXT,
+    transcript   TEXT,
+    reverses_id  INTEGER UNIQUE REFERENCES expenses(id),
+    created_at   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_expenses_shop ON expenses(shop_id, created_at);
+CREATE TABLE IF NOT EXISTS galla_counts (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    shop_id      INTEGER NOT NULL REFERENCES shops(id),
+    kind         TEXT NOT NULL CHECK (kind IN ('open','close')),   -- morning cash / evening count
+    amount_paise INTEGER NOT NULL CHECK (amount_paise >= 0),
+    transcript   TEXT,
+    created_at   TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS expenses_no_update BEFORE UPDATE ON expenses
+BEGIN SELECT RAISE(ABORT, 'expenses are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS expenses_no_delete BEFORE DELETE ON expenses
+BEGIN SELECT RAISE(ABORT, 'expenses are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS counts_no_update BEFORE UPDATE ON galla_counts
+BEGIN SELECT RAISE(ABORT, 'galla counts are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS counts_no_delete BEFORE DELETE ON galla_counts
+BEGIN SELECT RAISE(ABORT, 'galla counts are append-only'); END;
+"""
+SCHEMA = SCHEMA + STOCK_SCHEMA + HISAAB_SCHEMA + PROMISE_SCHEMA + GALLA_SCHEMA
 
 EFFECT_SIGN = {"credit_given": 1, "credit_received": -1, "sale": 0}
 
@@ -414,9 +444,11 @@ def reset_demo(target_shop: int = DEMO_SHOP_ID) -> None:
         conn.execute("DELETE FROM hisaab_links WHERE shop_id = ?", (s,))
         conn.execute("DELETE FROM app_settings WHERE key LIKE ?", (f"shop:{s}:%",))
         conn.commit()
-        # Ledger, bills, stock, promises and customer feedback are append-only: only the demo shop's own
+        # Ledger, bills, stock, promises, customer feedback and galla are append-only: only the demo shop's own
         # rows are deleted, in one transaction, with the no-delete rule lifted for these statements alone.
         force_delete([
+            f"DELETE FROM expenses WHERE shop_id = {s}",
+            f"DELETE FROM galla_counts WHERE shop_id = {s}",
             f"DELETE FROM feedback_resolutions WHERE shop_id = {s}",
             f"DELETE FROM entry_feedback WHERE shop_id = {s}",
             f"DELETE FROM promise_cancels WHERE promise_id IN (SELECT id FROM promises WHERE shop_id = {s})",

@@ -655,6 +655,7 @@
         api("/api/reminders"), api("/api/entries?limit=80"), api("/api/products"), api("/api/bills?today=true"),
         api("/api/questions")]);
       renderQuestions(qs);
+      api("/api/galla").then(renderGalla).catch(() => {});
       S.customers = custs;
       $("#totalDue").textContent = inr(sum.total_outstanding);
       $("#owingCount").textContent = `${sum.customers_owing} ${t("customers_n")}`;
@@ -683,7 +684,55 @@
         ${d.overdue.length ? `<div class="dc-sub">${t("owing_longest")}</div>` + d.overdue.map((o) => `<div class="dc-row"><span>${esc(o.label)} <small class="muted">${t("days_n", { n: o.days })}</small></span><b class="red">${inr(o.balance)}</b></div>`).join("") : ""}
         ${d.low_stock.length ? `<div class="dc-sub">${t("low_stock_h")}</div><div class="sub">${d.low_stock.map((x) => esc(x.label)).join(", ")}</div>` : ""}
         ${d.questions ? `<div class="mark mark-wrong">❓ ${t("questions")}: ${d.questions}</div>` : ""}
+        ${d.galla && d.galla.expenses_total ? row(t("g_exp_total"), inr(d.galla.expenses_total), "red") : ""}
+        ${d.galla && d.galla.expected != null ? row(t("g_expected"), inr(d.galla.expected)) : ""}
+        ${d.galla && d.galla.diff != null ? `<div class="mark ${Math.abs(d.galla.diff) < 0.01 ? "mark-ok" : "mark-wrong"}">${Math.abs(d.galla.diff) < 0.01 ? t("g_match") : d.galla.diff < 0 ? t("g_short", { d: inr(-d.galla.diff) }) : t("g_extra", { d: inr(d.galla.diff) })}</div>` : ""}
       </div>`;
+  }
+  function renderGalla(g) {
+    const row = (k, v, cls) => `<div class="dc-row"><span>${esc(k)}</span><b class="${cls || ""}">${v}</b></div>`;
+    let body = "";
+    if (g.opening == null) {
+      body = `<div class="sub">${t("g_no_open")}</div>`;
+    } else {
+      body = row(t("g_open"), inr(g.opening)) + row("+ " + t("g_sales"), inr(g.cash_sales), "green")
+        + row("+ " + t("g_recv"), inr(g.cash_received), "green") + row("− " + t("g_exp"), inr(g.expenses_cash), "red")
+        + row("= " + t("g_expected"), inr(g.expected));
+      if (g.counted != null) {
+        const d = g.diff, ok = Math.abs(d) < 0.01;
+        body += row(t("g_counted"), inr(g.counted)) +
+          `<div class="mark ${ok ? "mark-ok" : "mark-wrong"}">${ok ? t("g_match") : (d < 0 ? t("g_short", { d: inr(-d) }) : t("g_extra", { d: inr(d) }))}</div>`;
+      }
+      if (g.upi_received) body += `<div class="sub">${t("g_upi_note", { a: inr(g.upi_received) })}</div>`;
+    }
+    if ((g.expenses || []).length) {
+      body += `<div class="dc-sub">${t("g_exp_total")}</div>` + g.expenses.map((x) => `<div class="dc-row"><span>${esc(x.category)}${x.note ? " · " + esc(x.note) : ""} <small class="muted">${x.method === "upi" ? "UPI" : t("cash")}</small></span>
+        <span><b class="red">${inr(x.amount)}</b> <button class="chip-add" data-xrev="${x.id}" aria-label="cancel">✕</button></span></div>`).join("");
+    }
+    $("#gallaBox").innerHTML = `<div class="receipt galla-card"><header><span class="who">💰 ${t("g_title")}</span>
+      <span class="pill">${t("g_exp_total")}: ${inr(g.expenses_total)}</span></header>
+      <div class="body day-card">${body}</div>
+      <div class="actions"><button id="gOpen">${t("g_btn_open")}</button><button id="gCount">${t("g_btn_count")}</button>
+      <button id="gExp">${t("g_btn_exp")}</button></div></div>`;
+    $$("#gallaBox [data-xrev]").forEach((btn) => btn.addEventListener("click", async () => {
+      if (!confirm(t("g_cancel_q"))) return;
+      try { await api(`/api/expenses/${btn.dataset.xrev}/reverse`, { method: "POST" }); refreshAll(true); }
+      catch (e) { toast(e.message); }
+    }));
+    const ask = (msg) => { const v = parseFloat((prompt(msg) || "").replace(/[^\d.]/g, "")); return v >= 0 ? v : null; };
+    $("#gOpen").addEventListener("click", async () => {
+      const v = ask(t("g_ask_open")); if (v == null) return;
+      try { renderGalla(await api("/api/galla", { method: "POST", body: JSON.stringify({ kind: "open", amount: v }) })); toast("✓"); }
+      catch (e) { toast(e.message); }
+    });
+    $("#gCount").addEventListener("click", () => {
+      const v = ask(t("g_ask_count")); if (v == null) return;
+      showTab("talk"); send(`galle mein ${v} hai`, { typed: true, button: true });
+    });
+    $("#gExp").addEventListener("click", () => {
+      const v = (prompt(t("g_ask_exp")) || "").trim(); if (!v) return;
+      showTab("talk"); send(`kharcha ${v}`, { typed: true, button: true });
+    });
   }
   function highlightReminders(ids) {
     setTimeout(() => {

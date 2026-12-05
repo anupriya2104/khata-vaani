@@ -92,6 +92,17 @@ Bill and stock replies are written in Hindi and English; Marathi falls back to H
 | `dukaan band` / `aaj ka hisaab` / `kadai moodu` / `আজকের হিসাব` | Spoken summary: udhaar given, money received, sales by cash/UPI/udhaar, total due, the 3 customers owing longest (oldest unpaid udhaar, first in first out), low stock, open customer questions. Then "Kal in 3 ko yaad dilaun?" prepares their reminders; "mujhe WhatsApp karo" sends the summary to the shop's own number |
 | `Anup ka hisaab` | Anup's balance |
 
+### Galla match: does the cash drawer add up?
+
+| You say | What happens |
+|---|---|
+| `galle mein 2000 se shuru` (morning) | Opening cash noted |
+| `chai ka kharcha 150` / `bijli ka bill 1200 upi se bhara` / `kiraya 5000 diya` | Shop expense, read back, saved after "haan" (cash unless UPI is said). `pichla hata do` cancels it with a reversal |
+| `galle mein 4350 hai` (evening) | "Hona chahiye ₹4,500, galle mein ₹4,350 — ₹150 kam hai" with the sum (morning + cash sales + udhaar paid in cash − cash expenses) and a hint. Say the forgotten expense and the drawer is checked again |
+
+Udhaar paid by UPI ("Lakshmi ne 50 UPI se diye") and UPI expenses are kept out of the drawer. The Bahi tab shows the
+day's galla card and expenses; the "dukaan band" summary adds expenses and the drawer result.
+
 ### PIN lock and installable app
 
 - **PIN lock:** Settings → 🔒 PIN lock. A 4-digit PIN locks the app after 5 minutes without use (`PIN_LOCK_MINUTES`),
@@ -227,13 +238,14 @@ app/
   hisaab.py      customer's own hisaab link, WhatsApp receipts, "sahi / galat" answers and questions
   closing.py     "dukaan band": the day's summary, oldest dues, reminders for tomorrow
   pinlock.py     4-digit PIN lock, checked on the server
+  galla.py       cash drawer: opening, expenses, evening count
   billing.py     counter speech: bill lines, brands and pack sizes, stock arriving, stock questions
   replies.py     reply templates hi / en / mr / bn / ta (display + spoken)
   reminders.py   WhatsApp reminder drafts (wa.me)
   speech.py      Sarvam STT / TTS
 static/          mobile web app (vanilla JS, no build step)
 eval/            phrase sets, accuracy reports, Wispr Flow dictation test, speech test on recordings
-tests/           pytest: numbers, ledger rules, dialogue flows, accounts, shop isolation, billing and stock, hisaab links, closing summary, PIN lock
+tests/           pytest: numbers, ledger rules, dialogue flows, accounts, shop isolation, billing and stock, hisaab links, closing summary, PIN lock, galla
 ```
 
 ```bash

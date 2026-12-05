@@ -398,3 +398,6 @@ button.yes.alt { background: #1d6b3a; }
 
 #mic.pulse-hint { animation: micpulse 1.2s ease-in-out 4; }
 @keyframes micpulse { 50% { box-shadow: 0 0 0 14px rgba(200,50,30,.25); } }
+
+.galla-card { margin: 0 0 12px; }
+.galla-card .actions button { flex: 1; }
