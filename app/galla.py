@@ -41,6 +41,10 @@ CATEGORIES = {
 _CAT = {w: c for c, ws in CATEGORIES.items() for w in L._n(ws)}
 
 
+ASK_WORDS = L._n(["kitna", "kitne", "kitni", "kitnaa", "kya", "how", "much", "hona", "chahiye", "chaiye", "should",
+                  "कितना", "कितने", "कितनी", "क्या", "होना", "चाहिए", "किती", "हवे", "हवेत", "எவ்வளவு", "கத", "কত", "থাকার"])
+
+
 def _amount(toks: list[str]) -> float | None:
     vals = [s for s in parse_numbers(toks) if s.kind in ("amount", "plain") and s.value > 0]
     strong = [s for s in vals if s.kind == "amount"]
@@ -57,6 +61,8 @@ def parse(text: str) -> dict | None:
         if s & EXPENSE_WORDS:
             pass  # "galle se 150 kharcha": an expense
         else:
+            if amt is None and s & ASK_WORDS and not s & OPEN_WORDS:
+                return {"kind": "ask", "amount": None}   # "galle mein kitna hona chahiye?": tell, don't ask
             return {"kind": "open" if s & OPEN_WORDS else "count", "amount": amt}
     cat = next((_CAT[t] for t in toks if t in _CAT), None)
     is_bill_word = bool(s & {"bill", "बिल", "billu"})
@@ -180,13 +186,13 @@ def today(day: str | None = None) -> dict:
 
 
 TEXT = {
-    "hi": dict(open_saved="सुबह का गल्ला {amt} लिखा। शाम को 'गल्ले में कितना है' बोलकर मिलान कीजिए।",
+    "hi": dict(open_saved="सुबह का गल्ला {amt} लिखा। शाम को गल्ला गिनकर बोलिए, जैसे 'गल्ले में 4350 है' — मिलान हो जाएगा। कितना होना चाहिए, ये भी पूछ सकते हैं।",
                need_open="आज सुबह का गल्ला नहीं लिखा। पहले बोलिए, जैसे 'गल्ले में 2000 से शुरू'।",
                need_amount="गल्ले में कितने रुपये? जैसे 'गल्ले में 4350 है'।",
                match="गल्ला मिल गया ✓ {amt} होना चाहिए था, {amt} है।",
                short="होना चाहिए {exp}, गल्ले में {cnt} है — {d} कम है।",
                extra="होना चाहिए {exp}, गल्ले में {cnt} है — {d} ज़्यादा है।",
-               parts="(सुबह {o} + नकद बिक्री {s} + उधार के नकद {r} − नकद खर्च {x})",
+               expect="अभी गल्ले में {exp} होना चाहिए।", parts="(सुबह {o} + नकद बिक्री {s} + उधार के नकद {r} − नकद खर्च {x})",
                hint=" कोई खर्च लिखना रह गया? बोलिए, जैसे 'चाय का खर्चा 150'। UPI से आया पैसा गल्ले में नहीं गिना जाता।",
                exp_confirm="खर्चा: {cat}{note}, {amt} ({method})। लिखूँ?",
                exp_saved="खर्चा लिखा: {cat} {amt}। आज कुल खर्च {total}।",
@@ -194,51 +200,51 @@ TEXT = {
                exp_undo="पिछला खर्चा: {cat} {amt}। हटा दूँ? (उलटी एंट्री लिखी जाएगी)",
                exp_undone="खर्चा हटाया: {cat} {amt}।", cash="नकद", upi="UPI",
                rematch=" अब गल्ला मिलान: "),
-    "en": dict(open_saved="Morning cash {amt} noted. In the evening say 'galle mein kitna hai' to match it.",
+    "en": dict(open_saved="Morning cash {amt} noted. In the evening count the drawer and say it, like 'galle mein 4350 hai', to match. You can also ask how much it should have.",
                need_open="No opening cash today. First say, for example, 'galle mein 2000 se shuru'.",
                need_amount="How much is in the drawer? For example 'galle mein 4350 hai'.",
                match="Drawer matches ✓ Should be {amt}, and it is {amt}.",
                short="Should be {exp}, the drawer has {cnt} — {d} short.",
                extra="Should be {exp}, the drawer has {cnt} — {d} extra.",
-               parts="(morning {o} + cash sales {s} + udhaar paid in cash {r} − cash expenses {x})",
+               expect="The drawer should have {exp} now.", parts="(morning {o} + cash sales {s} + udhaar paid in cash {r} − cash expenses {x})",
                hint=" Any expense not written down? Say e.g. 'chai ka kharcha 150'. Money that came by UPI is not in the drawer.",
                exp_confirm="Expense: {cat}{note}, {amt} ({method}). Save it?",
                exp_saved="Expense saved: {cat} {amt}. Total spent today {total}.",
                exp_need="How much was the expense? For example 'chai ka kharcha 150'.",
                exp_undo="Last expense: {cat} {amt}. Remove it? (a reversal is written)",
                exp_undone="Expense removed: {cat} {amt}.", cash="cash", upi="UPI", rematch=" Drawer check now: "),
-    "ta": dict(open_saved="காலை கல்லா {amt} எழுதப்பட்டது. மாலை 'கல்லாவில் எவ்வளவு' என்று சொல்லிச் சரிபாருங்கள்.",
+    "ta": dict(open_saved="காலை கல்லா {amt} எழுதப்பட்டது. மாலை கல்லாவை எண்ணிச் சொல்லுங்கள், 'கல்லாவில் 4350 இருக்கு' போல — சரிபார்க்கிறேன்.",
                need_open="இன்று காலை கல்லா எழுதவில்லை. முதலில் சொல்லுங்கள், உதா: 'கல்லா 2000 ஆரம்பம்'.",
                need_amount="கல்லாவில் எவ்வளவு? உதா: 'கல்லாவில் 4350'.",
                match="கல்லா சரியாக உள்ளது ✓ {amt} இருக்க வேண்டும், {amt} உள்ளது.",
                short="{exp} இருக்க வேண்டும், கல்லாவில் {cnt} — {d} குறைவு.",
                extra="{exp} இருக்க வேண்டும், கல்லாவில் {cnt} — {d} அதிகம்.",
-               parts="(காலை {o} + ரொக்க விற்பனை {s} + கடன் ரொக்க வரவு {r} − ரொக்கச் செலவு {x})",
+               expect="இப்போது கல்லாவில் {exp} இருக்க வேண்டும்.", parts="(காலை {o} + ரொக்க விற்பனை {s} + கடன் ரொக்க வரவு {r} − ரொக்கச் செலவு {x})",
                hint=" எழுதாத செலவு ஏதாவது? உதா: 'டீ செலவு 150'. UPI பணம் கல்லாவில் இருக்காது.",
                exp_confirm="செலவு: {cat}{note}, {amt} ({method}). எழுதவா?",
                exp_saved="செலவு எழுதப்பட்டது: {cat} {amt}. இன்றைய மொத்தச் செலவு {total}.",
                exp_need="செலவு எவ்வளவு? உதா: 'டீ செலவு 150'.",
                exp_undo="கடைசிச் செலவு: {cat} {amt}. நீக்கவா?", exp_undone="செலவு நீக்கப்பட்டது: {cat} {amt}.",
                cash="ரொக்கம்", upi="UPI", rematch=" இப்போது கல்லா: "),
-    "mr": dict(open_saved="सकाळचा गल्ला {amt} लिहिला. संध्याकाळी 'गल्ल्यात किती आहे' म्हणून जुळवा.",
+    "mr": dict(open_saved="सकाळचा गल्ला {amt} लिहिला. संध्याकाळी गल्ला मोजून सांगा, जसे 'गल्ल्यात 4350 आहेत' — जुळवून देतो.",
                need_open="आज सकाळचा गल्ला लिहिला नाही. आधी सांगा, जसे 'गल्ला 2000 ने सुरुवात'.",
                need_amount="गल्ल्यात किती रुपये? जसे 'गल्ल्यात 4350 आहेत'.",
                match="गल्ला जुळला ✓ {amt} हवे होते, {amt} आहेत.",
                short="{exp} हवे होते, गल्ल्यात {cnt} आहेत — {d} कमी.",
                extra="{exp} हवे होते, गल्ल्यात {cnt} आहेत — {d} जास्त.",
-               parts="(सकाळ {o} + रोख विक्री {s} + उधारीचे रोख {r} − रोख खर्च {x})",
+               expect="आत्ता गल्ल्यात {exp} असायला हवेत.", parts="(सकाळ {o} + रोख विक्री {s} + उधारीचे रोख {r} − रोख खर्च {x})",
                hint=" एखादा खर्च लिहायचा राहिला? सांगा, जसे 'चहाचा खर्च 150'. UPI ने आलेले पैसे गल्ल्यात नसतात.",
                exp_confirm="खर्च: {cat}{note}, {amt} ({method}). लिहू?",
                exp_saved="खर्च लिहिला: {cat} {amt}. आजचा एकूण खर्च {total}.",
                exp_need="खर्च किती रुपयांचा? जसे 'चहाचा खर्च 150'.",
                exp_undo="मागचा खर्च: {cat} {amt}. काढू?", exp_undone="खर्च काढला: {cat} {amt}.",
                cash="रोख", upi="UPI", rematch=" आता गल्ला: "),
-    "bn": dict(open_saved="সকালের ক্যাশবাক্স {amt} লেখা হল। সন্ধ্যায় 'ক্যাশবাক্সে কত আছে' বলে মিলিয়ে নিন।",
+    "bn": dict(open_saved="সকালের ক্যাশবাক্স {amt} লেখা হল। সন্ধ্যায় গুনে বলুন, যেমন 'ক্যাশবাক্সে 4350 আছে' — মিলিয়ে দেব।",
                need_open="আজ সকালের ক্যাশ লেখা হয়নি। আগে বলুন, যেমন 'ক্যাশবাক্সে 2000 দিয়ে শুরু'।",
                need_amount="ক্যাশবাক্সে কত টাকা? যেমন 'ক্যাশবাক্সে 4350 আছে'।",
                match="ক্যাশ মিলে গেছে ✓ {amt} থাকার কথা, {amt} আছে।",
                short="{exp} থাকার কথা, আছে {cnt} — {d} কম।", extra="{exp} থাকার কথা, আছে {cnt} — {d} বেশি।",
-               parts="(সকাল {o} + নগদ বিক্রি {s} + ধারের নগদ {r} − নগদ খরচ {x})",
+               expect="এখন ক্যাশবাক্সে {exp} থাকার কথা।", parts="(সকাল {o} + নগদ বিক্রি {s} + ধারের নগদ {r} − নগদ খরচ {x})",
                hint=" কোনো খরচ লিখতে বাকি? বলুন, যেমন 'চা খরচ 150'। UPI-তে আসা টাকা ক্যাশবাক্সে থাকে না।",
                exp_confirm="খরচ: {cat}{note}, {amt} ({method})। লিখব?",
                exp_saved="খরচ লেখা হল: {cat} {amt}। আজ মোট খরচ {total}।",

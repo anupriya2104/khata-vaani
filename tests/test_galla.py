@@ -111,3 +111,16 @@ def test_galla_api_is_per_shop():
     assert b.post(f"/api/expenses/{x['id']}/reverse").status_code == 404
     assert a.post(f"/api/expenses/{x['id']}/reverse").status_code == 200
     assert a.get("/api/galla").json()["expected"] == 1000
+
+
+@pytest.mark.parametrize("q", ["galle mein kitna hona chahiye?", "गल्ले में कितना होना चाहिए", "galle mein kitna hai"])
+def test_asking_what_the_drawer_should_have_tells_it(q):
+    talk("galle mein 2000 se shuru", "chai ka kharcha 50", "haan")
+    r = talk(q)
+    assert "₹1,950" in r["reply"]["text"] and r["state"] == "idle"
+    assert galla.today()["counted"] is None                                   # a question records no count
+
+
+def test_asking_before_the_morning_cash_says_to_note_it_first():
+    r = talk("galle mein kitna hona chahiye?")
+    assert "सुबह" in r["reply"]["text"] and galla.today()["opening"] is None
