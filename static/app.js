@@ -451,10 +451,12 @@
     if (S.speaking) { S.speaking = false; setMic("idle"); }
   }
   // emoji and marks are for the eye only: a voice would read 🙏 as "folded hands" and ✓ as "check mark"
-  const forVoice = (txt) => String(txt || "").replace(/[\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\u200D\uFE0F\u2713\u2717\u2714\u2718]/gu, "")
+  // and "UPI" in Latin letters comes out letter by letter in an Indian voice: give it the spoken word
+  const UPI_SAY = { hi: "यूपीआई", mr: "यूपीआय", ta: "யூபிஐ", bn: "ইউপিআই", en: "U P I" };
+  const forVoice = (txt, lang) => String(txt || "").replace(/\bupi\b/gi, UPI_SAY[lang] || UPI_SAY.hi).replace(/[\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\u200D\uFE0F\u2713\u2717\u2714\u2718]/gu, "")
     .replace(/\s+([।.,!?])/g, "$1").replace(/\s{2,}/g, " ").trim();
   function speak(reply) {
-    if (reply && reply.speak) reply = { ...reply, speak: forVoice(reply.speak) };
+    if (reply && reply.speak) reply = { ...reply, speak: forVoice(reply.speak, reply.lang) };
     if (!S.speakOn || !reply || !reply.speak) return Promise.resolve();
     S.speaking = true; setMic("speaking");
     const done = () => { if (S.speaking) { S.speaking = false; setMic("idle"); } };
