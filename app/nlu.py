@@ -157,7 +157,7 @@ def _skeleton(key: str) -> str:
 
 def _match_known(toks: list[str], customers: list[dict], used: set[int]):
     """Scan 1-3 token windows against known names / nicknames. Returns (span, candidates)."""
-    best_score, best_span, cands, csize = 0.0, None, {}, {}
+    best_score, best_span, cands, csize, cspan = 0.0, None, {}, {}, {}
     alias_keys = []
     for c in customers:
         keys = [(phonetic_key(c["name"]), 1.0)]
@@ -208,10 +208,14 @@ def _match_known(toks: list[str], customers: list[dict], used: set[int]):
                         if score > cands.get(cid, 0) or (score == cands.get(cid) and size > csize.get(cid, 0)):
                             cands[cid] = score
                             csize[cid] = size
+                            cspan[cid] = (i, i + size)
                         if score > best_score or (score == best_score and best_span and size > best_span[1] - best_span[0]):
                             best_score, best_span = score, (i, i + size)
     if not cands:
         return None, []
+    # only names said at the same place compete: "रमेश को 200 ... सीता को" is not "which of 2 accounts?"
+    b0, b1 = best_span
+    cands = {cid: sc for cid, sc in cands.items() if cspan[cid][0] < b1 and cspan[cid][1] > b0}
     # "Anu tailor": the customer whose name AND nickname were said beats one who only matched "Anu"
     if best_span and best_span[1] - best_span[0] > 1:
         full = best_span[1] - best_span[0]

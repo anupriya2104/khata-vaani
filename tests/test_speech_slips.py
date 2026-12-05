@@ -81,3 +81,17 @@ def test_fix_it_still_means_change(change):
     talk("Ramesh ko 100 udhaar")
     r = talk(change)
     assert not r["changed"] and r["state"] != "idle"
+
+
+def test_two_different_names_are_never_one_which_account_question():
+    ledger.create_customer("सीता")
+    # speech cut off the end: "... सीता को" with no amount for her. Ramesh's entry is read back, not a choice.
+    r = talk("Ramesh ko 200 ka udhaar सीता को")
+    ramesh_id = next(c["id"] for c in ledger.list_customers() if c["name"] == "Ramesh")
+    assert r["state"] == "confirm" and r["pending"]["entry"]["customer_id"] == ramesh_id
+
+
+def test_yes_while_choosing_asks_again_without_blaming_the_voice():
+    talk("Anu ko 50 udhaar")                     # two Anus in the demo shop
+    r = talk("सब सही")
+    assert r["state"] == "choose_customer" and "आवाज़" not in r["reply"]["text"]

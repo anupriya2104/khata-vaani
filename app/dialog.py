@@ -764,6 +764,8 @@ def _on_choose(sess, p, lang):
     if p.cancel:
         _clear(sess)
         return _resp(sess, render("cancelled", lang), parsed=p)
+    if p.yes and not p.no:                # "हाँ" / "सब सही" is not a choice, and not a hearing problem: ask again
+        return _advance(sess, lang, p)
     r = _fail(sess, lang, p)
     if sess.state == "choose_customer":   # still choosing: repeat the options
         r = _advance(sess, lang, p, prefix=r["reply"])
