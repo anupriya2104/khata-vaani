@@ -41,7 +41,10 @@
       e_signup_expired: "समय निकल गया। फिर से मोबाइल नंबर से शुरू करें।", e_already_registered: "यह नंबर पहले से जुड़ा है। लॉग इन करें।",
       e_network: "सर्वर से जुड़ नहीं पाए। इंटरनेट जाँचें और फिर कोशिश करें।", e_fix: "ऊपर लाल लिखे खाने ठीक करें।",
       e_bad_token: "OTP की जाँच नहीं हो पाई। फिर कोशिश करें।", e_firebase: "SMS नहीं जा पाया: {m}",
-      e_other_device: "इस नंबर से दुकान पहले से बनी है। डेमो OTP मोड में यह दुकान सिर्फ़ उसी फ़ोन से खुलती है जिससे बनी थी।",
+      e_other_device: "इस नंबर से दुकान पहले से बनी है। डेमो OTP मोड में यह दुकान सिर्फ़ उसी फ़ोन से खुलती है जिससे बनी थी। उस फ़ोन पर प्रोफ़ाइल → 'दूसरे डिवाइस पर खोलें' दबाकर कोड लीजिए।",
+      link_have: "मेरे पास दूसरे डिवाइस का कोड है", link_h: "दूसरे डिवाइस का कोड डालें",
+      link_sub: "लॉग इन वाले फ़ोन पर: प्रोफ़ाइल → 'दूसरे डिवाइस पर खोलें'। दुकान का नंबर:",
+      e_link_expired: "कोड खत्म हो गया या गलत नंबर। लॉग इन वाले फ़ोन पर नया कोड बनाइए।",
     },
     en: {
       tagline: "Write udhaar by speaking", s_phone: "Mobile", s_otp: "OTP", s_setup: "Shop",
@@ -79,7 +82,10 @@
       e_signup_expired: "Time ran out. Start again with your mobile number.", e_already_registered: "This number already has a shop. Log in instead.",
       e_network: "Could not reach the server. Check the internet and try again.", e_fix: "Fix the fields marked in red above.",
       e_bad_token: "The OTP could not be verified. Please try again.", e_firebase: "Could not send the SMS: {m}",
-      e_other_device: "This number already has a shop. In demo-OTP mode it can only be opened from the phone that created it.",
+      e_other_device: "This number already has a shop. In demo-OTP mode it opens only on the device that created it. On that device, open Profile → 'Open on another device' to get a code.",
+      link_have: "I have a code from my other device", link_h: "Enter the code from your other device",
+      link_sub: "On your logged-in phone: Profile → 'Open on another device'. Shop number:",
+      e_link_expired: "The code has expired, or the number is wrong. Make a new code on your logged-in phone.",
     },
   };
   // The login page is in English for everyone; the shopkeeper picks the app's language during shop setup.
@@ -192,6 +198,7 @@
     } catch (e) {
       if ($("#phoneScreen").hidden) $("#otpErr").textContent = e.firebase || errText(e);
       else { $("#mobileErr").textContent = e.firebase || errText(e); }
+      $("#linkBtn").hidden = e.code !== "other_device";
       if (e.code === "too_soon") startResend(e.data.retry_after);
     } finally { busy(btn, false); }
   }
@@ -213,7 +220,23 @@
     b.textContent = resendLeft > 0 ? t("resend_in", { s: resendLeft }) : t("resend");
   }
   $("#resendBtn").addEventListener("click", () => sendOtp($("#resendBtn")));
-  $("#changeNum").addEventListener("click", () => { $("#demoOtp").hidden = true; show("phone"); });
+  $("#changeNum").addEventListener("click", () => { $("#demoOtp").hidden = true; linkMode(false); show("phone"); });
+  $("#mobile").addEventListener("input", () => { $("#linkBtn").hidden = true; });
+
+  // Open on another device: the code comes from a phone where this shop is already logged in
+  function linkMode(on) {
+    S.link = on;
+    $("#otpScreen h2").textContent = on ? t("link_h") : t("otp_h");
+    $("#otpScreen [data-t='otp_sent']").textContent = on ? t("link_sub") : t("otp_sent");
+    $("#resendBtn").hidden = on;
+    if (on) $("#demoOtp").hidden = true;
+  }
+  $("#linkBtn").addEventListener("click", () => {
+    linkMode(true);
+    $("#otpTo").textContent = "+91 " + S.mobile.slice(0, 5) + " " + S.mobile.slice(5);
+    $("#otp").value = ""; setErr("otp", null);
+    show("otp");
+  });
 
   // ------------------------------------------------------------- 2. OTP
   $("#otp").addEventListener("input", () => {
@@ -227,7 +250,8 @@
     const btn = $("#verifyBtn");
     busy(btn, true, t("checking"));
     try {
-      const r = S.cfg.otp_mode === "firebase" ? await firebaseVerify(code) : await api("/api/auth/otp/verify", { mobile: S.mobile, otp: code });
+      const r = S.link ? await api("/api/auth/link/verify", { mobile: S.mobile, code })
+        : S.cfg.otp_mode === "firebase" ? await firebaseVerify(code) : await api("/api/auth/otp/verify", { mobile: S.mobile, otp: code });
       if (r.status === "logged_in") return goApp(r.shop);
       S.signup = r.signup_token;
       $("#setupMobile").textContent = "+91 " + S.mobile.slice(0, 5) + " " + S.mobile.slice(5);

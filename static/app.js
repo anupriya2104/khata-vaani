@@ -1386,7 +1386,36 @@
       </dl>`;
     $("#meLang").textContent = `🌐 ${t("s_lang")}`;
     $("#editProfile").hidden = !!p.is_demo;
+    $("#linkDevice").hidden = !!p.is_demo;          // the demo shop opens on any device already
+    stopLink();
   }
+
+  // Open this shop on another device (like WhatsApp Web): a 6-digit code, good for 5 minutes, once
+  let linkT = null;
+  function stopLink() { clearInterval(linkT); linkT = null; $("#linkBox").hidden = true; $("#linkBox").innerHTML = ""; }
+  $("#linkDevice").addEventListener("click", async () => {
+    try {
+      const r = await api("/api/link/start", { method: "POST" });
+      const box = $("#linkBox");
+      const end = Date.now() + r.expires_in * 1000;
+      box.hidden = false;
+      box.innerHTML = `<div class="link-code">${r.code.slice(0, 3)} ${r.code.slice(3)}</div>
+        <div class="sub">${esc(t("link_how", { n: S.shop.mobile_masked }))}</div>
+        <div class="sub muted" id="linkLeft"></div>`;
+      clearInterval(linkT);
+      const tick = () => {
+        const left = Math.max(0, Math.round((end - Date.now()) / 1000));
+        if (!left) {
+          clearInterval(linkT);
+          box.innerHTML = `<div class="sub">${esc(t("link_gone"))}</div>`;
+          return;
+        }
+        $("#linkLeft").textContent = t("link_left", { t: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` });
+      };
+      tick(); linkT = setInterval(tick, 1000);
+    } catch (e) { toast(e.message); }
+  });
+  $("#meSheet").addEventListener("close", stopLink);
   function initials(name) {
     const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
     const first = (w) => Array.from(w)[0] || "";
