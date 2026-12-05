@@ -7,6 +7,8 @@ the LLM may only propose money amounts that also appear in this parse.
 """
 from __future__ import annotations
 
+import re
+
 from dataclasses import asdict, dataclass, field
 from difflib import SequenceMatcher
 
@@ -148,9 +150,14 @@ def _strip_suffix(tok: str, lang: str | None = None) -> str:
     return tok
 
 
+def _skeleton(key: str) -> str:
+    from .billing import skeleton
+    return skeleton(key)
+
+
 def _match_known(toks: list[str], customers: list[dict], used: set[int]):
     """Scan 1-3 token windows against known names / nicknames. Returns (span, candidates)."""
-    best_score, best_span, cands = 0.0, None, {}
+    best_score, best_span, cands, csize = 0.0, None, {}, {}
     alias_keys = []
     for c in customers:
         keys = [(phonetic_key(c["name"]), 1.0)]
@@ -173,6 +180,10 @@ def _match_known(toks: list[str], customers: list[dict], used: set[int]):
             variants = {v for v in variants if len(v) >= 2}
             if not variants:
                 continue
+            # a name typed in an Indian script ("அனு டெய்லர்") is also compared by its consonant outline,
+            # because these scripts do not mark t/d, k/g, p/b and vowels drift between scripts
+            indic = any(re.search(r"[^\x00-\x7f]", w) for w in window)
+            sk_variants = {_skeleton(v) for v in variants} if indic else set()
             for cid, keys in alias_keys:
                 for k, weight in keys:
                     if not k:
@@ -183,16 +194,28 @@ def _match_known(toks: list[str], customers: list[dict], used: set[int]):
                         if len(k) <= 4 and key != k and sc < 0.9:
                             continue
                         score = max(score, sc)
+                    if indic and score < 0.95:
+                        ks = _skeleton(k)
+                        if len(ks) >= 3 and ks in sk_variants:
+                            # name + nickname both matched by sound ("அனு டெய்லர்" = "Anu tailor"): as good as exact
+                            score = 1.0 if size >= 2 else 0.95
                     if not score:
                         continue
                     score *= weight
                     if score >= 0.8:
-                        if score > cands.get(cid, 0):
+                        if score > cands.get(cid, 0) or (score == cands.get(cid) and size > csize.get(cid, 0)):
                             cands[cid] = score
+                            csize[cid] = size
                         if score > best_score or (score == best_score and best_span and size > best_span[1] - best_span[0]):
                             best_score, best_span = score, (i, i + size)
     if not cands:
         return None, []
+    # "Anu tailor": the customer whose name AND nickname were said beats one who only matched "Anu"
+    if best_span and best_span[1] - best_span[0] > 1:
+        full = best_span[1] - best_span[0]
+        for cid in cands:
+            if csize.get(cid, 0) < full and cands[cid] >= best_score - 0.001:
+                cands[cid] = round(cands[cid] * 0.9, 4)
     ranked = sorted(cands.items(), key=lambda kv: -kv[1])
     return best_span, ranked
 

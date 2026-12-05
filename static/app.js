@@ -117,6 +117,7 @@
     if (p.kind === "stock") return renderStockCard(p);
     if (p.kind === "confirm_void") return renderVoidCard(p);
     if (p.kind === "vaada") return renderVaadaCard(p);
+    if (p.kind === "multi") return renderMultiCard(p);
 
     if (p.kind === "choose") {
       card.innerHTML = `<div class="receipt"><header><span class="who">${t("which_one")}</span></header>
@@ -262,6 +263,41 @@
         ${choiceBtns(p.choice)}</div>
       ${p.choice ? "" : `<div class="actions"><button class="yes" data-say="haan">${t("yes_ok")}</button><button class="no" data-say="cancel">${t("cancel")}</button></div>`}</div>`;
     bindSay($("#card")); scrollBottom();
+  }
+  // several entries said in one sentence: one card, one "yes"
+  function renderMultiCard(p) {
+    const card = $("#card");
+    const rows = p.lines.map((l, i) => {
+      const sign = l.type === "credit_given" ? "+" : l.type === "credit_received" ? "−" : "";
+      const cls = l.type === "credit_given" ? "given" : l.type === "credit_received" ? "got" : "unknown";
+      const g = l.guard ? (l.guard.scope === "default" ? t("g_big")
+        : t("g_range", { range: `${inr(l.guard.lo)}–${inr(l.guard.hi)}` })) : "";
+      return `<li class="mline ${l.choosing ? "choosing" : ""}">
+        <span class="mnum">${i + 1}</span>
+        <span class="mname">${esc(l.label || "?")}${l.new ? ` <span class="tag-new">${esc(t("new_account"))}</span>` : ""}
+          <small>${l.type ? esc(typeLabel(l.type)) : `<b class="mq">${esc(t("m_type_q"))}</b>`}</small>
+          ${g ? `<small class="mguard">${esc(g)}</small>` : ""}</span>
+        <span class="mamt ${cls}">${sign}${inr(l.amount)}</span></li>`;
+    }).join("");
+    let actions;
+    if (p.stage === "multi_confirm") {
+      actions = `<button class="yes" data-say="haan">${t("yes_ok")}</button>
+        <button class="no" data-say="nahi">${t("no_edit")}</button><button data-say="cancel">${t("cancel")}</button>`;
+    } else if (p.stage === "multi_ask_type") {
+      actions = `<button class="yes" data-say="udhaar">${esc(typeLabel("credit_given"))}</button>
+        <button class="yes alt" data-say="jama">${esc(typeLabel("credit_received"))}</button><button data-say="cancel">${t("cancel")}</button>`;
+    } else {
+      actions = (p.options || []).map((o, i) => `<button data-say="${i + 1}">${i + 1}. ${esc(o.label)}</button>`).join("")
+        + `<button data-say="cancel">${t("cancel")}</button>`;
+    }
+    card.innerHTML = `<div class="receipt multi-card"><header><span class="who">🧾 ${esc(t("m_title", { n: p.lines.length }))}</span>
+        <span class="pill">${esc(t("m_one_yes"))}</span></header>
+      <ul class="mlist">${rows}</ul>
+      <div class="mtotal">${p.given ? `<span class="given">${esc(typeLabel("credit_given"))} +${inr(p.given)}</span>` : ""}
+        ${p.received ? `<span class="got">${esc(typeLabel("credit_received"))} −${inr(p.received)}</span>` : ""}</div>
+      <div class="actions">${actions}</div></div>`;
+    bindSay(card);
+    scrollBottom();
   }
   function renderVaadaCard(p) {
     const card = $("#card");

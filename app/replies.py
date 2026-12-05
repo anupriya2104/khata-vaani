@@ -340,6 +340,59 @@ T.update({
     },
 })
 
+# Several entries in one sentence (app/multi.py). All five languages.
+T.update({
+    "multi_readback": {
+        "hi": "{n} एंट्री: {lines}। {warn}सब सही? 'हाँ' बोलिए, या नाम लेकर बदलिए — जैसे '{ex} 150' या '{ex} हटाओ'।",
+        "en": "{n} entries: {lines}. {warn}All correct? Say 'yes', or change one by name — like '{ex} 150' or 'remove {ex}'.",
+        "ta": "{n} பதிவுகள்: {lines}. {warn}எல்லாம் சரியா? 'ஆமாம்' சொல்லுங்க, அல்லது பெயர் சொல்லி மாற்றுங்க — '{ex} 150' அல்லது '{ex} நீக்கு' போல.",
+        "mr": "{n} नोंदी: {lines}. {warn}सगळे बरोबर? 'हो' म्हणा, किंवा नाव घेऊन बदला — जसे '{ex} 150' किंवा '{ex} काढा'.",
+        "bn": "{n}টি এন্ট্রি: {lines}। {warn}সব ঠিক? 'হ্যাঁ' বলুন, বা নাম বলে বদলান — যেমন '{ex} 150' বা '{ex} বাদ দাও'।",
+    },
+    "multi_given": {"hi": "{name} — {amount} उधार", "en": "{name} — {amount} on credit", "ta": "{name} — {amount} கடன்",
+                    "mr": "{name} — {amount} उधार", "bn": "{name} — {amount} ধার"},
+    "multi_received": {"hi": "{name} से {amount} मिले", "en": "{amount} received from {name}",
+                       "ta": "{name} இடமிருந்து {amount} வந்தது", "mr": "{name} यांच्याकडून {amount} मिळाले",
+                       "bn": "{name}-এর থেকে {amount} পাওয়া গেল"},
+    "multi_untyped": {"hi": "{name} — {amount}", "en": "{name} — {amount}", "ta": "{name} — {amount}",
+                      "mr": "{name} — {amount}", "bn": "{name} — {amount}"},
+    "multi_new_tag": {"hi": " (नया खाता)", "en": " (new)", "ta": " (புது கணக்கு)", "mr": " (नवीन खाते)", "bn": " (নতুন খাতা)"},
+    "multi_guard_tag": {"hi": " ⚠ आम {lo}–{hi}", "en": " ⚠ usual {lo}–{hi}", "ta": " ⚠ வழக்கம் {lo}–{hi}",
+                        "mr": " ⚠ नेहमी {lo}–{hi}", "bn": " ⚠ সাধারণত {lo}–{hi}"},
+    "multi_guard_big": {"hi": " ⚠ बड़ी रकम", "en": " ⚠ large amount", "ta": " ⚠ பெரிய தொகை", "mr": " ⚠ मोठी रक्कम",
+                        "bn": " ⚠ বড় অঙ্ক"},
+    "multi_warn": {
+        "hi": "ध्यान दें: ⚠ वाली रकम आम से बहुत अलग है। ", "en": "Check: the ⚠ amount is far from usual. ",
+        "ta": "கவனிக்கவும்: ⚠ உள்ள தொகை வழக்கத்தை விட மிகவும் வேறு. ", "mr": "लक्ष द्या: ⚠ असलेली रक्कम नेहमीपेक्षा खूप वेगळी आहे. ",
+        "bn": "খেয়াল করুন: ⚠ দেওয়া অঙ্কটা সাধারণের থেকে অনেক আলাদা। ",
+    },
+    "multi_ask_type": {
+        "hi": "{names}: उधार दिया या पैसे मिले? 'उधार' या 'जमा' बोलिए।",
+        "en": "{names}: given on credit, or money received? Say 'credit' or 'received'.",
+        "ta": "{names}: கடன் கொடுத்ததா, பணம் வந்ததா? 'கடன்' அல்லது 'வந்தது' சொல்லுங்க.",
+        "mr": "{names}: उधार दिले की पैसे मिळाले? 'उधार' किंवा 'जमा' म्हणा.",
+        "bn": "{names}: ধার দিলেন, না টাকা পেলেন? 'ধার' বা 'জমা' বলুন।",
+    },
+    "multi_choose": {
+        "hi": "{amount} वाली एंट्री किसकी है? {options}। नंबर बोलिए।", "en": "Whose is the {amount} entry? {options}. Say the number.",
+        "ta": "{amount} பதிவு யாருடையது? {options}. எண் சொல்லுங்க.", "mr": "{amount} ची नोंद कोणाची? {options}. क्रमांक सांगा.",
+        "bn": "{amount}-এর এন্ট্রি কার? {options}। নম্বর বলুন।",
+    },
+    "multi_saved": {"hi": "{n} एंट्री सेव हुईं। {bals}।", "en": "{n} entries saved. {bals}.", "ta": "{n} பதிவுகள் சேமிக்கப்பட்டன. {bals}.",
+                    "mr": "{n} नोंदी जतन झाल्या. {bals}.", "bn": "{n}টি এন্ট্রি সেভ হয়েছে। {bals}।"},
+    "multi_bal": {"hi": "{name} का अब {bal} बाकी", "en": "{name} now owes {bal}", "ta": "{name} மீதி இப்போது {bal}",
+                  "mr": "{name} यांचे आता {bal} बाकी", "bn": "{name}-এর এখন {bal} বাকি"},
+    "multi_what_change": {
+        "hi": "किस एंट्री को बदलना है? नाम और नई रकम बोलिए, जैसे '{ex} 150', या '{ex} हटाओ'।",
+        "en": "Which entry should change? Say the name and the new amount, like '{ex} 150', or 'remove {ex}'.",
+        "ta": "எந்த பதிவை மாற்றணும்? பெயரும் புது தொகையும் சொல்லுங்க, '{ex} 150' அல்லது '{ex} நீக்கு' போல.",
+        "mr": "कोणती नोंद बदलायची? नाव आणि नवी रक्कम सांगा, जसे '{ex} 150', किंवा '{ex} काढा'.",
+        "bn": "কোন এন্ট্রি বদলাবেন? নাম আর নতুন টাকা বলুন, যেমন '{ex} 150', বা '{ex} বাদ দাও'।",
+    },
+    "multi_removed": {"hi": "{name} वाली एंट्री हटा दी। ", "en": "Removed {name}'s entry. ", "ta": "{name} பதிவு நீக்கப்பட்டது. ",
+                      "mr": "{name} यांची नोंद काढली. ", "bn": "{name}-এর এন্ট্রি বাদ দিলাম। "},
+})
+
 # Shop counter: bills, stock. Hindi and English are written out; Marathi falls back to Hindi,
 # Tamil and Bengali to English, until native wording is added (see FALLBACK).
 B = {

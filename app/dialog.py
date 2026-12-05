@@ -13,7 +13,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 
-from . import billing, dates, guard, ledger, llm, vaada
+from . import billing, dates, guard, ledger, llm, multi, vaada
 from . import lexicon as L
 from .nlu import Parsed, parse
 from .numbers import valid_phone
@@ -40,6 +40,7 @@ class Session:
     bill: dict | None = None        # open bill at the counter
     stock: dict | None = None       # stock arrival waiting for a yes
     vaada: dict | None = None       # promise to pay, being written
+    multi: dict | None = None       # several entries said in one sentence
     last_customer: dict | None = None   # {id, at}: "baaki 20 tareekh ko dega" right after an entry means this customer
     touched: float = field(default_factory=time.time)
 
@@ -87,6 +88,8 @@ def _pending_view(sess: Session) -> dict | None:
         return {"kind": "confirm_void", "bill": sess.target}
     if sess.state.startswith("vaada") and sess.vaada:
         return _vaada_view(sess)
+    if sess.state.startswith("multi") and sess.multi:
+        return _multi_view(sess)
     if sess.state in ("choose_customer", "vaada_choose"):
         return {"kind": "choose", "options": [
             {"n": i + 1, "id": c["id"], "label": c["label"], "balance": c["balance"]} for i, c in enumerate(sess.candidates)]}
@@ -126,7 +129,7 @@ def _fail(sess: Session, lang: str, parsed: Parsed | None = None) -> dict:
 def _clear(sess: Session) -> None:
     sess.state, sess.pending, sess.asking, sess.candidates = "idle", None, None, []
     sess.target, sess.dup, sess.phone_tries = None, None, 0
-    sess.bill, sess.stock, sess.vaada = None, None, None
+    sess.bill, sess.stock, sess.vaada, sess.multi = None, None, None, None
 
 
 def _resolve(p: Parsed, customers: list[dict]) -> tuple[str, object]:
@@ -325,6 +328,8 @@ def handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str | 
         return _fail(sess, lang, p)
 
     state = sess.state
+    if state.startswith("multi"):
+        return _multi_state(sess, p, text, lang, customers)
     if state.startswith("vaada"):
         return _vaada_state(sess, p, text, lang, customers)
     if state == "idle" and p.intent in ("promise", "promise_query", "promise_cancel"):
@@ -335,6 +340,10 @@ def handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str | 
         shop = _shop_idle(sess, p, text, lang, customers)
         if shop is not None:
             return shop
+        if p.intent in ("entry", "unknown"):
+            parts = multi.split(text, customers)
+            if parts:
+                return _multi_start(sess, parts, text, lang, customers, p)
         return _idle(sess, p, text, lang, customers)
     if state == "confirm":
         return _on_confirm(sess, p, text, lang, customers)
@@ -1546,3 +1555,202 @@ def _vaada_state(sess: Session, p: Parsed, text: str, lang: str, customers: list
     if q.no or q.change_field:
         return _resp(sess, render("vaada_what_change", lang), parsed=p)
     return _vaada_fail(sess, lang, p, _vaada_next(sess, lang, p)["reply"])
+
+
+# ================================================================= several entries in one sentence
+def _multi_view(sess: Session) -> dict:
+    m = sess.multi
+    lines = [{"label": ln.get("label") or ln.get("new_name") or f"{ln.get('spoken') or ''} ?", "amount": ln["amount"], "type": ln.get("type"),
+              "new": ln.get("customer_id") is None and bool(ln.get("new_name")), "guard": ln.get("guard"),
+              "choosing": bool(ln.get("cands"))} for ln in m["lines"]]
+    given = sum(ln["amount"] for ln in m["lines"] if ln.get("type") == "credit_given")
+    got = sum(ln["amount"] for ln in m["lines"] if ln.get("type") == "credit_received")
+    out = {"kind": "multi", "stage": sess.state, "lines": lines, "given": given, "received": got}
+    if sess.state == "multi_choose":
+        out["choosing"] = m.get("choosing")
+        out["options"] = [{"label": c["label"], "balance": c["balance"]} for c in sess.candidates]
+    return out
+
+
+def nlu_pretty(name: str | None) -> str:
+    return " ".join(w[:1].upper() + w[1:] for w in (name or "").split())
+
+
+def _multi_start(sess: Session, parts: list[dict], text: str, lang: str, customers: list[dict], p: Parsed) -> dict:
+    sess.fails = 0
+    lines = []
+    for part in parts:
+        q = part["parsed"]
+        ln = {"text": part["text"], "amount": q.amount, "type": q.type if q.type in ("credit_given", "credit_received") else None,
+              "item": q.item, "quantity": q.quantity, "unit": q.unit, "customer_id": None, "label": None,
+              "name": None, "new_name": None, "cands": None, "guard": None, "spoken": nlu_pretty(q.customer)}
+        kind, val = _resolve(q, customers)
+        if kind == "ok":
+            ln.update(customer_id=val["id"], label=val["label"], name=val["name"])
+        elif kind == "choose":
+            ln["cands"] = [ledger.customer_row(c) for c in val]
+        else:
+            ln["new_name"] = ln["label"] = ln["name"] = q.customer
+        lines.append(ln)
+    sess.multi = {"lines": lines, "transcript": text}
+    return _multi_next(sess, lang, p)
+
+
+def _multi_line_text(ln: dict, lang: str, spoken: bool) -> str:
+    part = "speak" if spoken else "text"
+    name = ln.get("label") or ln.get("new_name") or "?"
+    key = {"credit_given": "multi_given", "credit_received": "multi_received"}.get(ln.get("type"), "multi_untyped")
+    out = render(key, lang, name=name, amount=Money(ln["amount"]))[part]
+    if ln.get("customer_id") is None and ln.get("new_name"):
+        out += render("multi_new_tag", lang)[part]
+    g = ln.get("guard")
+    if g:
+        out += (render("multi_guard_big", lang) if g["scope"] == "default"
+                else render("multi_guard_tag", lang, lo=Money(g["lo"]), hi=Money(g["hi"])))[part]
+    return out
+
+
+def _multi_next(sess: Session, lang: str, p: Parsed | None, prefix: dict | None = None) -> dict:
+    """Ask which customer (same name twice), then udhaar or jama for lines without it, then read back."""
+    m = sess.multi
+    lines = m["lines"]
+
+    def out(r: dict) -> dict:
+        return _resp(sess, join(prefix, r) if prefix else r, parsed=p)
+
+    if not lines:
+        _clear(sess)
+        return out(render("cancelled", lang))
+    for i, ln in enumerate(lines):
+        if ln.get("cands"):
+            sess.state, m["choosing"], sess.candidates = "multi_choose", i, ln["cands"]
+            opts = "; ".join(f"{k + 1}. {c['label']}, {money(c['balance'], lang)}" for k, c in enumerate(ln["cands"]))
+            return out(render("multi_choose", lang, amount=Money(ln["amount"]), options=opts))
+    untyped = [ln for ln in lines if not ln.get("type")]
+    if untyped:
+        sess.state = "multi_ask_type"
+        names = ", ".join(f"{ln.get('label') or ln.get('new_name')} {money(ln['amount'], lang)}" for ln in untyped)
+        return out(render("multi_ask_type", lang, names=names))
+    for ln in lines:
+        ln["guard"] = guard.check(ln["type"], ln["amount"], ln.get("customer_id"))
+    sess.state = "multi_confirm"
+    ex = (lines[0].get("name") or lines[0].get("label") or "").split(" (")[0]
+    warn = render("multi_warn", lang) if any(ln.get("guard") for ln in lines) else {"text": "", "speak": ""}
+    sep = "; "
+    t_lines = sep.join(f"{i + 1}. {_multi_line_text(ln, lang, False)}" for i, ln in enumerate(lines))
+    s_lines = sep.join(f"{i + 1}. {_multi_line_text(ln, lang, True)}" for i, ln in enumerate(lines))
+    r = render("multi_readback", lang, n=len(lines), lines=t_lines, warn=warn["text"], ex=ex)
+    r["speak"] = render("multi_readback", lang, n=len(lines), lines=s_lines, warn=warn["speak"], ex=ex)["speak"]
+    return out(r)
+
+
+def _multi_targets(text: str, lines: list[dict]) -> tuple[int | None, Parsed]:
+    """Which line a correction names ('Ramesh 150', 'Ramesh hatao'): matched among the lines only."""
+    pseudo = []
+    for i, ln in enumerate(lines):
+        if ln.get("customer_id"):
+            c = ledger.get_customer(ln["customer_id"])
+            pseudo.append({"id": i + 1, "name": c["name"], "nickname": c.get("nickname")})
+        else:
+            pseudo.append({"id": i + 1, "name": ln.get("new_name") or "", "nickname": None})
+    q = parse(text, pseudo)
+    if q.customer_candidates and q.customer_candidates[0][1] >= 0.85:
+        top = q.customer_candidates[0]
+        tied = [c for c in q.customer_candidates if c[1] >= top[1] - 0.01]
+        if len(tied) == 1:
+            return top[0] - 1, q
+    return None, q
+
+
+def _multi_state(sess: Session, p: Parsed, text: str, lang: str, customers: list[dict]) -> dict:
+    m = sess.multi
+    lines = m["lines"]
+    state = sess.state
+    if state == "multi_choose":
+        cands = sess.candidates
+        pick = None
+        if p.ordinal and 1 <= p.ordinal <= len(cands):
+            pick = cands[p.ordinal - 1]
+        elif len(p.number_values) == 1 and float(p.number_values[0]).is_integer() and 1 <= p.number_values[0] <= len(cands):
+            pick = cands[int(p.number_values[0]) - 1]
+        elif p.customer_candidates:
+            ids = {c["id"]: c for c in cands}
+            hits = [ids[cid] for cid, _ in p.customer_candidates if cid in ids]
+            pick = hits[0] if len(hits) == 1 else None
+        if p.cancel and not pick:
+            _clear(sess)
+            return _resp(sess, render("cancelled", lang), parsed=p)
+        if not pick:
+            return _multi_fail(sess, lang, p)
+        ln = lines[m.pop("choosing")]
+        ln.update(customer_id=pick["id"], label=pick["label"], name=pick["name"], cands=None)
+        sess.candidates, sess.fails = [], 0
+        return _multi_next(sess, lang, p)
+    if state in ("multi_ask_type", "multi_confirm"):
+        # a correction by name works at any point: "Ramesh 150", "Ramesh jama", "Anu hatao"
+        idx, q = _multi_targets(text, lines)
+        words = set(normalize(text).split())
+        if idx is not None and words & multi.REMOVE:
+            gone = lines.pop(idx)
+            sess.fails = 0
+            return _multi_next(sess, lang, p, prefix=render("multi_removed", lang, name=gone.get("label") or gone.get("new_name")))
+        if idx is not None and (q.amount is not None or q.type in ("credit_given", "credit_received")):
+            ln = lines[idx]
+            if q.amount is not None:
+                ln["amount"] = q.amount
+            if q.type in ("credit_given", "credit_received"):
+                ln["type"] = q.type
+            sess.fails = 0
+            return _multi_next(sess, lang, p)
+    if state == "multi_ask_type":
+        if p.type in ("credit_given", "credit_received"):
+            for ln in lines:
+                if not ln.get("type"):
+                    ln["type"] = p.type
+            sess.fails = 0
+            return _multi_next(sess, lang, p)
+        if p.cancel:
+            _clear(sess)
+            return _resp(sess, render("cancelled", lang), parsed=p)
+        return _multi_fail(sess, lang, p)
+    # multi_confirm
+    if p.yes and not p.no and not p.change_field:
+        return _multi_save(sess, lang, p)
+    if p.cancel:
+        _clear(sess)
+        return _resp(sess, render("cancelled", lang), parsed=p)
+    if p.no or p.change_field:
+        ex = (lines[0].get("name") or lines[0].get("label") or "").split(" (")[0]
+        return _resp(sess, render("multi_what_change", lang, ex=ex), parsed=p)
+    return _multi_fail(sess, lang, p)
+
+
+def _multi_fail(sess: Session, lang: str, p: Parsed) -> dict:
+    sess.fails += 1
+    if sess.fails >= MAX_FAILS:
+        _clear(sess)
+        sess.fails = 0
+        return _resp(sess, render("give_up", lang), parsed=p)
+    return _multi_next(sess, lang, p, prefix=render("retry", lang))
+
+
+def _multi_save(sess: Session, lang: str, p: Parsed) -> dict:
+    m = sess.multi
+    lines = m["lines"]
+    saved = ledger.add_batch([{"type": ln["type"], "amount": ln["amount"], "customer_id": ln.get("customer_id"),
+                               "new_name": ln.get("new_name"), "item": ln.get("item"), "quantity": ln.get("quantity"),
+                               "unit": ln.get("unit")} for ln in lines], language=lang, transcript=m["transcript"])
+    seen, bals = [], []
+    for e in saved:
+        if e["customer_id"] in seen:
+            continue
+        seen.append(e["customer_id"])
+        c = ledger.get_customer(e["customer_id"])
+        bals.append(render("multi_bal", lang, name=c["label"], bal=Money(c["balance"])))
+    n = len(saved)
+    _clear(sess)
+    sess.fails = 0
+    sess.last_customer = {"id": saved[-1]["customer_id"], "at": time.time()}
+    r = render("multi_saved", lang, n=n, bals=", ".join(b["text"] for b in bals))
+    r["speak"] = render("multi_saved", lang, n=n, bals=", ".join(b["speak"] for b in bals))["speak"]
+    return _resp(sess, r, {"type": "saved", "entry_ids": [e["id"] for e in saved]}, changed=True, parsed=p)

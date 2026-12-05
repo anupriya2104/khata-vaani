@@ -339,3 +339,24 @@ button.primary.unusual { background: var(--sindoor); }
 #meSheet .ghost.wide { margin-top: 8px; }
 /* continuous listening: a steady ring on the mic */
 .mic.looping { box-shadow: 0 0 0 4px rgba(240,168,30,.55), 0 10px 24px rgba(160,40,20,.35); }
+
+/* several entries in one sentence */
+.mlist { list-style: none; margin: 6px 0; padding: 0 12px; }
+.mline { display: grid; grid-template-columns: 26px 1fr auto; gap: 8px; align-items: center; padding: 8px 0;
+  border-bottom: 1px dashed #e4d6bd; }
+.mline:last-child { border-bottom: 0; }
+.mline.choosing { background: var(--haldi-soft); border-radius: 8px; }
+.mnum { width: 22px; height: 22px; border-radius: 50%; background: #efe4cf; display: inline-flex; align-items: center;
+  justify-content: center; font-size: 12px; font-weight: 700; }
+.mname { font-weight: 600; line-height: 1.25; }
+.mname small { display: block; font-weight: 500; color: var(--muted, #8a6b60); }
+.mname .mguard { color: #8a2412; font-weight: 700; }
+.mamt { font-weight: 800; font-size: 18px; }
+.mamt.given, .mtotal .given { color: var(--sindoor); }
+.mamt.got, .mtotal .got { color: #1d6b3a; }
+.mamt.unknown { color: #7a6a5a; }
+.mtotal { display: flex; gap: 14px; justify-content: flex-end; padding: 4px 14px 8px; font-weight: 700; }
+.multi-card .actions { flex-wrap: wrap; }
+button.yes.alt { background: #1d6b3a; }
+.mname .mq { display: inline-block; margin-top: 2px; padding: 1px 8px; border-radius: 999px; background: var(--haldi-soft);
+  color: #7a4b00; font-size: 12px; }

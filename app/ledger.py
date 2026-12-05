@@ -513,6 +513,49 @@ def add_entry(type_: str, amount: float, customer_id: int | None = None, item: s
         return get_entry(cur.lastrowid)
 
 
+def add_batch(lines: list[dict], language: str | None = None, transcript: str | None = None,
+              source: str = "voice") -> list[dict]:
+    """Several entries said in one sentence, saved together: all of them or none.
+    Each line: {type, amount, customer_id | new_name}. A new name becomes an unverified customer
+    (the shopkeeper can add the phone later), exactly as a bill on a new name does."""
+    for ln in lines:
+        if ln["type"] not in EFFECT_SIGN or ln["type"] == "sale":
+            raise ValueError("batch lines are udhaar or jama")
+        if int(round(float(ln["amount"]) * 100)) <= 0:
+            raise ValueError("amount must be positive")
+        if ln.get("customer_id") is None and not (ln.get("new_name") or "").strip():
+            raise ValueError("every line needs a customer")
+        if ln.get("customer_id") is not None and not get_customer(ln["customer_id"]):
+            raise ValueError("no such customer in this shop")
+    ids = []
+    with _lock:
+        conn = db()
+        try:
+            new_ids: dict[str, int] = {}
+            for ln in lines:
+                cid = ln.get("customer_id")
+                if cid is None:
+                    key = ln["new_name"].strip().lower()
+                    if key not in new_ids:      # the same new name twice in one sentence is one customer
+                        cur = conn.execute("INSERT INTO customers(shop_id, name, nickname, phone, lang, verified, created_at) "
+                                           "VALUES (?,?,?,?,?,?,?)", (shop_id(), ln["new_name"].strip(), None, None,
+                                                                      language or "hi", 0, _now()))
+                        new_ids[key] = cur.lastrowid
+                    cid = new_ids[key]
+                paise = int(round(float(ln["amount"]) * 100))
+                cur = conn.execute(
+                    """INSERT INTO entries(shop_id, customer_id, type, amount_paise, effect_paise, item, quantity, unit,
+                       language, transcript, source, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    (shop_id(), cid, ln["type"], paise, EFFECT_SIGN[ln["type"]] * paise, ln.get("item"),
+                     ln.get("quantity"), ln.get("unit"), language, transcript, source, _now()))
+                ids.append(cur.lastrowid)
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+    return [get_entry(i) for i in ids]
+
+
 def get_entry(eid: int) -> dict | None:
     r = _one("""SELECT e.*, c.name AS customer_name, c.nickname AS customer_nickname,
                 (SELECT r.id FROM entries r WHERE r.reverses_id = e.id) AS reversed_by
