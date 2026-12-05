@@ -58,21 +58,24 @@ RECEIVED = _n(["jama", "जमा", "mila", "mile", "मिला", "मिल�
 GAVE = _n(["diya", "diye", "दिया", "दिए", "दिये", "gave", "दिले", "दिली"])
 SALES = _n(["bikri", "बिक्री", "bika", "biki", "bike", "बिका", "बिकी", "बिके", "sale", "sales", "sold", "becha", "bechi",
             "बेचा", "बेची", "dhandha", "धंधा", "विक्री", "विकले", "विकली", "বিক্রি", "বিকল", "বিক্রি", "விற்பனை", "விற்றது",
-            "vitrathu", "virpanai", "galla", "गल्ला"])
+            "vitrathu", "virpanai"])
 BALANCE = L.BALANCE_WORDS
+EXPENSE = _n(["kharcha", "kharch", "kharche", "kharchaa", "expense", "expenses", "spent", "खर्च", "खर्चा", "खर्चे",
+              "செலவு", "খরচ", "খরচা"])
+GALLA = _n(["galla", "galle", "gala", "गल्ला", "गल्ले", "drawer", "cashbox", "கல்லா", "ক্যাশবাক্স"])
 CUSTOMERS = _n(["grahak", "ग्राहक", "customers", "customer", "khate", "खाते", "ग्राहकांचे", "খদ্দের", "কাস্টমার",
                 "வாடிக்கையாளர்", "வாடிக்கையாளர்கள்", "log", "लोग"])
 NE, KO = _n(["ne", "ने", "नी", "यांनी"]), _n(["ko", "को", "ला", "কে"])
 # words never taken as an item name
 _GRAMMAR = QUESTION | TOP | TODAY | YESTERDAY | THIS | LAST | WEEK | MONTH | DAYS | GIVEN | RECEIVED | GAVE | SALES \
-    | BALANCE | CUSTOMERS | NE | KO | L.STOPWORDS | _n(["hua", "hui", "hue", "हुआ", "हुई", "हुए", "hai", "है", "tha", "था",
+    | BALANCE | EXPENSE | CUSTOMERS | NE | KO | L.STOPWORDS | _n(["hua", "hui", "hue", "हुआ", "हुई", "हुए", "hai", "है", "tha", "था",
                                                        "thi", "थी", "batao", "बताओ", "bataiye", "बताइए", "maal", "माल",
                                                        "saman", "सामान", "item", "items", "cheez", "चीज़", "चीज"])
 
 
 @dataclass
 class Spec:
-    metric: str                          # given | received | sales | item | balance | customers
+    metric: str                          # given | received | sales | item | balance | customers | expenses
     period: str = "all"                  # today | yesterday | week | last_week | month | last_month | days | all
     days: int = 0
     customer_ids: list[int] = field(default_factory=list)
@@ -129,6 +132,8 @@ def understand(text: str, customers: list[dict], products: list[dict]) -> Spec |
     s = set(toks)
     if not s & QUESTION and not (s & TOP):
         return None
+    if s & GALLA:
+        return None                           # "galle mein kitna hona chahiye?" is the galla match's question
     period, days = _period(s, toks)
     # any other number ("kisne 500 se zyada liya") is a question these rules do not answer
     nums = [sp for sp in parse_numbers(toks) if not (period == "days" and sp.value == days)]
@@ -157,7 +162,9 @@ def understand(text: str, customers: list[dict], products: list[dict]) -> Spec |
             rest = [t for t in left if t not in _GRAMMAR and not t.isdigit() and len(t) >= 2]
             item_word = rest[0] if len(rest) == 1 else None
 
-    if s & CUSTOMERS and s & QUESTION and not (s & (GIVEN | RECEIVED | SALES | GAVE)) and not cids:
+    if s & EXPENSE:
+        metric = "expenses"
+    elif s & CUSTOMERS and s & QUESTION and not (s & (GIVEN | RECEIVED | SALES | GAVE)) and not cids:
         metric = "customers"
     elif prods or item_word:
         metric = "item"
@@ -183,10 +190,11 @@ def understand(text: str, customers: list[dict], products: list[dict]) -> Spec |
 # what the AI may answer: fixed choices only, checked below
 AI_PROMPT = """You read one question a kirana shopkeeper asks about their own shop (Hindi, English, Marathi, Bengali,
 Tamil or a mix). Reply with ONLY one JSON object:
-{"metric":"given|received|sales|item|balance|customers|unknown","period":"today|yesterday|week|last_week|month|last_month|days|all",
+{"metric":"given|received|sales|item|balance|customers|expenses|unknown","period":"today|yesterday|week|last_week|month|last_month|days|all",
  "days":0,"customer":null,"item":null,"top":false}
 given = credit (udhaar) given to customers, received = money customers paid back, sales = total sales,
-item = how much of one product was sold, balance = what customers still owe, customers = how many customers.
+item = how much of one product was sold, balance = what customers still owe, customers = how many customers,
+expenses = the shop's own spending (bijli, kiraya, chai ...).
 customer / item: the word exactly as said, or null. top = the question asks who/what is highest.
 Never answer the question and never give a number other than days."""
 
@@ -195,7 +203,8 @@ def understand_ai(text: str, customers: list[dict], products: list[dict]) -> Spe
     if not llm.enabled():
         return None
     out = llm.ask_json(AI_PROMPT, text)
-    if not isinstance(out, dict) or out.get("metric") not in ("given", "received", "sales", "item", "balance", "customers"):
+    if not isinstance(out, dict) or out.get("metric") not in ("given", "received", "sales", "item", "balance", "customers",
+                                                              "expenses"):
         return None
     period = out.get("period") if out.get("period") in ("today", "yesterday", "week", "last_week", "month",
                                                           "last_month", "days", "all") else "all"
@@ -245,6 +254,15 @@ def _by_customer(kind: str, a: str, b: str, limit: int = 5) -> list[tuple[int, f
                            GROUP BY customer_id ORDER BY SUM(amount_paise) DESC, customer_id LIMIT ?""",
                        (ledger.shop_id(), kind, a, b, limit))
     return [(r["customer_id"], r["s"] / 100, int(r["n"])) for r in rows]
+
+
+def _expenses(a: str, b: str) -> list[tuple[str, float]]:
+    """Shop expenses by category (an expense that was taken back is left out)."""
+    rows = ledger._all("""SELECT category, SUM(amount_paise) AS s FROM expenses x
+                          WHERE shop_id = ? AND reverses_id IS NULL AND substr(created_at,1,10) BETWEEN ? AND ?
+                          AND NOT EXISTS (SELECT 1 FROM expenses r WHERE r.reverses_id = x.id)
+                          GROUP BY category ORDER BY SUM(amount_paise) DESC""", (ledger.shop_id(), a, b))
+    return [(r["category"], r["s"] / 100) for r in rows]
 
 
 def _sales(a: str, b: str) -> tuple[float, int]:
@@ -304,11 +322,11 @@ PERIOD_TXT = {
            "month": "இந்த மாதம்", "last_month": "போன மாதம்", "days": "கடந்த {n} நாட்களில்", "all": "இதுவரை"},
 }
 WHAT_TXT = {
-    "hi": {"given": "उधार", "received": "जमा", "sales": "बिक्री"},
-    "en": {"given": "credit given", "received": "payments", "sales": "sales"},
-    "mr": {"given": "उधार", "received": "जमा", "sales": "विक्री"},
-    "bn": {"given": "ধার", "received": "জমা", "sales": "বিক্রি"},
-    "ta": {"given": "கடன்", "received": "வரவு", "sales": "விற்பனை"},
+    "hi": {"given": "उधार", "received": "जमा", "sales": "बिक्री", "expenses": "खर्चा"},
+    "en": {"given": "credit given", "received": "payments", "sales": "sales", "expenses": "expenses"},
+    "mr": {"given": "उधार", "received": "जमा", "sales": "विक्री", "expenses": "खर्च"},
+    "bn": {"given": "ধার", "received": "জমা", "sales": "বিক্রি", "expenses": "খরচ"},
+    "ta": {"given": "கடன்", "received": "வரவு", "sales": "விற்பனை", "expenses": "செலவு"},
 }
 
 
@@ -332,6 +350,16 @@ def answer(spec: Spec, lang: str, products: list[dict]) -> tuple[dict, dict]:
         custs = ledger.list_customers()
         owing = [c for c in custs if c["balance"] > 0]
         return render("q_count", lang, n=len(custs), m=len(owing)), {"title": "", "rows": []}
+
+    if spec.metric == "expenses":
+        from . import galla
+        cats = _expenses(a, b)
+        if not cats:
+            return render("q_zero", lang, p=p, what=WHAT_TXT[lang]["expenses"]), {"title": "", "rows": []}
+        gl = lang if lang in galla.TEXT else "en"
+        rows = [[galla.cat_name(c, gl), money(v, lang)] for c, v in cats]
+        return render("q_expenses", lang, p=p, amt=Money(sum(v for _c, v in cats))), \
+            {"title": title, "rows": rows if len(rows) > 1 else []}
 
     if spec.metric == "balance":
         owing = sorted((c for c in ledger.list_customers() if c["balance"] > 0), key=lambda c: -c["balance"])

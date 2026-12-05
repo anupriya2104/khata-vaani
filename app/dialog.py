@@ -13,7 +13,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 
-from . import billing, closing, dates, guard, hisaab, ledger, llm, multi, poochho, reminders, vaada
+from . import billing, closing, dates, galla, guard, hisaab, ledger, llm, multi, poochho, reminders, vaada
 from . import lexicon as L
 from .nlu import Parsed, parse
 from .numbers import parse_numbers, valid_phone
@@ -466,7 +466,9 @@ def _handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str |
     if state == "idle" and p.intent in ("promise", "promise_query", "promise_cancel"):
         return _vaada_idle(sess, p, text, lang, customers)
     if state != "idle" and closing.is_close_request(text) and p.amount is None:
-        if state in ("offer_receipt", "offer_remind", "confirm_phone"):
+        if state == "offer_remind":
+            return _on_offer_remind(sess, p, text, lang, customers)
+        if state in ("offer_receipt", "confirm_phone"):
             _clear(sess)                       # a question that needed no answer: just close the day
             return _day_close(sess, p, text, lang)
         if state in ("confirm", "ask_field", "choose_customer") and sess.pending:
@@ -481,6 +483,10 @@ def _handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str |
     if state == "idle" and closing.is_close_request(text) and p.amount is None \
             and not (p.customer and not p.new_name and p.customer_candidates):
         return _day_close(sess, p, text, lang)
+    if state == "confirm_expense":
+        return _on_confirm_expense(sess, p, text, lang, customers)
+    if state == "confirm_undo_expense":
+        return _on_undo_expense(sess, p, text, lang, customers)
     if state == "idle":
         return handle_parsed(sess, p, text, lang, customers)
     if state == "offer_receipt":
@@ -581,6 +587,12 @@ def _idle(sess: Session, p: Parsed, text: str, lang: str, customers: list[dict])
         return _query(sess, p, lang, customers)
     if p.intent == "remind":
         return _remind(sess, p, lang, customers)
+    if p.intent == "undo":
+        e, x = ledger.last_reversible_entry(), galla.last_expense()
+        if x and (not e or x["created_at"] >= e["created_at"]):
+            sess.state, sess.target = "confirm_undo_expense", x
+            return _resp(sess, _gt("exp_undo", lang, cat=galla.cat_name(x["category"], _gl(lang)),
+                                   amt=money(x["amount"], lang)), parsed=p)
     if p.intent in ("undo", "fix"):
         e = ledger.last_reversible_entry()
         if e and e.get("bill_id"):
@@ -1095,7 +1107,19 @@ def _stock_next(sess, p, lang) -> dict:
     sess.state = "stock_confirm"
     txt = "; ".join(f"{l['name']} +{_qty(l['qty'], l['unit'], lang)} → {_qty(l['stock_before'] + l['qty'], l['unit'], lang)}"
                     + (f" ({money(l['cost'], _sl(lang))})" if l.get("cost") else "") for l in st["lines"])
-    return _resp(sess, _r("stock_confirm", lang, lines=txt), parsed=p)
+    # the screen shows "+10 पैकेट → 16 पैकेट"; a voice would read "+" as "jod" and skip the arrow
+    say = STOCK_LINE_SAY.get(_sl(lang), STOCK_LINE_SAY["en"])
+    spoken = "; ".join(say.format(name=l["name"], q=_qty(l["qty"], l["unit"], lang),
+                                  t=_qty(l["stock_before"] + l["qty"], l["unit"], lang))
+                       + (f" ({money(l['cost'], _sl(lang), True)})" if l.get("cost") else "") for l in st["lines"])
+    r = _r("stock_confirm", lang, lines=txt)
+    r["speak"] = _r("stock_confirm", lang, lines=spoken)["speak"]
+    return _resp(sess, r, parsed=p)
+
+
+STOCK_LINE_SAY = {"hi": "{name} {q}, अब कुल {t} हो जाएगा", "en": "{name}, {q} in, now {t} in all",
+                  "mr": "{name} {q}, आता एकूण {t} होईल", "ta": "{name} {q} வந்தது, இப்போது மொத்தம் {t}",
+                  "bn": "{name} {q} এল, এখন মোট {t}"}
 
 
 def _choice_reply(holder: dict, lang: str) -> dict:
@@ -1969,28 +1993,38 @@ def _day_close(sess: Session, p: Parsed, text: str, lang: str) -> dict:
         return _resp(sess, render("self_ready", lang), {"type": "whatsapp_self", **closing.self_whatsapp(d, lang)}, parsed=p)
     shown, spoken = closing.render_summary(d, lang), closing.render_summary(d, lang, speak=True)
     ask = closing.ask_line(d, lang)
-    if ask:
-        sess.state, sess.target = "offer_remind", {"ids": [o["id"] for o in d["overdue"]], "summary": d}
-    reply = {"text": (shown + " " + ask).strip(), "speak": (spoken + " " + ask).strip(), "lang": lang}
+    sess.state, sess.target = "offer_remind", {"ids": [o["id"] for o in d["overdue"]], "summary": d}
+    reply = {"text": (closing.headline(d, lang) + " " + ask).strip(), "speak": (spoken + " " + ask).strip(), "lang": lang}
     return _resp(sess, reply, {"type": "day_close", "summary": d, "text": shown}, parsed=p)
 
 
+OK_WORDS = L._n(["ok", "okay", "okk", "okey", "theek", "thik", "thick", "sahi", "done", "haan", "ha", "han", "yes",
+                  "band", "bandh", "close", "ओके", "ठीक", "सही", "हाँ", "हां", "बंद", "ஓகே", "சரி", "மூடு", "ठीक", "हो",
+                  "ওকে", "ঠিক", "বন্ধ", "হ্যাঁ"])
+REMIND_WORDS = L._n(["yaad", "remind", "reminder", "reminders", "teeno", "tino", "sabko", "teenon", "याद", "तीनों",
+                     "सबको", "आठवण", "நினைவூட்டு", "நினைவூட்டல்", "মনে", "রিমাইন্ডার"])
+
+
 def _on_offer_remind(sess: Session, p: Parsed, text: str, lang: str, customers: list[dict]) -> dict:
+    """After the closing summary: 'okay' closes the shop (the app locks), 'yaad dilao' prepares tomorrow's
+    reminders, 'mujhe WhatsApp karo' sends the summary to the shop's own number."""
     ids = sess.target["ids"]
     s = set(normalize(text).split())
     if closing.wants_self_whatsapp(text):
-        _clear(sess)
-        d = closing.day_summary()
+        d = closing.day_summary()          # stay here: the shopkeeper can still say "okay"
         return _resp(sess, render("self_ready", lang), {"type": "whatsapp_self", **closing.self_whatsapp(d, lang)}, parsed=p)
-    all_words = L._n(["teeno", "tino", "sabko", "sab", "sabhi", "teenon", "all", "three", "तीनों", "सबको", "सब",
-                      "तिघांना", "सगळ्यांना", "மூணு", "எல்லாருக்கும்", "তিনজনকে", "সবাইকে"])
-    if (p.yes and not p.no) or (s & all_words and p.amount is None and not p.no):
+    if s & REMIND_WORDS and p.amount is None and not p.no:
         _clear(sess)
-        return _resp(sess, render("remind_prepared", lang, n=len(ids)),
+        if not ids:
+            return _resp(sess, render("receipt_skip", lang), parsed=p)
+        return _resp(sess, join(render("remind_prepared", lang, n=len(ids)), render("remind_then_close", lang)),
                      {"type": "remind_list", "customer_ids": ids}, parsed=p)
+    if (p.yes or s & OK_WORDS) and not p.no and p.amount is None and not (p.customer and not p.new_name):
+        _clear(sess)
+        return _resp(sess, render("shop_closed", lang), {"type": "shop_close"}, parsed=p)
     _clear(sess)
     if p.no or p.cancel:
-        return _resp(sess, render("receipt_skip", lang), parsed=p)
+        return _resp(sess, render("shop_open", lang), parsed=p)
     return handle_parsed(sess, p, text, lang, customers)
 
 
@@ -1999,11 +2033,15 @@ def handle_parsed(sess: Session, p: Parsed, text: str, lang: str, customers: lis
     something new): a promise, the counter (bill / stock), several entries, or one entry."""
     if p.intent in ("promise", "promise_query", "promise_cancel"):
         return _vaada_idle(sess, p, text, lang, customers)
-    # khata se poochho: "is hafte kitna udhaar gaya?" (before billing, so "kitni cheeni biki?" is not a sale)
+    # khata se poochho: "is hafte kitna udhaar gaya?", "aaj kitna kharcha hua?" -- a question is answered
+    # before the galla (which would take "kharcha" as a new expense) and before billing ("kitni cheeni biki?")
     asked = poochho.ask(text, customers, lang)
     if asked is not None:
         reply, table = asked
         return _resp(sess, reply, {"type": "answer", **table}, parsed=p)
+    g = _galla_idle(sess, p, text, lang)        # cash drawer and shop expenses
+    if g is not None:
+        return g
     shop = _shop_idle(sess, p, text, lang, customers)
     if shop is not None:
         return shop
@@ -2012,3 +2050,91 @@ def handle_parsed(sess: Session, p: Parsed, text: str, lang: str, customers: lis
         if parts:
             return _multi_start(sess, parts, text, lang, customers, p)
     return _idle(sess, p, text, lang, customers)
+
+
+# ================================================================= galla: the cash drawer, and shop expenses
+def _gl(lang: str) -> str:
+    return lang if lang in galla.TEXT else "hi"
+
+
+def _gt(key: str, lang: str, **kw) -> dict:
+    """Galla replies: display text, a spoken version with rupees in words, in the shop's language."""
+    L2 = _gl(lang)
+    text = galla.TEXT[L2][key].format(**kw)
+    return {"text": text, "speak": text, "lang": L2}
+
+
+def _galla_line(lang: str) -> dict | None:
+    g = galla.today()
+    if g["counted"] is None:
+        return None
+    m = lambda v: money(v, lang)  # noqa: E731
+    if g["expected"] is None:
+        return _gt("need_open", lang)
+    parts = galla.TEXT[_gl(lang)]["parts"].format(o=m(g["opening"]), s=m(g["cash_sales"]), r=m(g["cash_received"]),
+                                                 x=m(g["expenses_cash"]))
+    if abs(g["diff"]) < 0.01:
+        r = _gt("match", lang, amt=m(g["expected"]))
+    elif g["diff"] < 0:
+        r = _gt("short", lang, exp=m(g["expected"]), cnt=m(g["counted"]), d=m(-g["diff"]))
+        r = _join_r(r, {"text": parts, "speak": "", "lang": r["lang"]}, _gt("hint", lang))
+    else:
+        r = _gt("extra", lang, exp=m(g["expected"]), cnt=m(g["counted"]), d=m(g["diff"]))
+        r = _join_r(r, {"text": parts, "speak": "", "lang": r["lang"]})
+    return r
+
+
+def _galla_idle(sess: Session, p: Parsed, text: str, lang: str) -> dict | None:
+    if p.customer and not p.new_name:
+        return None                                    # "Ramesh chai stall ne 100 diye" is Ramesh's khata
+    g = galla.parse(text)
+    if not g:
+        return None
+    guessed_is_word = p.new_name and set(normalize(p.customer or "").split()) <= set(galla._CAT) | {"bill", "बिल"}
+    if g["kind"] == "expense" and p.customer and not g["strong"] and not guessed_is_word:
+        return None                                    # "Raju chai wale ne 100 diye": a person, not an expense
+    sess.fails = 0
+    if g["kind"] in ("open", "count"):
+        if g["amount"] is None:
+            return _resp(sess, _gt("need_amount", lang), parsed=p)
+        galla.record_count("open" if g["kind"] == "open" else "close", g["amount"], text)
+        if g["kind"] == "open":
+            return _resp(sess, _gt("open_saved", lang, amt=money(g["amount"], lang)),
+                         {"type": "galla", "galla": galla.today()}, changed=True, parsed=p)
+        return _resp(sess, _galla_line(lang), {"type": "galla", "galla": galla.today()}, changed=True, parsed=p)
+    if g["amount"] is None:
+        return _resp(sess, _gt("exp_need", lang), parsed=p)
+    sess.state, sess.target = "confirm_expense", dict(g, transcript=text)
+    L2 = _gl(lang)
+    note = f" ({g['note']})" if g.get("note") else ""
+    return _resp(sess, _gt("exp_confirm", lang, cat=galla.cat_name(g["category"], L2), note=note,
+                           amt=money(g["amount"], lang), method=galla.TEXT[L2][g["method"]]), parsed=p)
+
+
+def _on_confirm_expense(sess, p, text, lang, customers):
+    g = sess.target
+    if p.yes and not p.no:
+        _clear(sess)
+        galla.add_expense(g["amount"], g["category"], g["method"], g.get("note"), g.get("transcript"))
+        total = galla.today()["expenses_total"]
+        r = _gt("exp_saved", lang, cat=galla.cat_name(g["category"], _gl(lang)), amt=money(g["amount"], lang),
+                total=money(total, lang))
+        line = _galla_line(lang)
+        if line:                                       # the drawer was counted today: check it again
+            r = _join_r(r, _gt("rematch", lang), line)
+        return _resp(sess, r, {"type": "galla", "galla": galla.today()}, changed=True, parsed=p)
+    _clear(sess)
+    if p.no or p.cancel:
+        return _resp(sess, render("cancelled", lang), parsed=p)
+    return handle_parsed(sess, p, text, lang, customers)
+
+
+def _on_undo_expense(sess, p, text, lang, customers):
+    x = sess.target
+    _clear(sess)
+    if p.yes and not p.no:
+        galla.reverse_expense(x["id"])
+        return _resp(sess, _gt("exp_undone", lang, cat=galla.cat_name(x["category"], _gl(lang)),
+                               amt=money(x["amount"], lang)), {"type": "galla", "galla": galla.today()},
+                     changed=True, parsed=p)
+    return _resp(sess, render("cancelled", lang), parsed=p)

@@ -322,6 +322,33 @@ def pin_remove(body: PinIn, request: Request):
     return _pin_call(lambda: pinlock.remove_pin(shop, info["hash"], body.pin), request)
 
 
+class IdleIn(BaseModel):
+    minutes: int = Field(ge=0, le=60)
+
+
+@app.post("/api/pin/idle")
+def pin_idle(body: IdleIn, request: Request):
+    """Optional: also lock after some minutes without use (off by default)."""
+    shop, info = _pin_ctx(request)
+    return _pin_call(lambda: pinlock.set_idle_minutes(shop, info["hash"], body.minutes), request)
+
+
+@app.post("/api/shop/close")
+def shop_close(request: Request):
+    """'Dukaan band' -> okay: with a PIN the app locks (opened again with the PIN); without one, this
+    phone is logged out (opened again with the OTP)."""
+    from . import closing
+    shop, info = _pin_ctx(request)
+    rec = closing.record_closing()   # once: a double tap returns the same closing
+    if pinlock.has_pin(shop, info["hash"]):
+        pinlock.lock_now(info["hash"])
+        return {"result": "locked", "closing": rec}
+    accounts.end_session(request.cookies.get(accounts.COOKIE))
+    resp = JSONResponse({"result": "logged_out", "closing": rec})
+    resp.delete_cookie(accounts.COOKIE, path="/")
+    return resp
+
+
 @app.post("/api/pin/lock")
 def pin_lock(request: Request) -> dict:
     _, info = _pin_ctx(request)
@@ -600,6 +627,56 @@ def day_close(lang: str = "hi") -> dict:
     lang = lang if lang in closing.TEXT else "hi"
     d = closing.day_summary()
     return {"summary": d, "text": closing.render_summary(d, lang), "self": closing.self_whatsapp(d, lang)}
+
+
+@app.get("/api/closings")
+def closings_list(limit: int = 30) -> dict:
+    """Past day closings, newest first (figures as they were when the shop closed)."""
+    from . import closing
+    return {"closings": closing.list_closings(max(1, min(limit, 365)))}
+
+
+class ExpenseIn(BaseModel):
+    amount: float = Field(gt=0, lt=10_000_000)
+    category: str = Field(default="kharcha", max_length=30)
+    method: str = Field(default="cash", pattern="^(cash|upi)$")
+    note: str | None = Field(default=None, max_length=80)
+
+
+class CountIn(BaseModel):
+    kind: str = Field(pattern="^(open|close)$")
+    amount: float = Field(ge=0, lt=100_000_000)
+
+
+@app.get("/api/galla")
+def galla_today() -> dict:
+    from . import galla
+    return galla.today()
+
+
+@app.post("/api/galla")
+def galla_count(body: CountIn) -> dict:
+    from . import galla
+    galla.record_count(body.kind, body.amount, "(form)")
+    return galla.today()
+
+
+@app.post("/api/expenses")
+def expense_add(body: ExpenseIn) -> dict:
+    from . import galla
+    try:
+        return galla.add_expense(body.amount, body.category, body.method, body.note, "(form)")
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+
+
+@app.post("/api/expenses/{xid}/reverse")
+def expense_reverse(xid: int) -> dict:
+    from . import galla
+    try:
+        return galla.reverse_expense(xid)
+    except ValueError as e:
+        raise HTTPException(404 if "no such" in str(e) else 409, str(e))
 
 
 @app.get("/api/entries/{eid}/receipt")

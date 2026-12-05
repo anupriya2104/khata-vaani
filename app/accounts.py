@@ -430,7 +430,7 @@ def shop_for_session(token: str | None) -> dict | None:
 def end_session(token: str | None) -> None:
     if token:
         from . import pinlock
-        pinlock.forget(_hash(f"session:{token}"))
+        pinlock.drop_session(_hash(f"session:{token}"))
         with ledger._lock:
             ledger.db().execute("DELETE FROM sessions WHERE token_hash = ?", (_hash(f"session:{token}"),))
             ledger.db().commit()

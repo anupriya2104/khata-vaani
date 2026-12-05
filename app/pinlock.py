@@ -1,16 +1,22 @@
-"""A 4-digit PIN that locks the app when the phone is put down.
+"""A 4-digit PIN that keeps the khata closed when the shop is closed.
 
 The login (OTP) proves who owns the shop; the PIN stops the next person who picks up the same phone,
 a helper or a child, from opening the khata. It is checked on the server, so the lock cannot be skipped
 by calling the API directly.
 
-* The app locks after PIN_LOCK_MINUTES (default 5) without use, after a server restart, and on "Lock now".
+When it locks (a busy counter must never be interrupted, so nothing happens behind the shopkeeper's back):
+* At closing time: "dukaan band" -> the day's hisaab -> "okay" -> locked. Opened again with the PIN.
+* On "Lock now" in Settings.
+* Optionally after some minutes without use, if the shopkeeper turns that on (Settings: off / 5 / 15 / 30).
+  It is off by default.
+A lock is stored in the database, so a server restart or a new deploy does not open a locked phone.
+
 * 5 wrong PINs: wait 5 minutes. 10 wrong PINs: this phone is logged out and needs the OTP again.
 * Forgot the PIN: log out and log in with OTP. For the first 10 minutes after an OTP login a new PIN
   can be set without the old one. That is the same proof of ownership as signing up.
 * PINs are stored as salted PBKDF2 hashes. Easy PINs (1111, 1234, 0000 ...) are refused.
-* The demo shop is shared by everyone who taps "Try demo", so there the PIN belongs to one browser
-  session only: one visitor can never lock the others out.
+* The demo shop is shared by everyone who taps "Try demo", so there the PIN and its settings belong to one
+  browser session only: one visitor can never lock the others out.
 """
 from __future__ import annotations
 
@@ -24,7 +30,8 @@ import time
 
 from . import ledger
 
-LOCK_AFTER = max(1, int(os.environ.get("PIN_LOCK_MINUTES", "5"))) * 60
+DEFAULT_IDLE_MINUTES = max(0, int(os.environ.get("PIN_LOCK_MINUTES", "0")))   # 0 = never lock on its own
+IDLE_CHOICES = (0, 5, 15, 30)
 FAILS_WAIT, FAILS_LOGOUT, WAIT_SECONDS = 5, 10, 300
 RESET_WINDOW = 600           # seconds after an OTP login when a forgotten PIN may be replaced
 ITERATIONS = 200_000
@@ -40,7 +47,7 @@ CREATE TABLE IF NOT EXISTS pin_locks (
 );
 """
 
-_active: dict[str, float] = {}      # session hash -> last use; kept in memory, so a restart locks every phone
+_active: dict[str, float] = {}      # session hash -> last use (for the optional idle lock)
 _mem_lock = threading.Lock()
 
 
@@ -89,31 +96,72 @@ def forget(sess_hash: str) -> None:
         _active.pop(sess_hash, None)
 
 
+def drop_session(sess_hash: str) -> None:
+    """A session ended (logout): forget its lock and its demo-only settings."""
+    forget(sess_hash)
+    _put(f"locked:{sess_hash}", None)
+    _put(f"lockidle:demo:{sess_hash}", None)
+
+
 def has_pin(shop: dict, sess_hash: str) -> bool:
     return _row(_scope(shop, sess_hash)) is not None
+
+
+def _setting(key: str) -> str | None:
+    r = ledger._one("SELECT value FROM app_settings WHERE key = ?", (key,))
+    return r[0] if r else None
+
+
+def _put(key: str, value: str | None) -> None:
+    with ledger._lock:
+        if value is None:
+            ledger.db().execute("DELETE FROM app_settings WHERE key = ?", (key,))
+        else:
+            ledger.db().execute("INSERT INTO app_settings(key, value) VALUES (?, ?) "
+                                "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (key, value))
+        ledger.db().commit()
+
+
+def idle_minutes(shop: dict, sess_hash: str) -> int:
+    v = _setting(f"lockidle:{_scope(shop, sess_hash)}")
+    return int(v) if v is not None and v.isdigit() else DEFAULT_IDLE_MINUTES
+
+
+def set_idle_minutes(shop: dict, sess_hash: str, minutes: int) -> dict:
+    if minutes not in IDLE_CHOICES:
+        raise PinError("idle_choice")
+    _put(f"lockidle:{_scope(shop, sess_hash)}", str(minutes))
+    mark_active(sess_hash)
+    return {"ok": True, "idle_minutes": minutes}
 
 
 def is_locked(shop: dict, sess_hash: str) -> bool:
     if not has_pin(shop, sess_hash):
         return False
+    if _setting(f"locked:{sess_hash}"):
+        return True                                   # locked at closing time or with "Lock now"
+    idle = idle_minutes(shop, sess_hash)
+    if not idle:
+        return False
     with _mem_lock:
-        last = _active.get(sess_hash)
-    return last is None or time.time() - last > LOCK_AFTER
+        last = _active.setdefault(sess_hash, time.time())   # after a restart the clock starts again
+    return time.time() - last > idle * 60
 
 
 def status(shop: dict, sess_hash: str, session_age: float) -> dict:
     r = _row(_scope(shop, sess_hash))
     wait = max(0, int((r["wait_until"] if r else 0) - time.time()))
     return {"has_pin": bool(r), "locked": is_locked(shop, sess_hash), "wait_seconds": wait,
-            "lock_after_minutes": LOCK_AFTER // 60, "can_reset": session_age < RESET_WINDOW and not shop.get("is_demo"),
+            "idle_minutes": idle_minutes(shop, sess_hash), "idle_choices": list(IDLE_CHOICES),
+            "can_reset": session_age < RESET_WINDOW and not shop.get("is_demo"),
             "per_session": bool(shop.get("is_demo"))}
 
 
-# ------------------------------------------------------------------ actions
 def unlock(shop: dict, sess_hash: str, pin: str) -> dict:
     scope = _scope(shop, sess_hash)
     r = _row(scope)
     if not r:
+        _put(f"locked:{sess_hash}", None)
         mark_active(sess_hash)
         return {"ok": True}
     now = time.time()
@@ -123,6 +171,7 @@ def unlock(shop: dict, sess_hash: str, pin: str) -> dict:
         with ledger._lock:
             ledger.db().execute("UPDATE pin_locks SET fails = 0, wait_until = 0 WHERE scope = ?", (scope,))
             ledger.db().commit()
+        _put(f"locked:{sess_hash}", None)
         mark_active(sess_hash)
         return {"ok": True}
     fails = r["fails"] + 1
@@ -169,5 +218,6 @@ def remove_pin(shop: dict, sess_hash: str, current_pin: str) -> dict:
 
 
 def lock_now(sess_hash: str) -> dict:
+    _put(f"locked:{sess_hash}", "1")
     forget(sess_hash)
     return {"ok": True, "locked": True}

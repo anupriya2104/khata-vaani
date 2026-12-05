@@ -57,7 +57,7 @@ def _plain(v):
 # ----------------------------------------------------------------- PostgreSQL
 _INSERT_RE = re.compile(r"^\s*INSERT\s+INTO\s+(\w+)", re.I)
 SERIAL_TABLES = {"shops", "customers", "entries", "products", "bills", "bill_lines", "stock_moves", "promises",
-                 "entry_feedback", "feedback_resolutions"}
+                 "entry_feedback", "feedback_resolutions", "expenses", "galla_counts", "day_closings"}
 
 
 def _pg_sql(sql: str) -> str:
