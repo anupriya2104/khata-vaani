@@ -307,6 +307,19 @@ B = {
     "stock_note": {"hi": " स्टॉक: {name} {qty} बचा।", "en": " Stock: {qty} of {name} left."},
 }
 T.update(B)
+T.update({
+    "ask_receipt": {
+        "hi": " {name} को WhatsApp पर रसीद भेजूँ?", "en": " Send {name} a receipt on WhatsApp?",
+        "ta": " {name}-க்கு WhatsApp-ல் ரசீது அனுப்பவா?", "mr": " {name} ला WhatsApp वर पावती पाठवू?",
+        "bn": " {name}-কে WhatsApp-এ রসিদ পাঠাব?",
+    },
+    "receipt_ready": {
+        "hi": "रसीद तैयार है। WhatsApp बटन दबाकर भेजिए।", "en": "Receipt ready. Tap the WhatsApp button to send it.",
+        "ta": "ரசீது தயார். WhatsApp பொத்தானை அழுத்தி அனுப்புங்கள்.", "mr": "पावती तयार आहे. WhatsApp बटण दाबून पाठवा.",
+        "bn": "রসিদ তৈরি। WhatsApp বোতাম টিপে পাঠান।",
+    },
+    "receipt_skip": {"hi": "ठीक है।", "en": "OK.", "ta": "சரி.", "mr": "ठीक आहे.", "bn": "ঠিক আছে।"},
+})
 FALLBACK = {"mr": "hi", "ta": "en", "bn": "en", "hi": "en", "en": "hi"}
 
 TYPE_WORD = {

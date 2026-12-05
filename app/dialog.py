@@ -13,7 +13,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 
-from . import billing, ledger, llm
+from . import billing, hisaab, ledger, llm, reminders
 from . import lexicon as L
 from .nlu import Parsed, parse
 from .numbers import valid_phone
@@ -82,6 +82,8 @@ def _pending_view(sess: Session) -> dict | None:
         return {"kind": "stock", "lines": sess.stock["lines"], "choice": _choice_view(sess.stock)}
     if sess.state == "confirm_void" and sess.target:
         return {"kind": "confirm_void", "bill": sess.target}
+    if sess.state == "offer_receipt" and sess.target:
+        return {"kind": "offer_receipt", "entry_id": sess.target["entry_id"], "label": sess.target["label"]}
     if sess.state == "choose_customer":
         return {"kind": "choose", "options": [
             {"n": i + 1, "id": c["id"], "label": c["label"], "balance": c["balance"]} for i, c in enumerate(sess.candidates)]}
@@ -254,7 +256,53 @@ def _commit(sess: Session, lang: str, parsed: Parsed | None) -> dict:
             reply = render("saved_zero", lang, name=name)
     if note:
         reply = join(reply, note)
+    reply = _offer_receipt(sess, e, cid, name, lang, reply)
     return _resp(sess, reply, {"type": "saved", "entry_id": e["id"]}, changed=True, parsed=parsed)
+
+
+# ----------------------------------------------------------------- receipt for the customer
+SEND_WORDS = {"bhejo", "bhej", "bhejdo", "send", "भेजो", "भेज", "भेजें", "anuppu", "அனுப்பு", "पाठवा", "পাঠাও", "পাঠান"}
+
+
+def ask_receipt_on(shop: int | None = None) -> bool:
+    r = ledger._one("SELECT value FROM app_settings WHERE key = ?", (f"shop:{shop or ledger.shop_id()}:ask_receipt",))
+    return not r or r[0] != "0"
+
+
+def set_ask_receipt(on: bool) -> None:
+    with ledger._lock:
+        ledger.db().execute("INSERT OR REPLACE INTO app_settings(key, value) VALUES (?, ?)",
+                            (f"shop:{ledger.shop_id()}:ask_receipt", "1" if on else "0"))
+        ledger.db().commit()
+
+
+def _offer_receipt(sess: Session, e: dict, cid: int | None, name: str, lang: str, reply: dict) -> dict:
+    """After a khata entry: 'Anup ko WhatsApp par raseed bhejun?' Silence or anything else means no."""
+    if not cid or e["type"] not in ("credit_given", "credit_received") or not ask_receipt_on():
+        return reply
+    sess.state = "offer_receipt"
+    sess.target = {"entry_id": e["id"], "label": name}
+    return join(reply, render("ask_receipt", lang, name=name.split(" (")[0]))
+
+
+def _on_offer_receipt(sess: Session, p: Parsed, text: str, lang: str, customers: list[dict]) -> dict:
+    toks = set(normalize(text).split())
+    target = sess.target
+    named = p.customer and not (p.new_name and set(normalize(p.customer).split()) <= SEND_WORDS | {"haan", "ha", "han"})
+    plain = p.amount is None and not named and p.intent not in ("undo", "fix", "remind", "settle", "query")
+    if plain and (toks & SEND_WORDS or (p.yes and not p.no)):
+        _clear(sess)
+        try:
+            r = hisaab.receipt(target["entry_id"], reminders.base_url())
+        except ValueError:
+            return _resp(sess, render("receipt_skip", lang), parsed=p)
+        return _resp(sess, render("receipt_ready", lang), {"type": "receipt", "receipt": r}, parsed=p)
+    _clear(sess)
+    if plain and (p.no or p.cancel):
+        return _resp(sess, render("receipt_skip", lang), parsed=p)
+    # something new: forget the offer and handle it as usual
+    shop = _shop_idle(sess, p, text, lang, customers)
+    return shop if shop is not None else _idle(sess, p, text, lang, customers)
 
 
 def _new_pending(p: Parsed, text: str) -> dict:
@@ -294,6 +342,8 @@ def handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str | 
         if shop is not None:
             return shop
         return _idle(sess, p, text, lang, customers)
+    if state == "offer_receipt":
+        return _on_offer_receipt(sess, p, text, lang, customers)
     if state == "confirm":
         return _on_confirm(sess, p, text, lang, customers)
     if state == "ask_field":
@@ -1074,7 +1124,13 @@ def _bill_save(sess, p, lang) -> dict:
     if low:
         parts.append(_r("low_after", lang, names=", ".join(f"{x['label']} ({_qty(max(x['stock'], 0), x['unit'], lang)})" for x in low)))
     _clear(sess)
-    return _resp(sess, _join_r(*parts), {"type": "bill_saved", "bill": bill}, changed=True, parsed=p)
+    reply = _join_r(*parts)
+    if bill["due"] > 0:
+        e = next((x for x in ledger.list_entries(cid, 5) if x.get("bill_id") == bill["id"]
+                  and x["type"] == "credit_given"), None)
+        if e:
+            reply = _offer_receipt(sess, e, cid, ledger.get_customer(cid)["label"], lang, reply)
+    return _resp(sess, reply, {"type": "bill_saved", "bill": bill}, changed=True, parsed=p)
 
 
 def _remove_lines(b: dict, text: str) -> list[dict]:

@@ -81,6 +81,25 @@ The 📦 Stock tab lists every product with its stock (low items first), takes n
 today's bills. Bills and stock moves are append-only like the ledger: a mistake is corrected with a reversing move.
 Bill and stock replies are written in Hindi and English; Marathi falls back to Hindi, Tamil and Bengali to English for now.
 
+### The customer's own hisaab: receipts and "sahi hai / galat hai"
+
+Disputes ("maine itna nahi liya tha") are the biggest pain of a paper khata, because only the shopkeeper can see it.
+
+1. After a khata entry is saved, the app asks: "Anup ko WhatsApp par raseed bhejun?" Saying "haan bhejo" (or tapping
+   the button) prepares a receipt in the customer's language: the entry, the new balance and a link. The shopkeeper
+   presses Send in WhatsApp. Saying anything else, or nothing, skips it. The question can be turned off in Settings.
+2. The link opens a page just for that customer, with no login: the shop's name, their first name, their balance,
+   a UPI pay button, and their last 20 entries (bill items included). Each entry has **Sahi hai** and **Galat hai**
+   (with an optional line).
+3. "Galat hai" changes nothing in the ledger. The Khate tab shows a red badge and the question, and the shopkeeper
+   chooses: keep the entry, cancel it, or write the correct amount (a reversal plus a new entry). The customer's page
+   then shows that the shop checked it.
+
+Privacy and safety: links are long random tokens, one per customer; the page shows no phone numbers and no other
+customer, is not indexed or cached, and escapes everything the customer types. A link only reaches that customer's
+own, not-cancelled entries; answers are limited per entry and per day. The shopkeeper can turn a link off; turning it
+on again makes a new address. Feedback and resolutions are append-only rows, like the ledger.
+
 ## How it works
 
 ```
@@ -169,18 +188,19 @@ app/
   llm.py         optional LLM gap-filler with guard rails
   ledger.py      append-only SQLite ledger, products, stock moves, bills, demo seed
   accounts.py    login: OTP (demo / Firebase), shops, sessions, UPI QR, pay links
+  hisaab.py      customer's own hisaab link, WhatsApp receipts, "sahi / galat" answers and questions
   billing.py     counter speech: bill lines, brands and pack sizes, stock arriving, stock questions
   replies.py     reply templates hi / en / mr / bn / ta (display + spoken)
   reminders.py   WhatsApp reminder drafts (wa.me)
   speech.py      Sarvam STT / TTS
 static/          mobile web app (vanilla JS, no build step)
 eval/            phrase sets, accuracy reports, Wispr Flow dictation test, speech test on recordings
-tests/           pytest: numbers, ledger rules, dialogue flows, accounts, shop isolation, billing and stock
+tests/           pytest: numbers, ledger rules, dialogue flows, accounts, shop isolation, billing and stock, hisaab links
 ```
 
 ```bash
 # Without Docker you need Python 3.10 or newer
-pip install -r requirements.txt pytest && python -m pytest -q tests     # 102 tests
+pip install -r requirements.txt pytest && python -m pytest -q tests     # 116 tests
 uvicorn app.main:app --port 3000 --reload                               # dev server without Docker
 ```
 

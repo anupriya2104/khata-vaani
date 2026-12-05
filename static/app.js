@@ -100,6 +100,11 @@
     S.state = res ? res.state : "idle";
     if (!p) { card.innerHTML = ""; return; }
     if (p.kind === "bill") return renderBillCard(p);
+    if (p.kind === "offer_receipt") {
+      $("#card").innerHTML = `<div class="receipt"><div class="body"><div class="asking">${esc(t("receipt_q", { name: p.label }))}</div></div>
+        <div class="actions"><button class="yes" data-say="haan bhejo">${t("receipt_yes")}</button><button class="no" data-say="nahi">${t("receipt_no")}</button></div></div>`;
+      bindSay($("#card")); scrollBottom(); return;
+    }
     if (p.kind === "stock") return renderStockCard(p);
     if (p.kind === "confirm_void") return renderVoidCard(p);
 
@@ -314,6 +319,7 @@
     else if (a.type === "show_tab" && a.tab === "remind") showTab("remind");
     else if (a.type === "show_customer") flash("#totalDue");
     else if (a.type === "bill_saved") addReceipt(a.bill);
+    else if (a.type === "receipt") addEntryReceipt(a.receipt);
   }
 
   // ---------------------------------------------------------------- speech out
@@ -525,8 +531,10 @@
   // ---------------------------------------------------------------- data views
   async function refreshAll(flashIt) {
     try {
-      const [sum, custs, rems, ents, prods, bills] = await Promise.all([api("/api/summary"), api("/api/customers"),
-        api("/api/reminders"), api("/api/entries?limit=80"), api("/api/products"), api("/api/bills?today=true")]);
+      const [sum, custs, rems, ents, prods, bills, qs] = await Promise.all([api("/api/summary"), api("/api/customers"),
+        api("/api/reminders"), api("/api/entries?limit=80"), api("/api/products"), api("/api/bills?today=true"),
+        api("/api/questions")]);
+      renderQuestions(qs);
       S.customers = custs;
       $("#totalDue").textContent = inr(sum.total_outstanding);
       $("#owingCount").textContent = `${sum.customers_owing} ${t("customers_n")}`;
@@ -540,6 +548,52 @@
     } catch (e) { toast(t("load_err") + " " + e.message); }
   }
   function flash(sel) { const el = $(sel); if (!el) return; el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash"); }
+  function markHTML(m) {
+    if (!m) return "";
+    const cls = m === "wrong" ? "mark-wrong" : "mark-ok";
+    return `<div class="mark ${cls}">${t(m === "ok" ? "mark_ok" : m === "wrong" ? "mark_wrong" : "mark_resolved")}</div>`;
+  }
+  function addEntryReceipt(r) {
+    const el = document.createElement("div");
+    el.className = "msg bot receipt-msg";
+    el.textContent = r.message;
+    const box = document.createElement("div");
+    box.className = "cust-actions";
+    box.innerHTML = `<a class="wa" target="_blank" rel="noopener" href="${esc(r.whatsapp_url)}">${t("receipt_wa")}</a>
+      <button class="ghost" type="button">${t("copy_link")}</button>`;
+    box.querySelector("button").addEventListener("click", () => {
+      navigator.clipboard && navigator.clipboard.writeText(r.hisaab_url).then(() => toast(t("copied")), () => toast(t("copy_fail")));
+    });
+    el.appendChild(box);
+    $("#chat").appendChild(el); scrollBottom();
+  }
+  function renderQuestions(list) {
+    $("#qCount").textContent = list.length || "";
+    const box = $("#questionBox");
+    if (!list.length) { box.innerHTML = ""; return; }
+    box.innerHTML = `<div class="section-head"><h2>❓ ${t("questions")}</h2></div><ul class="list">` + list.map((q) => {
+      const e = q.entry;
+      return `<li class="row q-card"><div style="flex:1">
+        <div style="display:flex;justify-content:space-between"><span class="name">${esc(q.customer_label)}</span>
+        <span class="amt ${e.effect > 0 ? "due" : "adv"}">${inr(e.amount)}</span></div>
+        <div class="sub">#${e.id} · ${esc(typeLabel(e.type))}${e.item ? " · " + esc(e.item) : ""} · ${when(e.created_at)}</div>
+        <div class="mark mark-wrong">${t("q_said")}${q.note ? `: “${esc(q.note)}”` : ""}</div>
+        <div class="cust-actions"><button class="ghost" data-q="${q.id}" data-a="kept">${t("q_keep")}</button>
+        <button class="ghost danger" data-q="${q.id}" data-a="reversed">${t("q_reverse")}</button>
+        ${e.bill_id ? `<span class="sub">${t("q_bill_note")}</span>` : `<button class="ghost" data-q="${q.id}" data-a="corrected">${t("q_correct")}</button>`}</div>
+      </div></li>`;
+    }).join("") + "</ul>";
+    box.querySelectorAll("[data-q]").forEach((b) => b.addEventListener("click", async () => {
+      const body = { action: b.dataset.a };
+      if (body.action === "corrected") {
+        const v = parseFloat((prompt(t("q_amount")) || "").replace(/[^\d.]/g, ""));
+        if (!(v > 0)) return;
+        body.amount = v;
+      }
+      try { await api(`/api/questions/${b.dataset.q}`, { method: "POST", body: JSON.stringify(body) }); toast(t("q_done")); refreshAll(true); }
+      catch (e) { toast(e.message); }
+    }));
+  }
   function renderCustomers(list) {
     const ul = $("#custList");
     if (!list.length) { ul.innerHTML = `<li class="empty">${t("no_customers")}</li>`; return; }
@@ -594,7 +648,7 @@
       const sign = e.effect > 0 ? "+" : e.effect < 0 ? "−" : "";
       return `<li class="row ${cls}${e.bill_id ? " clickable-bill" : ""}" ${e.bill_id ? `data-bill="${e.bill_id}"` : ""}><div>
         <div class="name">#${e.id} · ${esc(e.customer_name || t("cash"))}${e.customer_nickname ? ` (${esc(e.customer_nickname)})` : ""}</div>
-        <div class="sub">${esc(typeLabel(e.type))}${e.quantity != null ? " · " + e.quantity + " " + esc(e.unit || "") : ""}${e.item ? " " + esc(e.item) : ""} · ${when(e.created_at)} ${note ? "· " + note : ""}</div>
+        <div class="sub">${esc(typeLabel(e.type))}${e.quantity != null ? " · " + e.quantity + " " + esc(e.unit || "") : ""}${e.item ? " " + esc(e.item) : ""} · ${when(e.created_at)} ${note ? "· " + note : ""}</div>${markHTML(e.customer_mark)}
         ${e.transcript ? `<div class="quote">“${esc(e.transcript)}”</div>` : ""}</div>
         <span class="amt ${e.effect > 0 ? "due" : e.effect < 0 ? "adv" : "zero"}">${sign}${inr(e.amount)}</span></li>`;
     }).join("");
@@ -725,8 +779,13 @@
           ${c.balance > 0 && r.qr_url ? `<button class="ghost" id="custShare">${t("share_qr")}</button>` : ""}
           <button class="ghost" id="editPhone">${c.phone ? t("change_phone") : t("add_phone")}</button>
         </div>
+        <div class="hisaab-box"><div class="name">🔗 ${t("hisaab")}</div><div class="sub">${t("hisaab_note")}</div>
+          <div class="cust-actions">${d.hisaab.active
+            ? `<button class="ghost" id="hShare">${t("hisaab_share")}</button><button class="ghost" id="hCopy">${t("copy_link")}</button><button class="ghost danger" id="hOff">${t("hisaab_off")}</button>`
+            : d.hisaab.ever ? `<span class="sub">${t("hisaab_is_off")}</span> <button class="ghost" id="hOn">${t("hisaab_on")}</button>`
+            : `<button class="ghost" id="hShare">${t("hisaab_share")}</button>`}</div></div>
         <ul class="list ledger">${d.entries.map((e) => `<li class="row ${e.type === "reversal" ? "reversal" : e.reversed_by ? "reversed" : ""}">
-          <div><div class="name">${esc(typeLabel(e.type))}${e.item ? " · " + esc(e.item) : ""}</div><div class="sub">#${e.id} · ${when(e.created_at)}</div></div>
+          <div><div class="name">${esc(typeLabel(e.type))}${e.item ? " · " + esc(e.item) : ""}</div><div class="sub">#${e.id} · ${when(e.created_at)}</div>${markHTML(e.customer_mark)}</div>
           <span class="amt ${e.effect > 0 ? "due" : e.effect < 0 ? "adv" : "zero"}">${e.effect > 0 ? "+" : e.effect < 0 ? "−" : ""}${inr(e.amount)}</span></li>`).join("") || `<li class="empty">${t("no_entries")}</li>`}</ul>`;
       $("#editPhone").addEventListener("click", async () => {
         const v = (prompt(t("phone_prompt"), c.phone || "") || "").replace(/\D/g, "");
@@ -736,6 +795,26 @@
         catch (e) { toast(e.message); }
       });
       $("#custShare")?.addEventListener("click", () => shareWithQr(r));
+      const sendHisaab = async () => {
+        const h = await api(`/api/customers/${cid}/hisaab`);
+        const msg = t("hisaab_msg", { name: c.name.split(" ")[0], shop: (S.shop && S.shop.shop_name) || $("#shop").textContent, url: h.url });
+        window.open(`https://wa.me/${c.phone ? "91" + c.phone : ""}?text=${encodeURIComponent(msg)}`, "_blank", "noopener");
+        openCustomer(cid);
+      };
+      $("#hShare")?.addEventListener("click", sendHisaab);
+      $("#hOn")?.addEventListener("click", async () => {
+        try { await api(`/api/customers/${cid}/hisaab`, { method: "POST", body: JSON.stringify({ active: true }) }); await sendHisaab(); }
+        catch (e) { toast(e.message); }
+      });
+      $("#hCopy")?.addEventListener("click", async () => {
+        try { const h = await api(`/api/customers/${cid}/hisaab`); await navigator.clipboard.writeText(h.url); toast(t("copied")); }
+        catch { toast(t("copy_fail")); }
+      });
+      $("#hOff")?.addEventListener("click", async () => {
+        if (!confirm(t("hisaab_off_q"))) return;
+        try { await api(`/api/customers/${cid}/hisaab`, { method: "POST", body: JSON.stringify({ active: false }) }); openCustomer(cid); }
+        catch (e) { toast(e.message); }
+      });
       const dlg = $("#custSheet");
       if (!dlg.open) dlg.showModal();
       if (reminderFirst) dlg.querySelector(".wa")?.focus();
@@ -804,6 +883,7 @@
       [t("st_nlu"), f.llm ? `${t("rules_llm")} (${f.llm_model})` : t("rules_only"), f.llm],
     ].map(([k, v, ok]) => `<div>${k}: <b class="${ok ? "ok" : "off"}">${esc(v)}</b></div>`).join("");
     renderProfile();
+    api("/api/prefs").then((p) => { $("#askReceipt").checked = !!p.ask_receipt; }).catch(() => {});
     $("#settingsSheet").showModal();
   });
 
@@ -847,6 +927,10 @@
   [["#handsFree", "handsFree", "bk_handsfree"], ["#speakOn", "speakOn", "bk_speak"], ["#showJson", "showJson", "bk_json"]].forEach(([sel, key, sk]) => {
     const el = $(sel); el.checked = S[key];
     el.addEventListener("change", () => { S[key] = el.checked; store.set(sk, el.checked); $("#debugBox").hidden = !S.showJson; });
+  });
+  $("#askReceipt").addEventListener("change", async (ev) => {
+    try { await api("/api/prefs", { method: "POST", body: JSON.stringify({ ask_receipt: ev.target.checked }) }); }
+    catch (e) { toast(e.message); }
   });
   $("#resetDemo").addEventListener("click", async () => {
     if (!confirm(t("reset_q"))) return;
