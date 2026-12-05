@@ -434,6 +434,25 @@
     else if (a.type === "receipt") addEntryReceipt(a.receipt);
     else if (a.type === "remind_list") { showTab("remind"); highlightReminders(a.customer_ids); }
     else if (a.type === "whatsapp_self") addSelfSummary(a);
+    else if (a.type === "answer") addAnswerTable(a);
+  }
+  // khata se poochho: the spoken answer, and a short table under it (numbers come from the server)
+  function addAnswerTable(a) {
+    if (!a.rows || !a.rows.length) return;
+    const el = document.createElement("div");
+    el.className = "msg bot answer-table";
+    if (a.title) {
+      const h = document.createElement("div"); h.className = "answer-title"; h.textContent = a.title; el.appendChild(h);
+    }
+    const tb = document.createElement("table");
+    a.rows.forEach(([k, v]) => {
+      const tr = document.createElement("tr");
+      const td1 = document.createElement("td"); td1.textContent = k;
+      const td2 = document.createElement("td"); td2.textContent = v; td2.className = "num";
+      tr.append(td1, td2); tb.appendChild(tr);
+    });
+    el.appendChild(tb);
+    $("#chat").appendChild(el); scrollBottom();
   }
 
   // ---------------------------------------------------------------- speech out

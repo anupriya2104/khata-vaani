@@ -13,7 +13,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 
-from . import billing, closing, dates, guard, hisaab, ledger, llm, multi, reminders, vaada
+from . import billing, closing, dates, guard, hisaab, ledger, llm, multi, poochho, reminders, vaada
 from . import lexicon as L
 from .nlu import Parsed, parse
 from .numbers import parse_numbers, valid_phone
@@ -1999,6 +1999,11 @@ def handle_parsed(sess: Session, p: Parsed, text: str, lang: str, customers: lis
     something new): a promise, the counter (bill / stock), several entries, or one entry."""
     if p.intent in ("promise", "promise_query", "promise_cancel"):
         return _vaada_idle(sess, p, text, lang, customers)
+    # khata se poochho: "is hafte kitna udhaar gaya?" (before billing, so "kitni cheeni biki?" is not a sale)
+    asked = poochho.ask(text, customers, lang)
+    if asked is not None:
+        reply, table = asked
+        return _resp(sess, reply, {"type": "answer", **table}, parsed=p)
     shop = _shop_idle(sess, p, text, lang, customers)
     if shop is not None:
         return shop
