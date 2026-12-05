@@ -432,6 +432,15 @@ SUPPORTED_LANGS = ("hi", "en", "ta", "mr", "bn")
 
 
 def handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str | None = None) -> dict:
+    """One turn. 'heard' is the sentence after fixing common speech-recognition slips ("सऊदी" -> "सौ दिए");
+    the app shows it in place of the raw transcript."""
+    heard = L.fix_stt((text or "").strip())
+    out = _handle(sid, heard, lang_hint, reply_lang)
+    out["heard"] = heard
+    return out
+
+
+def _handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str | None = None) -> dict:
     """reply_lang = the shop language picked in the app. When set, every reply is in that language,
     whatever language (or mix) the shopkeeper speaks. Without it, replies follow the detected language."""
     sess = get_session(sid)

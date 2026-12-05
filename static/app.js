@@ -102,6 +102,7 @@
     $("#chat").appendChild(el);
     while ($("#chat").children.length > 30) $("#chat").firstChild.remove();
     scrollBottom();
+    return el;
   }
   function scrollBottom() {
     if (!$("#tab-talk").classList.contains("active")) return;
@@ -372,7 +373,7 @@
     if (S.busy) return;
     stopSpeaking();
     const clean = (text || "").trim();
-    addMsg("user", clean || t("heard_nothing"), { typed: opts.typed });
+    const mine = addMsg("user", clean || t("heard_nothing"), { typed: opts.typed });
     setMic("busy");
     S.busy = true;
     try {
@@ -380,6 +381,8 @@
         method: "POST",
         body: JSON.stringify({ session_id: S.sid, text: clean, lang: S.lang, lang_hint: S.lang }),
       });
+      // speech slips are fixed on the server ("सऊदी" -> "सौ दिए"): show what was understood, not the slip
+      if (!opts.typed && res.heard && res.heard !== clean) mine.textContent = res.heard;
       addMsg("bot", res.reply.text, { reply: res.reply, lang: res.reply.lang });
       renderCard(res);
       $("#parsed").textContent = res.parsed ? JSON.stringify(pickParsed(res.parsed), null, 2) : "—";

@@ -60,7 +60,7 @@ FIELD_AMOUNT = L._n(["rakam", "raqam", "rakkam", "रकम", "रक़म", "a
                      "thogai", "টাকা", "টাকার", "rupaye", "rupees", "रुपये", "दाम", "daam", "price"])
 FIELD_NAME = L._n(["naam", "nam", "नाम", "name", "नाव", "பெயர்", "peyar", "নাম", "grahak", "ग्राहक", "customer", "khata", "खाता"])
 CHANGE_WORDS = L._n(["badlo", "badal", "badlav", "badlaav", "badlna", "badliye", "बदलो", "बदल", "बदलाव", "बदलें", "बदलिए",
-                     "बदलना", "change", "edit", "galat", "ghalat", "गलत", "ग़लत", "wrong", "sahi", "सही", "theek", "ठीक",
+                     "बदलना", "change", "edit", "galat", "ghalat", "गलत", "ग़लत", "wrong",
                      "बदला", "बदला", "மாற்று", "மாத்து", "தப்பு", "বদলাও", "বদল", "ভুল", "बदला", "चुकीचे", "चुकीची", "बदल"])
 FUTURE_OK = L._n(["jama", "जमा", "pay", "pays", "bhare", "bhara", "भरे"])
 PAST_DONE = L._n(["kiye", "kiya", "kie", "किए", "किये", "किया", "diye", "diya", "दिए", "दिया"])
@@ -380,12 +380,14 @@ def parse(text: str, customers: list[dict] | None = None) -> Parsed:
         p.type = "sale"
 
     # "रकम बदलो" / "naam galat hai": which field to change (used while an entry is being read back)
-    if s & CHANGE_WORDS or s & L.WRONG_WORDS:
+    # "sahi" / "theek" alone mean "correct"; only "sahi karo" / "theek karo" asks for a change
+    fix = bool(s & FIX_PAIR[0] and s & FIX_PAIR[1])
+    if s & CHANGE_WORDS or s & L.WRONG_WORDS or fix:
         if s & FIELD_AMOUNT:
             p.change_field = "amount"
         elif s & FIELD_NAME:
             p.change_field = "customer"
-        elif s & CHANGE_WORDS:
+        elif s & CHANGE_WORDS or fix:
             p.change_field = "any"          # just "बदलाव" / "change": ask what to change
     elif len(toks) <= 2 and s & FIELD_AMOUNT:
         p.change_field = "amount"           # the answer to "what to change?": "रकम"
