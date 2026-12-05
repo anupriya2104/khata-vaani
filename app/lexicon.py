@@ -414,9 +414,21 @@ STT_RULES = [
 ]
 
 
+# in a question about the shop ("कितना / कितनी ..."), a few more words are safe to fix
+_ASKING = re.compile(_B + r"(?:कितना|कितनी|कितने|kitna|kitni|kitne|सबसे|sabse)" + _E)
+QUESTION_RULES = [
+    (re.compile(_B + r"बकरी" + _E), "बिक्री"),                       # "आज कितनी बिक्री" heard as "बकरी" (goat)
+    (re.compile(_B + r"(?:बिकरी|बीक्री|बिकी री)" + _E), "बिक्री"),
+    (re.compile(_B + r"उधर(?= (?:गया|गई|गए|दिया|लिया|लिए|हुआ)" + _E + ")"), "उधार"),   # "कितना उधर गया"
+]
+
+
 def fix_stt(text: str) -> str:
     for wrong, right in STT_FIXES.items():
         text = re.sub(_B + re.escape(wrong) + _E, right, text, flags=re.I)
     for pat, rep in STT_RULES:
         text = pat.sub(rep, text)
+    if _ASKING.search(text):
+        for pat, rep in QUESTION_RULES:
+            text = pat.sub(rep, text)
     return text
