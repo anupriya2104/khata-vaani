@@ -79,6 +79,7 @@
     let data = null;
     try { data = await r.json(); } catch { /* non-json */ }
     if (r.status === 401) { location.replace("/login"); throw new Error("login required"); }   // session ended
+    if (r.status === 423) { showLock(); const e = new Error(t("pin_enter")); e.status = 423; throw e; }   // PIN lock
     if (!r.ok) {
       const firstErr = data && data.errors ? Object.values(data.errors)[0] : null;
       const e = new Error(firstErr ? t("pe_" + firstErr) : (data && (data.detail || data.error)) || r.statusText);
@@ -114,6 +115,18 @@
     S.state = res ? res.state : "idle";
     if (!p) { card.innerHTML = ""; return; }
     if (p.kind === "bill") return renderBillCard(p);
+    if (p.kind === "offer_remind") {
+      const d = p.summary;
+      $("#card").innerHTML = `<div class="receipt">${dayCardHTML(d)}
+        <div class="actions"><button class="yes" data-say="haan">📲 ${t("remind_these", { n: d.overdue.length })}</button>
+        <button data-say="mujhe whatsapp karo">${t("wa_me")}</button><button class="no" data-say="nahi">${t("receipt_no")}</button></div></div>`;
+      bindSay($("#card")); scrollBottom(); return;
+    }
+    if (p.kind === "offer_receipt") {
+      $("#card").innerHTML = `<div class="receipt"><div class="body"><div class="asking">${esc(t("receipt_q", { name: p.label }))}</div></div>
+        <div class="actions"><button class="yes" data-say="haan bhejo">${t("receipt_yes")}</button><button class="no" data-say="nahi">${t("receipt_no")}</button></div></div>`;
+      bindSay($("#card")); scrollBottom(); return;
+    }
     if (p.kind === "stock") return renderStockCard(p);
     if (p.kind === "confirm_void") return renderVoidCard(p);
     if (p.kind === "vaada") return renderVaadaCard(p);
@@ -355,6 +368,7 @@
 
   // ---------------------------------------------------------------- send utterance
   async function send(text, opts = {}) {
+    lastInput = Date.now();
     if (S.busy) return;
     stopSpeaking();
     const clean = (text || "").trim();
@@ -414,6 +428,9 @@
     else if (a.type === "show_tab" && a.tab === "remind") showTab("remind");
     else if (a.type === "show_customer") flash("#totalDue");
     else if (a.type === "bill_saved") addReceipt(a.bill);
+    else if (a.type === "receipt") addEntryReceipt(a.receipt);
+    else if (a.type === "remind_list") { showTab("remind"); highlightReminders(a.customer_ids); }
+    else if (a.type === "whatsapp_self") addSelfSummary(a);
   }
 
   // ---------------------------------------------------------------- speech out
@@ -634,8 +651,10 @@
   // ---------------------------------------------------------------- data views
   async function refreshAll(flashIt) {
     try {
-      const [sum, custs, rems, ents, prods, bills] = await Promise.all([api("/api/summary"), api("/api/customers"),
-        api("/api/reminders"), api("/api/entries?limit=80"), api("/api/products"), api("/api/bills?today=true")]);
+      const [sum, custs, rems, ents, prods, bills, qs] = await Promise.all([api("/api/summary"), api("/api/customers"),
+        api("/api/reminders"), api("/api/entries?limit=80"), api("/api/products"), api("/api/bills?today=true"),
+        api("/api/questions")]);
+      renderQuestions(qs);
       S.customers = custs;
       $("#totalDue").textContent = inr(sum.total_outstanding);
       $("#owingCount").textContent = `${sum.customers_owing} ${t("customers_n")}`;
@@ -649,14 +668,100 @@
     } catch (e) { toast(t("load_err") + " " + e.message); }
   }
   function flash(sel) { const el = $(sel); if (!el) return; el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash"); }
+  function markHTML(m) {
+    if (!m) return "";
+    const cls = m === "wrong" ? "mark-wrong" : "mark-ok";
+    return `<div class="mark ${cls}">${t(m === "ok" ? "mark_ok" : m === "wrong" ? "mark_wrong" : "mark_resolved")}</div>`;
+  }
+  function dayCardHTML(d) {
+    const row = (k, v, cls) => `<div class="dc-row"><span>${esc(k)}</span><b class="${cls || ""}">${v}</b></div>`;
+    return `<header><span class="who">🌙 ${t("day_title")}</span><span class="pill">${esc(new Date(d.date).toLocaleDateString("en-IN"))}</span></header>
+      <div class="body day-card">
+        ${row(t("today_given"), inr(d.given), "red")}${row(t("today_recv"), inr(d.received), "green")}
+        ${d.sales.total ? row(t("today_sales"), `${inr(d.sales.total)} <small>(${t("cash")} ${inr(d.sales.cash)} · UPI ${inr(d.sales.upi)} · ${t("udhaar")} ${inr(d.sales.udhaar)})</small>`) : ""}
+        ${row(t("total_due"), inr(d.total_outstanding))}
+        ${d.overdue.length ? `<div class="dc-sub">${t("owing_longest")}</div>` + d.overdue.map((o) => `<div class="dc-row"><span>${esc(o.label)} <small class="muted">${t("days_n", { n: o.days })}</small></span><b class="red">${inr(o.balance)}</b></div>`).join("") : ""}
+        ${d.low_stock.length ? `<div class="dc-sub">${t("low_stock_h")}</div><div class="sub">${d.low_stock.map((x) => esc(x.label)).join(", ")}</div>` : ""}
+        ${d.questions ? `<div class="mark mark-wrong">❓ ${t("questions")}: ${d.questions}</div>` : ""}
+      </div>`;
+  }
+  function highlightReminders(ids) {
+    setTimeout(() => {
+      $$("#remindList .remind-card").forEach((li) => li.classList.remove("hl"));
+      (ids || []).forEach((id) => { const b = document.querySelector(`#remindList [data-rid="${id}"]`); if (b) b.classList.add("hl"); });
+      const first = document.querySelector("#remindList .hl"); if (first) first.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 300);
+  }
+  function addSelfSummary(a) {
+    const el = document.createElement("div");
+    el.className = "msg bot receipt-msg";
+    el.textContent = a.message;
+    const box = document.createElement("div");
+    box.className = "cust-actions";
+    box.innerHTML = `<a class="wa" target="_blank" rel="noopener" href="${esc(a.whatsapp_url)}">${t("wa_me")}</a>`;
+    el.appendChild(box);
+    $("#chat").appendChild(el); scrollBottom();
+  }
+  function addEntryReceipt(r) {
+    const el = document.createElement("div");
+    el.className = "msg bot receipt-msg";
+    el.textContent = r.message;
+    const box = document.createElement("div");
+    box.className = "cust-actions";
+    box.innerHTML = `<a class="wa" target="_blank" rel="noopener" href="${esc(r.whatsapp_url)}">${t("receipt_wa")}</a>
+      <button class="ghost" type="button">${t("copy_link")}</button>`;
+    box.querySelector("button").addEventListener("click", () => {
+      navigator.clipboard && navigator.clipboard.writeText(r.hisaab_url).then(() => toast(t("copied")), () => toast(t("copy_fail")));
+    });
+    el.appendChild(box);
+    $("#chat").appendChild(el); scrollBottom();
+  }
+  function renderQuestions(list) {
+    $("#qCount").textContent = list.length || "";
+    const box = $("#questionBox");
+    if (!list.length) { box.innerHTML = ""; return; }
+    box.innerHTML = `<div class="section-head"><h2>❓ ${t("questions")}</h2></div><ul class="list">` + list.map((q) => {
+      const e = q.entry;
+      return `<li class="row q-card"><div style="flex:1">
+        <div style="display:flex;justify-content:space-between"><span class="name">${esc(q.customer_label)}</span>
+        <span class="amt ${e.effect > 0 ? "due" : "adv"}">${inr(e.amount)}</span></div>
+        <div class="sub">#${e.id} · ${esc(typeLabel(e.type))}${e.item ? " · " + esc(e.item) : ""} · ${when(e.created_at)}</div>
+        <div class="mark mark-wrong">${t("q_said")}${q.note ? `: “${esc(q.note)}”` : ""}</div>
+        <div class="cust-actions"><button class="ghost" data-q="${q.id}" data-a="kept">${t("q_keep")}</button>
+        <button class="ghost danger" data-q="${q.id}" data-a="reversed">${t("q_reverse")}</button>
+        ${e.bill_id ? `<span class="sub">${t("q_bill_note")}</span>` : `<button class="ghost" data-q="${q.id}" data-a="corrected">${t("q_correct")}</button>`}</div>
+      </div></li>`;
+    }).join("") + "</ul>";
+    box.querySelectorAll("[data-q]").forEach((b) => b.addEventListener("click", async () => {
+      const body = { action: b.dataset.a };
+      if (body.action === "corrected") {
+        const v = parseFloat((prompt(t("q_amount")) || "").replace(/[^\d.]/g, ""));
+        if (!(v > 0)) return;
+        body.amount = v;
+      }
+      try { await api(`/api/questions/${b.dataset.q}`, { method: "POST", body: JSON.stringify(body) }); toast(t("q_done")); refreshAll(true); }
+      catch (e) { toast(e.message); }
+    }));
+  }
   function renderCustomers(list) {
     const ul = $("#custList");
     if (!list.length) { ul.innerHTML = `<li class="empty">${t("no_customers")}</li>`; return; }
     ul.innerHTML = list.map((c) => `<li class="row clickable" data-cid="${c.id}">
       <div><div class="name">${esc(c.name)}${c.nickname ? ` <span class="muted">(${esc(c.nickname)})</span>` : ""}${c.verified ? "" : ` <span class="tag-new">${esc(t("new_account"))}</span>`} ${vaadaTag(c.promise)}</div>
-      <div class="sub">${c.phone ? "📱 " + esc(c.phone.slice(0, 5) + " " + c.phone.slice(5)) : t("no_phone")} · ${esc((LANGS.find((x) => x.code === c.lang) || {}).native || c.lang)}${c.last_at ? " · " + when(c.last_at) : ""}</div></div>
+      <div class="sub">${c.phone ? "📱 " + esc(c.phone.slice(0, 5) + " " + c.phone.slice(5)) : `<button class="chip-add" data-addphone="${c.id}">${t("add_phone")}</button>`} · ${esc((LANGS.find((x) => x.code === c.lang) || {}).native || c.lang)}${c.last_at ? " · " + when(c.last_at) : ""}</div></div>
       ${balHTML(c.balance)}</li>`).join("");
-    ul.querySelectorAll("[data-cid]").forEach((li) => li.addEventListener("click", () => openCustomer(+li.dataset.cid)));
+    ul.querySelectorAll("[data-cid]").forEach((li) => li.addEventListener("click", (ev) => {
+      const add = ev.target.closest("[data-addphone]");
+      if (add) return addPhone(+add.dataset.addphone);
+      openCustomer(+li.dataset.cid);
+    }));
+  }
+  async function addPhone(cid) {
+    const v = (prompt(t("phone_prompt"), "") || "").replace(/\D/g, "").slice(-10);
+    if (!v) return;
+    if (!/^[6-9]\d{9}$/.test(v)) return toast(t("phone_bad"));
+    try { await api(`/api/customers/${cid}`, { method: "PATCH", body: JSON.stringify({ phone: v }) }); toast(t("phone_saved")); refreshAll(); }
+    catch (e) { toast(e.message); }
   }
   function renderReminders(list) {
     $("#remindCount").textContent = list.length || "";
@@ -668,7 +773,7 @@
       .filter(Boolean).join("  ·  ");
     const ul = $("#remindList");
     if (!list.length) { ul.innerHTML = `<li class="empty">${t("nobody_owes")}</li>`; return; }
-    ul.innerHTML = list.map((r) => `<li class="row remind-card">
+    ul.innerHTML = list.map((r) => `<li class="row remind-card" data-rid="${r.customer_id}">
       <div style="display:flex;justify-content:space-between"><span class="name">${esc(r.label)}</span>${balHTML(r.balance)}</div>
       ${r.promise ? `<div>${vaadaTag(r.promise)}</div>` : ""}
       <div class="msgprev ${r.lang === "ta" ? "ta" : ""}">${esc(r.message)}</div>
@@ -710,7 +815,7 @@
       const sign = e.effect > 0 ? "+" : e.effect < 0 ? "−" : "";
       return `<li class="row ${cls}${e.bill_id ? " clickable-bill" : ""}" ${e.bill_id ? `data-bill="${e.bill_id}"` : ""}><div>
         <div class="name">#${e.id} · ${esc(e.customer_name || t("cash"))}${e.customer_nickname ? ` (${esc(e.customer_nickname)})` : ""}</div>
-        <div class="sub">${esc(typeLabel(e.type))}${e.quantity != null ? " · " + e.quantity + " " + esc(e.unit || "") : ""}${e.item ? " " + esc(e.item) : ""} · ${when(e.created_at)} ${note ? "· " + note : ""}</div>
+        <div class="sub">${esc(typeLabel(e.type))}${e.quantity != null ? " · " + e.quantity + " " + esc(e.unit || "") : ""}${e.item ? " " + esc(e.item) : ""} · ${when(e.created_at)} ${note ? "· " + note : ""}</div>${markHTML(e.customer_mark)}
         ${e.transcript ? `<div class="quote">“${esc(e.transcript)}”</div>` : ""}</div>
         <span class="amt ${e.effect > 0 ? "due" : e.effect < 0 ? "adv" : "zero"}">${sign}${inr(e.amount)}</span></li>`;
     }).join("");
@@ -864,8 +969,13 @@
           ${c.balance > 0 && r.qr_url ? `<button class="ghost" id="custShare">${t("share_qr")}</button>` : ""}
           <button class="ghost" id="editPhone">${c.phone ? t("change_phone") : t("add_phone")}</button>
         </div>
+        <div class="hisaab-box"><div class="name">🔗 ${t("hisaab")}</div><div class="sub">${t("hisaab_note")}</div>
+          <div class="cust-actions">${d.hisaab.active
+            ? `<button class="ghost" id="hShare">${t("hisaab_share")}</button><button class="ghost" id="hCopy">${t("copy_link")}</button><button class="ghost danger" id="hOff">${t("hisaab_off")}</button>`
+            : d.hisaab.ever ? `<span class="sub">${t("hisaab_is_off")}</span> <button class="ghost" id="hOn">${t("hisaab_on")}</button>`
+            : `<button class="ghost" id="hShare">${t("hisaab_share")}</button>`}</div></div>
         <ul class="list ledger">${d.entries.map((e) => `<li class="row ${e.type === "reversal" ? "reversal" : e.reversed_by ? "reversed" : ""}">
-          <div><div class="name">${esc(typeLabel(e.type))}${e.item ? " · " + esc(e.item) : ""}</div><div class="sub">#${e.id} · ${when(e.created_at)}</div></div>
+          <div><div class="name">${esc(typeLabel(e.type))}${e.item ? " · " + esc(e.item) : ""}</div><div class="sub">#${e.id} · ${when(e.created_at)}</div>${markHTML(e.customer_mark)}</div>
           <span class="amt ${e.effect > 0 ? "due" : e.effect < 0 ? "adv" : "zero"}">${e.effect > 0 ? "+" : e.effect < 0 ? "−" : ""}${inr(e.amount)}</span></li>`).join("") || `<li class="empty">${t("no_entries")}</li>`}</ul>`;
       $("#editPhone").addEventListener("click", async () => {
         const v = (prompt(t("phone_prompt"), c.phone || "") || "").replace(/\D/g, "");
@@ -886,6 +996,26 @@
       $("#vCancel")?.addEventListener("click", async () => {
         if (!confirm(t("v_cancel_q"))) return;
         try { await api(`/api/promises/${d.promise.id}/cancel`, { method: "POST" }); toast(t("v_removed")); openCustomer(cid); refreshAll(); }
+        catch (e) { toast(e.message); }
+      });
+      const sendHisaab = async () => {
+        const h = await api(`/api/customers/${cid}/hisaab`);
+        const msg = t("hisaab_msg", { name: c.name.split(" ")[0], shop: (S.shop && S.shop.shop_name) || $("#shop").textContent, url: h.url });
+        window.open(`https://wa.me/${c.phone ? "91" + c.phone : ""}?text=${encodeURIComponent(msg)}`, "_blank", "noopener");
+        openCustomer(cid);
+      };
+      $("#hShare")?.addEventListener("click", sendHisaab);
+      $("#hOn")?.addEventListener("click", async () => {
+        try { await api(`/api/customers/${cid}/hisaab`, { method: "POST", body: JSON.stringify({ active: true }) }); await sendHisaab(); }
+        catch (e) { toast(e.message); }
+      });
+      $("#hCopy")?.addEventListener("click", async () => {
+        try { const h = await api(`/api/customers/${cid}/hisaab`); await navigator.clipboard.writeText(h.url); toast(t("copied")); }
+        catch { toast(t("copy_fail")); }
+      });
+      $("#hOff")?.addEventListener("click", async () => {
+        if (!confirm(t("hisaab_off_q"))) return;
+        try { await api(`/api/customers/${cid}/hisaab`, { method: "POST", body: JSON.stringify({ active: false }) }); openCustomer(cid); }
         catch (e) { toast(e.message); }
       });
       const dlg = $("#custSheet");
@@ -951,6 +1081,7 @@
     }
   });
   $("#addManual").addEventListener("click", () => openForm(null));
+  $("#closeDay").addEventListener("click", () => { showTab("talk"); send("dukaan band", { typed: true, button: true }); });
 
   // ---------------------------------------------------------------- tabs, chips, settings
   function showTab(name) {
@@ -971,7 +1102,8 @@
       [t("st_tts"), f.server_tts ? "Sarvam Bulbul" : t("browser_voice"), f.server_tts],
       [t("st_nlu"), f.llm ? `${t("rules_llm")} (${f.llm_model})` : t("rules_only"), f.llm],
     ].map(([k, v, ok]) => `<div>${k}: <b class="${ok ? "ok" : "off"}">${esc(v)}</b></div>`).join("");
-    renderProfile();
+    renderProfile(); refreshPinState(); renderInstall();
+    api("/api/prefs").then((p) => { $("#askReceipt").checked = !!p.ask_receipt; }).catch(() => {});
     $("#settingsSheet").showModal();
   });
 
@@ -1047,6 +1179,10 @@
       if (key === "always" && !el.checked) pauseLoop();
     });
   });
+  $("#askReceipt").addEventListener("change", async (ev) => {
+    try { await api("/api/prefs", { method: "POST", body: JSON.stringify({ ask_receipt: ev.target.checked }) }); }
+    catch (e) { toast(e.message); }
+  });
   $("#resetDemo").addEventListener("click", async () => {
     if (!confirm(t("reset_q"))) return;
     try { await api("/api/demo/reset", { method: "POST" }); $("#chat").innerHTML = ""; renderCard(null); refreshAll(true); toast(t("reset_done")); $("#settingsSheet").close(); }
@@ -1093,6 +1229,144 @@
     if (e.code === "Space" && e.target === document.body) { e.preventDefault(); $("#mic").click(); }
   });
 
+  // ---------------------------------------------------------------- PIN lock
+  let lastInput = Date.now(), hiddenAt = 0;
+  const PIN = { mode: null, buf: "", first: "", current: "", next: null, busy: false };
+  ["pointerdown", "keydown", "touchstart"].forEach((ev) => document.addEventListener(ev, () => { lastInput = Date.now(); }, { passive: true }));
+  function pinDots() { $$("#pinDots i").forEach((d, i) => d.classList.toggle("on", i < PIN.buf.length)); }
+  function pinShake(msg) {
+    $("#pinMsg").textContent = msg || "";
+    const d = $("#pinDots"); d.classList.remove("shake"); void d.offsetWidth; d.classList.add("shake");
+    PIN.buf = ""; pinDots();
+  }
+  function pinOpen(mode, title, msg) {
+    PIN.mode = mode; PIN.buf = "";
+    $("#pinTitle").textContent = title; $("#pinMsg").textContent = msg || "";
+    $("#pinCancel").style.visibility = mode === "unlock" ? "hidden" : "visible";
+    $("#pinForgot").hidden = mode !== "unlock";
+    $("#pinShop").textContent = (S.shop && S.shop.shop_name) || "";
+    $("#pinLock").hidden = false; pinDots();
+    if ($("#settingsSheet").open) $("#settingsSheet").close();
+  }
+  function pinClose() { $("#pinLock").hidden = true; PIN.mode = null; PIN.buf = ""; }
+  async function pinPost(path, body) {
+    const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+    let d = {}; try { d = await r.json(); } catch { /* */ }
+    return { ok: r.ok, status: r.status, d };
+  }
+  function pinErr(d) {
+    if (d.error === "pin_wrong") return t("pin_wrong", { n: d.tries_left });
+    if (d.error === "pin_wait") return t("pin_wait", { s: d.wait_seconds });
+    if (d.error === "pin_weak") return t("pin_weak");
+    if (d.error === "pin_logout") { toast(t("pin_logout")); setTimeout(() => location.replace("/login"), 1500); return t("pin_logout"); }
+    return d.error || "error";
+  }
+  let afterUnlock = null;
+  function showLock() {
+    if (PIN.mode === "unlock") return;
+    pinOpen("unlock", t("pin_enter"));
+  }
+  async function pinSubmit(pin) {
+    if (PIN.busy) return;
+    PIN.busy = true;
+    try {
+      if (PIN.mode === "unlock") {
+        const r = await pinPost("/api/pin/unlock", { pin });
+        if (r.ok) { pinClose(); lastInput = Date.now(); if (afterUnlock) { const f = afterUnlock; afterUnlock = null; f(); } else refreshAll(); }
+        else pinShake(pinErr(r.d));
+      } else if (PIN.mode === "current") {
+        PIN.current = pin;
+        if (PIN.next === "remove") {
+          const r = await pinPost("/api/pin/remove", { pin });
+          if (r.ok) { pinClose(); toast(t("pin_removed")); S.pin = { ...S.pin, has_pin: false }; }
+          else pinShake(pinErr(r.d));
+        } else { pinOpen("set1", t("pin_new")); }
+      } else if (PIN.mode === "set1") {
+        PIN.first = pin; pinOpen("set2", t("pin_again"));
+      } else if (PIN.mode === "set2") {
+        if (pin !== PIN.first) { pinOpen("set1", t("pin_new"), t("pin_mismatch")); return; }
+        const r = await pinPost("/api/pin/set", { new_pin: pin, pin: PIN.current });
+        if (r.ok) { pinClose(); toast(t("pin_saved")); S.pin = { ...(S.pin || {}), has_pin: true, locked: false }; lastInput = Date.now(); }
+        else if (r.d.error === "pin_weak" || r.d.error === "pin_format") pinOpen("set1", t("pin_new"), t("pin_weak"));
+        else { const m = pinErr(r.d); pinOpen(S.pin && S.pin.has_pin ? "current" : "set1", S.pin && S.pin.has_pin ? t("pin_current") : t("pin_new"), m); }
+      }
+    } finally { PIN.busy = false; }
+  }
+  $("#pinPad").addEventListener("click", (ev) => {
+    const b = ev.target.closest("button"); if (!b || !PIN.mode) return;
+    if (b.dataset.k === "back") { PIN.buf = PIN.buf.slice(0, -1); return pinDots(); }
+    if (b.dataset.k === "cancel") return pinClose();
+    if (PIN.buf.length >= 4) return;
+    PIN.buf += b.textContent.trim(); pinDots();
+    if (PIN.buf.length === 4) setTimeout(() => pinSubmit(PIN.buf), 120);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (!PIN.mode) return;
+    if (/^\d$/.test(e.key) && PIN.buf.length < 4) { PIN.buf += e.key; pinDots(); if (PIN.buf.length === 4) setTimeout(() => pinSubmit(PIN.buf), 120); }
+    else if (e.key === "Backspace") { PIN.buf = PIN.buf.slice(0, -1); pinDots(); }
+    else if (e.key === "Escape" && PIN.mode !== "unlock") pinClose();
+    e.stopPropagation();
+  }, true);
+  $("#pinForgot").addEventListener("click", async () => {
+    if (!confirm(t("pin_forgot_q"))) return;
+    try { await fetch("/api/auth/logout", { method: "POST" }); } catch { /* */ }
+    location.replace("/login");
+  });
+  async function refreshPinState() {
+    try { S.pin = await api("/api/pin/status"); } catch { return; }
+    const p = S.pin;
+    $("#pinState").textContent = (p.has_pin ? t("pin_on", { m: p.lock_after_minutes }) : t("pin_off")) + (p.per_session ? t("pin_demo") : "");
+    $("#pinSet").hidden = p.has_pin; $("#pinChange").hidden = !p.has_pin; $("#pinRemove").hidden = !p.has_pin; $("#pinLockNow").hidden = !p.has_pin;
+  }
+  $("#pinSet").addEventListener("click", () => { PIN.current = ""; pinOpen("set1", t("pin_new")); });
+  $("#pinChange").addEventListener("click", () => {
+    PIN.next = "change";
+    if (S.pin && S.pin.can_reset) { PIN.current = ""; pinOpen("set1", t("pin_new")); } else pinOpen("current", t("pin_current"));
+  });
+  $("#pinRemove").addEventListener("click", () => { PIN.next = "remove"; pinOpen("current", t("pin_current")); });
+  $("#pinLockNow").addEventListener("click", async () => { await pinPost("/api/pin/lock"); showLock(); });
+  async function lockIfIdle() {
+    if (!S.pin || !S.pin.has_pin || PIN.mode) return;
+    if (Date.now() - lastInput > S.pin.lock_after_minutes * 60000) { await pinPost("/api/pin/lock"); showLock(); }
+  }
+  setInterval(lockIfIdle, 15000);
+  document.addEventListener("visibilitychange", async () => {
+    if (document.hidden) { hiddenAt = Date.now(); return; }
+    if (!S.pin || !S.pin.has_pin) return;
+    if (hiddenAt && Date.now() - hiddenAt > S.pin.lock_after_minutes * 60000) { await pinPost("/api/pin/lock"); showLock(); }
+    else { try { S.pin = await api("/api/pin/status"); if (S.pin.locked) showLock(); } catch { /* */ } }
+  });
+
+  // ---------------------------------------------------------------- install as an app
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => { navigator.serviceWorker.register("/sw.js").catch(() => {}); });
+  }
+  let installEvt = null;
+  const standalone = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  function renderInstall() {
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    $("#installBtn").hidden = !installEvt || standalone();
+    $("#installNote").textContent = standalone() ? t("install_done") : installEvt ? "" : ios ? t("install_ios") : t("install_other");
+  }
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; renderInstall(); });
+  window.addEventListener("appinstalled", () => { installEvt = null; renderInstall(); toast(t("install_done")); });
+  $("#installBtn").addEventListener("click", async () => {
+    if (!installEvt) return;
+    installEvt.prompt();
+    try { await installEvt.userChoice; } catch { /* */ }
+    installEvt = null; renderInstall();
+  });
+  function launchAction() {
+    // home-screen shortcuts: long-press the icon -> "Bolo" opens with the mic, "Dukaan band" closes the day
+    const q = new URLSearchParams(location.search);
+    if (q.has("mic") || q.has("close")) history.replaceState(null, "", "/");
+    if (q.get("close") === "1") return send("dukaan band", { typed: true, button: true });
+    if (q.get("mic") === "1") {
+      $("#mic").classList.add("pulse-hint");
+      try { startListening(); } catch { toast(t("mic_tap")); }
+    }
+  }
+
   // ---------------------------------------------------------------- boot
   (async function init() {
     $("#debugBox").hidden = !S.showJson;
@@ -1109,7 +1383,14 @@
       if (me.lang && me.lang !== S.lang) { S.lang = me.lang; store.set("bk_lang", me.lang); applyI18n(); }
     } catch (e) { if (e.message !== "login required") toast(t("no_connect")); }
     renderEngine();
-    refreshAll();
+    try { S.pin = await api("/api/pin/status"); } catch { /* */ }
+    if (S.pin && S.pin.locked) {
+      afterUnlock = () => { refreshAll(); launchAction(); };
+      showLock();
+    } else {
+      refreshAll();
+      setTimeout(launchAction, 300);
+    }
     if (!S.lang) return openLangPicker(true);   // first visit: the shopkeeper picks a language before anything else
     try { const w = await api(`/api/welcome?lang=${S.lang}`); addMsg("bot", w.text, { reply: w }); } catch { /* */ }
   })();

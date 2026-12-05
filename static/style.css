@@ -360,3 +360,41 @@ button.primary.unusual { background: var(--sindoor); }
 button.yes.alt { background: #1d6b3a; }
 .mname .mq { display: inline-block; margin-top: 2px; padding: 1px 8px; border-radius: 999px; background: var(--haldi-soft);
   color: #7a4b00; font-size: 12px; }
+/* customer hisaab: marks, questions, link box */
+.mark { display: inline-block; margin-top: 4px; font-size: 12px; padding: 1px 8px; border-radius: 8px; }
+.mark-ok { background: var(--green-soft); color: var(--green); }
+.mark-wrong { background: var(--red-soft); color: var(--sindoor); }
+.q-card { border-left: 4px solid var(--sindoor); }
+.hisaab-box { background: #fffdf2; border: 1px dashed rgba(29,39,64,.25); border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
+.hisaab-box .sub { margin-top: 2px; }
+
+/* closing time */
+.close-day { margin: 4px 0 10px; }
+.day-card .dc-row { display: flex; justify-content: space-between; align-items: baseline; padding: 5px 0; border-bottom: 1px dashed rgba(29,39,64,.12); gap: 8px; }
+.day-card .dc-row small { font-weight: 400; color: var(--muted); }
+.day-card .dc-sub { margin-top: 8px; font-size: 13px; font-weight: 700; color: var(--ink-2); }
+.remind-card.hl { outline: 3px solid var(--haldi); }
+.chip-add { border: 1px dashed var(--sindoor); color: var(--sindoor); background: transparent; border-radius: 8px; font: inherit; font-size: 12px; padding: 0 6px; cursor: pointer; }
+
+/* PIN lock */
+.pinlock { position: fixed; inset: 0; z-index: 1000; background: linear-gradient(180deg, #7a1f12, #4a120a); display: flex; align-items: center; justify-content: center; }
+.pinlock[hidden] { display: none; }
+.pin-box { width: 100%; max-width: 360px; padding: 24px 22px; text-align: center; color: #fff; }
+.pin-logo { width: 64px; height: 64px; margin: 0 auto 8px; border-radius: 16px; background: #f6c453; color: #7a1f12; font-size: 40px; font-weight: 800; line-height: 64px; }
+.pin-shop { opacity: .8; font-size: 14px; }
+.pin-box h2 { margin: 8px 0 14px; font-size: 20px; }
+.pin-dots { display: flex; gap: 16px; justify-content: center; margin-bottom: 8px; }
+.pin-dots i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #f6c453; }
+.pin-dots i.on { background: #f6c453; }
+.pin-dots.shake { animation: shake .35s; }
+@keyframes shake { 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
+.pin-msg { min-height: 22px; font-size: 14px; color: #ffd9c2; margin-bottom: 8px; }
+.pin-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.pin-pad button { height: 64px; border-radius: 16px; border: 0; background: rgba(255,255,255,.12); color: #fff; font-size: 26px; font-weight: 700; font-family: inherit; cursor: pointer; }
+.pin-pad button:active { background: rgba(255,255,255,.28); }
+.pin-pad button:disabled { opacity: .4; }
+.pin-pad .pin-alt { font-size: 22px; background: transparent; }
+.pin-forgot { margin-top: 16px; background: none; border: 0; color: #f6c453; font: inherit; text-decoration: underline; cursor: pointer; }
+
+#mic.pulse-hint { animation: micpulse 1.2s ease-in-out 4; }
+@keyframes micpulse { 50% { box-shadow: 0 0 0 14px rgba(200,50,30,.25); } }

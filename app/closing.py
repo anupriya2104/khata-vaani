@@ -1,0 +1,144 @@
+"""'Dukaan band': the day's hisaab at closing time, spoken in the shop's language.
+
+It only reads the ledger, bills and stock; nothing is written. It says what came in and went out today,
+who has owed the longest, what is running low and whether any customer has raised a question, then offers
+to prepare tomorrow's reminders and to send the summary to the shopkeeper's own WhatsApp as a daily record.
+"""
+from __future__ import annotations
+
+from datetime import date, datetime
+from urllib.parse import quote
+
+from . import accounts, hisaab, ledger
+from .dates import today_ist
+from . import lexicon as L
+from .replies import money, qty_text
+from .textnorm import normalize
+
+SHOP_WORDS = L._n(["dukaan", "dukan", "dukaan", "shop", "store", "दुकान", "दूकान", "kadai", "கடை", "দোকান"])
+CLOSE_WORDS = L._n(["band", "bandh", "close", "closing", "closed", "बंद", "moodu", "mooduren", "மூடு", "மூடுறேன்",
+                    "বন্ধ"])
+DAY_WORDS = L._n(["aaj", "aj", "today", "din", "आज", "दिन", "आजचा", "आजचे", "இன்று", "இன்னைக்கு", "আজ", "আজকের"])
+HISAAB_WORDS = L._n(["hisaab", "hisab", "hishab", "summary", "हिसाब", "हिशोब", "हिशेब", "kanakku", "கணக்கு", "হিসাব",
+                     "হিসেব", "report", "रिपोर्ट"])
+SELF_WORDS = L._n(["mujhe", "mujhko", "मुझे", "मला", "எனக்கு", "আমাকে", "me", "myself"])
+
+
+def is_close_request(text: str) -> bool:
+    """'dukaan band', 'aaj ka hisaab', 'kadai moodu', 'আজকের হিসাব' ..."""
+    s = set(normalize(text).split())
+    return bool((s & SHOP_WORDS and s & CLOSE_WORDS) or (s & DAY_WORDS and s & HISAAB_WORDS)
+                or {"day", "close"} <= s or {"closing"} <= s)
+
+
+def wants_self_whatsapp(text: str) -> bool:
+    s = set(normalize(text).split())
+    return bool(s & SELF_WORDS) and bool(s & L._n(["whatsapp", "bhejo", "bhej", "send", "karo", "भेजो", "भेज",
+                                                    "करो", "पाठवा", "அனுப்பு", "পাঠাও"]))
+
+
+def oldest_unpaid_days(cid: int, today: date | None = None) -> int:
+    """Age of the oldest udhaar not yet covered by payments (first in, first out)."""
+    rows = ledger._all("""SELECT type, effect_paise, created_at FROM entries WHERE shop_id = ? AND customer_id = ?
+                          AND effect_paise != 0 ORDER BY id""", (ledger.shop_id(), cid))
+    paid = -sum(r["effect_paise"] for r in rows if r["effect_paise"] < 0)
+    run = 0
+    for r in rows:
+        if r["effect_paise"] > 0:
+            run += r["effect_paise"]
+            if run > paid:
+                d = datetime.fromisoformat(r["created_at"]).date()
+                return max(((today or today_ist()) - d).days, 0)
+    return 0
+
+
+def day_summary() -> dict:
+    s = ledger.summary()
+    sales = ledger.sales_today()
+    owing = [c for c in ledger.list_customers() if c["balance"] > 0]
+    for c in owing:
+        c["days"] = oldest_unpaid_days(c["id"])
+    overdue = sorted(owing, key=lambda c: (-c["days"], -c["balance"]))[:3]
+    low = [p for p in ledger.list_products() if p["low"]]
+    return {
+        "date": today_ist().isoformat(), "entries": s["today_entries"], "given": s["today_given"],
+        "received": s["today_received"], "sales": sales, "total_outstanding": s["total_outstanding"],
+        "customers_owing": s["customers_owing"],
+        "overdue": [{"id": c["id"], "label": c["label"], "balance": c["balance"], "days": c["days"]} for c in overdue],
+        "low_stock": [{"id": p["id"], "label": p["label"], "stock": p["stock"], "unit": p["unit"]} for p in low],
+        "questions": len(hisaab.open_questions()),
+    }
+
+
+TEXT = {
+    "hi": dict(head="आज का हिसाब ({date}):", ent="{n} एंट्री।", money="उधार दिया {g}, पैसे मिले {r}।",
+               sales="बिक्री {t}: नकद {c}, UPI {u}, उधार {d}।", total="कुल बाकी {t}, {n} ग्राहकों पर।",
+               overdue="सबसे पुराना बाकी: {list}।", od="{name} {bal} ({days} दिन)", low="कम स्टॉक: {list}।",
+               q="{n} ग्राहक सवाल बाकी हैं।", ask="कल इन {n} को याद दिलाऊँ?", quiet="आज कोई एंट्री नहीं हुई।"),
+    "en": dict(head="Today's hisaab ({date}):", ent="{n} entries.", money="Udhaar given {g}, received {r}.",
+               sales="Sales {t}: cash {c}, UPI {u}, udhaar {d}.", total="Total due {t} from {n} customers.",
+               overdue="Owing longest: {list}.", od="{name} {bal} ({days} days)", low="Running low: {list}.",
+               q="{n} customer questions are open.", ask="Shall I prepare reminders for these {n} for tomorrow?",
+               quiet="No entries today."),
+    "ta": dict(head="இன்றைய கணக்கு ({date}):", ent="{n} பதிவுகள்.", money="கடன் கொடுத்தது {g}, வந்தது {r}.",
+               sales="விற்பனை {t}: ரொக்கம் {c}, UPI {u}, கடன் {d}.", total="மொத்த மீதி {t}, {n} வாடிக்கையாளர்களிடம்.",
+               overdue="நீண்ட நாள் மீதி: {list}.", od="{name} {bal} ({days} நாள்)", low="குறைந்த சரக்கு: {list}.",
+               q="{n} வாடிக்கையாளர் கேள்விகள் உள்ளன.", ask="நாளை இந்த {n} பேருக்கு நினைவூட்டல் தயார் செய்யவா?",
+               quiet="இன்று பதிவுகள் இல்லை."),
+    "mr": dict(head="आजचा हिशोब ({date}):", ent="{n} नोंदी.", money="उधार दिले {g}, पैसे मिळाले {r}.",
+               sales="विक्री {t}: रोख {c}, UPI {u}, उधार {d}.", total="एकूण बाकी {t}, {n} ग्राहकांकडे.",
+               overdue="सर्वात जुनी बाकी: {list}.", od="{name} {bal} ({days} दिवस)", low="कमी स्टॉक: {list}.",
+               q="{n} ग्राहकांचे प्रश्न बाकी आहेत.", ask="उद्या या {n} जणांना आठवण करून देऊ?", quiet="आज एकही नोंद नाही."),
+    "bn": dict(head="আজকের হিসাব ({date}):", ent="{n}টি এন্ট্রি।", money="ধার দেওয়া {g}, পাওয়া গেছে {r}।",
+               sales="বিক্রি {t}: নগদ {c}, UPI {u}, ধার {d}।", total="মোট বাকি {t}, {n} জন খদ্দেরের কাছে।",
+               overdue="সবচেয়ে পুরনো বাকি: {list}।", od="{name} {bal} ({days} দিন)", low="কম স্টক: {list}।",
+               q="{n}টি গ্রাহকের প্রশ্ন বাকি।", ask="কাল এই {n} জনকে মনে করিয়ে দেব?", quiet="আজ কোনো এন্ট্রি হয়নি।"),
+}
+
+
+def render_summary(d: dict, lang: str, speak: bool = False) -> str:
+    """Display text, or (speak=True) the spoken version without the date and stock numbers."""
+    t = TEXT.get(lang, TEXT["hi"])
+    m = lambda v: money(v, lang, speak)  # noqa: E731
+    sales = d["sales"]
+    parts = [t["head"].format(date=datetime.fromisoformat(d["date"]).strftime("%d/%m"))]
+    if not d["entries"] and not sales["bills"]:
+        parts.append(t["quiet"])
+    else:
+        parts.append(t["ent"].format(n=d["entries"]))
+        if d["given"] or d["received"]:
+            parts.append(t["money"].format(g=m(d["given"]), r=m(d["received"])))
+        if sales["total"]:
+            split = [(k, sales[k]) for k in ("cash", "upi", "udhaar") if sales[k]]
+            line = t["sales"].format(t=m(sales["total"]), c=m(sales["cash"]), u=m(sales["upi"]), d=m(sales["udhaar"]))
+            if len(split) == 1:          # all one way: "Bikri ₹28 (nakad)" is enough
+                head, rest = line.split(":", 1)
+                label = {"cash": rest.split(",")[0], "upi": rest.split(",")[1], "udhaar": rest.split(",")[2]}[split[0][0]]
+                line = f"{head} ({label.strip().rsplit(' ', 1)[0]})" + line[-1]
+            parts.append(line)
+    if d["customers_owing"]:
+        parts.append(t["total"].format(t=m(d["total_outstanding"]), n=d["customers_owing"]))
+    if d["overdue"]:
+        parts.append(t["overdue"].format(list=", ".join(
+            t["od"].format(name=o["label"], bal=m(o["balance"]), days=o["days"]) for o in d["overdue"])))
+    if d["low_stock"]:
+        parts.append(t["low"].format(list=", ".join(
+            p["label"] + ("" if speak else f" ({qty_text(max(p['stock'], 0), p['unit'], lang)})") for p in d["low_stock"][:5])))
+    if d["questions"]:
+        parts.append(t["q"].format(n=d["questions"]))
+    return " ".join(parts[1:] if speak else parts)
+
+
+def ask_line(d: dict, lang: str) -> str:
+    return TEXT.get(lang, TEXT["hi"])["ask"].format(n=len(d["overdue"])) if d["overdue"] else ""
+
+
+def self_whatsapp(d: dict, lang: str) -> dict:
+    """The summary as a WhatsApp message to the shop's own number: a daily record outside the app."""
+    shop = accounts.get_shop(ledger.shop_id()) or {}
+    text = render_summary(d, lang)
+    msg = f"🧾 {shop.get('shop_name', '')}\n" + text.replace(": ", ":\n", 1).replace("। ", "।\n").replace(". ", ".\n")
+    mobile = shop.get("mobile")
+    url = f"https://wa.me/91{mobile}?text={quote(msg)}" if mobile and not shop.get("is_demo") else \
+        f"https://wa.me/?text={quote(msg)}"
+    return {"message": msg, "whatsapp_url": url}

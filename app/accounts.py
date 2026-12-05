@@ -401,7 +401,22 @@ def create_session(sid: int) -> str:
         ledger.db().execute("INSERT INTO sessions(token_hash, shop_id, created_at, expires_at) VALUES (?,?,?,?)",
                             (_hash(f"session:{token}"), sid, _now(), time.time() + SESSION_DAYS * 86400))
         ledger.db().commit()
+    from . import pinlock
+    pinlock.mark_active(_hash(f"session:{token}"))       # a fresh login is an unlocked phone
     return token
+
+
+def session_info(token: str | None) -> dict | None:
+    """Hash and age (seconds) of a live session, for the PIN lock."""
+    if not token or len(token) > 200:
+        return None
+    h = _hash(f"session:{token}")
+    r = ledger._one("SELECT created_at FROM sessions WHERE token_hash = ? AND expires_at > ?", (h, time.time()))
+    if not r:
+        return None
+    from datetime import datetime
+    age = (datetime.now() - datetime.fromisoformat(r[0])).total_seconds()
+    return {"hash": h, "age": age}
 
 
 def shop_for_session(token: str | None) -> dict | None:
@@ -414,6 +429,8 @@ def shop_for_session(token: str | None) -> dict | None:
 
 def end_session(token: str | None) -> None:
     if token:
+        from . import pinlock
+        pinlock.forget(_hash(f"session:{token}"))
         with ledger._lock:
             ledger.db().execute("DELETE FROM sessions WHERE token_hash = ?", (_hash(f"session:{token}"),))
             ledger.db().commit()

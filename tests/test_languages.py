@@ -65,9 +65,8 @@ def test_real_shop_works_end_to_end_in_its_language(lang):
         states.append(r["state"])
         return r
 
-    say(ph["U"])
-    r = say(ph["S"])
-    if r["state"] == "ask_nickname":
+    r = say(ph["U"])                                       # a new customer goes straight to confirm
+    while r["state"] in ("ask_phone", "ask_nickname"):
         r = say(ph["S"])
     assert r["state"] == "confirm"
     assert say(ph["Y"])["changed"]

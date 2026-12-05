@@ -1,6 +1,7 @@
 """Khata Vaani HTTP API + static web app (FastAPI)."""
 from __future__ import annotations
 
+import hashlib
 import html
 import os
 import secrets
@@ -13,7 +14,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import accounts, db, dialog, guard, ledger, llm, reminders, speech, vaada
+from . import accounts, db, dialog, guard, hisaab, ledger, llm, pinlock, reminders, speech, vaada
 from .numbers import valid_phone
 from .replies import money
 
@@ -22,6 +23,8 @@ app = FastAPI(title="Khata Vaani", version="2.0")
 
 # API paths anyone may call without logging in; everything else under /api/ needs a shop session.
 PUBLIC_API = ("/api/health", "/api/auth/", "/api/welcome")
+# signed-in calls that still work while the PIN lock is on: the lock screen itself and the shop's name
+PIN_FREE = ("/api/pin/", "/api/me")
 
 
 def _base_url(request: Request) -> str:
@@ -49,6 +52,12 @@ class ShopSession:
             return await JSONResponse({"error": "login_required"}, status_code=401)(scope, receive, send)
         if path == "/" and not shop:
             return await RedirectResponse("/login", status_code=302)(scope, receive, send)
+        if shop and path.startswith("/api/") and not path.startswith(PUBLIC_API + PIN_FREE):
+            info = accounts.session_info(req.cookies.get(accounts.COOKIE))
+            if info and pinlock.is_locked(shop, info["hash"]):
+                return await JSONResponse({"error": "pin_locked"}, status_code=423)(scope, receive, send)
+            if info:
+                pinlock.mark_active(info["hash"])
         t_shop = ledger.CURRENT_SHOP.set(shop["id"] if shop else ledger.DEMO_SHOP_ID)
         t_base = reminders.BASE_URL.set(_base_url(req))
         try:
@@ -263,6 +272,62 @@ def logout(request: Request):
     return resp
 
 
+# ---------------------------------------------------------------- PIN lock
+class PinIn(BaseModel):
+    pin: str = Field(default="", max_length=8)
+    new_pin: str | None = Field(default=None, max_length=8)
+
+
+def _pin_ctx(request: Request) -> tuple[dict, dict]:
+    shop = _shop(request)
+    info = accounts.session_info(request.cookies.get(accounts.COOKIE))
+    if not shop or not info:
+        raise HTTPException(401, "login_required")
+    return shop, info
+
+
+def _pin_call(fn, request: Request):
+    try:
+        return fn()
+    except pinlock.PinError as e:
+        if e.code == "pin_logout":          # 10 wrong PINs: this phone must log in with OTP again
+            accounts.end_session(request.cookies.get(accounts.COOKIE))
+            resp = JSONResponse({"error": "pin_logout"}, status_code=401)
+            resp.delete_cookie(accounts.COOKIE, path="/")
+            return resp
+        return JSONResponse({"error": e.code, **e.extra}, status_code=e.status)
+
+
+@app.get("/api/pin/status")
+def pin_status(request: Request) -> dict:
+    shop, info = _pin_ctx(request)
+    return pinlock.status(shop, info["hash"], info["age"])
+
+
+@app.post("/api/pin/unlock")
+def pin_unlock(body: PinIn, request: Request):
+    shop, info = _pin_ctx(request)
+    return _pin_call(lambda: pinlock.unlock(shop, info["hash"], body.pin), request)
+
+
+@app.post("/api/pin/set")
+def pin_set(body: PinIn, request: Request):
+    shop, info = _pin_ctx(request)
+    return _pin_call(lambda: pinlock.set_pin(shop, info["hash"], body.new_pin or "", body.pin or None, info["age"]), request)
+
+
+@app.post("/api/pin/remove")
+def pin_remove(body: PinIn, request: Request):
+    shop, info = _pin_ctx(request)
+    return _pin_call(lambda: pinlock.remove_pin(shop, info["hash"], body.pin), request)
+
+
+@app.post("/api/pin/lock")
+def pin_lock(request: Request) -> dict:
+    _, info = _pin_ctx(request)
+    return pinlock.lock_now(info["hash"])
+
+
 @app.get("/api/auth/upi-qr.png")
 def upi_qr_preview(upi: str, name: str = "") -> Response:
     """Live QR preview while the shopkeeper types their UPI ID on the sign-up form."""
@@ -363,6 +428,7 @@ def summary() -> dict:
     s = ledger.summary()
     s["sales"] = ledger.sales_today()
     s["low_stock"] = sum(1 for p in ledger.list_products() if p["low"])
+    s["questions"] = len(hisaab.open_questions())
     return s
 
 
@@ -443,7 +509,8 @@ def customer(cid: int) -> dict:
     if not c:
         raise HTTPException(404, "customer not found")
     a = vaada.active(cid)
-    return {"customer": c, "entries": ledger.list_entries(cid, 200), "reminder": reminders.draft(c),
+    return {"customer": c, "entries": _marked(ledger.list_entries(cid, 200)), "reminder": reminders.draft(c),
+            "hisaab": hisaab.status(cid, reminders.base_url()),
             "promise": a, "promise_record": vaada.record(cid),
             "promises": [p for p in vaada.for_customer(cid) if p["status"] not in ("replaced",)][-10:]}
 
@@ -483,6 +550,87 @@ def cancel_promise(pid: int) -> dict:
         raise HTTPException(409, str(e))
 
 
+def _marked(rows: list[dict]) -> list[dict]:
+    """Add what the customer said about each entry: ok / wrong / resolved."""
+    marks = hisaab.entry_marks([r["id"] for r in rows])
+    for r in rows:
+        r["customer_mark"] = marks.get(r["id"])
+    return rows
+
+
+class HisaabToggle(BaseModel):
+    active: bool
+
+
+@app.get("/api/customers/{cid}/hisaab")
+def hisaab_link(cid: int) -> dict:
+    if not ledger.get_customer(cid):
+        raise HTTPException(404, "customer not found")
+    return {"active": True, "url": hisaab.link_for(cid, reminders.base_url())}
+
+
+@app.post("/api/customers/{cid}/hisaab")
+def hisaab_toggle(cid: int, body: HisaabToggle) -> dict:
+    """Turn the customer's link off, or on again with a fresh address."""
+    try:
+        return hisaab.turn_on(cid, reminders.base_url()) if body.active else hisaab.turn_off(cid)
+    except ValueError:
+        raise HTTPException(404, "customer not found")
+
+
+class ShopPrefs(BaseModel):
+    ask_receipt: bool
+
+
+@app.get("/api/prefs")
+def get_prefs() -> dict:
+    return {"ask_receipt": dialog.ask_receipt_on()}
+
+
+@app.post("/api/prefs")
+def set_prefs(body: ShopPrefs) -> dict:
+    dialog.set_ask_receipt(body.ask_receipt)
+    return {"ask_receipt": dialog.ask_receipt_on()}
+
+
+@app.get("/api/day-close")
+def day_close(lang: str = "hi") -> dict:
+    """The closing summary for the button (the same numbers 'dukaan band' speaks)."""
+    from . import closing
+    lang = lang if lang in closing.TEXT else "hi"
+    d = closing.day_summary()
+    return {"summary": d, "text": closing.render_summary(d, lang), "self": closing.self_whatsapp(d, lang)}
+
+
+@app.get("/api/entries/{eid}/receipt")
+def entry_receipt(eid: int) -> dict:
+    try:
+        return hisaab.receipt(eid, reminders.base_url())
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+
+
+class Resolve(BaseModel):
+    action: str = Field(pattern="^(kept|reversed|corrected)$")
+    amount: float | None = Field(default=None, gt=0, lt=10_000_000)
+
+
+@app.get("/api/questions")
+def questions() -> list[dict]:
+    """Entries a customer marked 'galat hai' that the shopkeeper has not handled yet."""
+    return hisaab.open_questions()
+
+
+@app.post("/api/questions/{fid}")
+def resolve_question(fid: int, body: Resolve) -> dict:
+    try:
+        return hisaab.resolve(fid, body.action, body.amount)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+
+
 @app.patch("/api/customers/{cid}")
 def update_contact(cid: int, body: ContactIn) -> dict:
     if body.phone and not valid_phone(body.phone):
@@ -495,7 +643,7 @@ def update_contact(cid: int, body: ContactIn) -> dict:
 
 @app.get("/api/entries")
 def entries(limit: int = 100) -> list[dict]:
-    return ledger.list_entries(limit=min(max(limit, 1), 500))
+    return _marked(ledger.list_entries(limit=min(max(limit, 1), 500)))
 
 
 @app.post("/api/entries")
@@ -642,16 +790,253 @@ def pay_qr(token: str) -> Response:
     return Response(accounts.qr_png(p["uri"]), media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
+# ---------------------------------------------------------------- the customer's own hisaab page
+H_TEXT = {
+    "hi": dict(hello="नमस्ते {name} जी", due="आपका बाकी", adv="आपका एडवांस जमा", zero="कुछ बाकी नहीं 🙏",
+               pay="UPI से चुकाएं", entries="आपकी एंट्री (पिछली {n})", udhaar="उधार", jama="जमा", cash="नकद खरीद",
+               cancelled="रद्द", items="सामान देखें", ok="✓ सही है", wrong="✗ गलत है",
+               wrong_ph="क्या गलत है? (ज़रूरी नहीं) जैसे: मैंने 150 का ही लिया था", send="भेजें",
+               said_ok="✓ आपने सही बताया", said_wrong="⚠ आपने गलत बताया — दुकानदार देखेंगे",
+               kept="दुकानदार ने एंट्री जाँची, वही रखी", fixed="✓ दुकानदार ने ठीक कर दिया",
+               private="यह पेज सिर्फ़ आपके लिए है। लिंक किसी और को न भेजें।",
+               thanks_ok="धन्यवाद! आपने एंट्री सही बताई।", thanks_wrong="धन्यवाद! दुकानदार को आपका सवाल भेज दिया गया है।",
+               notfound="यह लिंक नहीं मिला या दुकानदार ने बंद कर दिया है।", limit="बहुत बार जवाब दिया गया। कल फिर कोशिश करें।",
+               empty="अभी कोई एंट्री नहीं है।", demo="डेमो दुकान: यह असली खाता नहीं है।", other="English"),
+    "en": dict(hello="Namaste {name} ji", due="You owe", adv="Your advance", zero="Nothing due 🙏",
+               pay="Pay by UPI", entries="Your entries (last {n})", udhaar="Udhaar", jama="Paid", cash="Cash purchase",
+               cancelled="cancelled", items="See items", ok="✓ Correct", wrong="✗ Wrong",
+               wrong_ph="What is wrong? (optional) e.g. I took only 150", send="Send",
+               said_ok="✓ You marked this correct", said_wrong="⚠ You marked this wrong — the shop will check",
+               kept="The shop checked and kept this entry", fixed="✓ The shop corrected this",
+               private="This page is only for you. Please don't forward the link.",
+               thanks_ok="Thank you! You marked the entry correct.", thanks_wrong="Thank you! Your question was sent to the shop.",
+               notfound="This link was not found or the shop has turned it off.", limit="Too many answers. Please try again tomorrow.",
+               empty="No entries yet.", demo="Demo shop: this is not a real account.", other="हिंदी"),
+    "ta": dict(hello="வணக்கம் {name}", due="உங்கள் மீதி", adv="உங்கள் முன்பணம்", zero="மீதி இல்லை 🙏",
+               pay="UPI மூலம் செலுத்துங்கள்", entries="உங்கள் பதிவுகள் (கடைசி {n})", udhaar="கடன்", jama="வரவு",
+               cash="ரொக்க வாங்குதல்", cancelled="ரத்து", items="பொருட்கள்", ok="✓ சரி", wrong="✗ தவறு",
+               wrong_ph="என்ன தவறு? (விருப்பம்) உதா: நான் 150 தான் வாங்கினேன்", send="அனுப்பு",
+               said_ok="✓ நீங்கள் சரி என்றீர்கள்", said_wrong="⚠ நீங்கள் தவறு என்றீர்கள் — கடைக்காரர் பார்ப்பார்",
+               kept="கடைக்காரர் சரிபார்த்து அப்படியே வைத்தார்", fixed="✓ கடைக்காரர் திருத்தினார்",
+               private="இந்தப் பக்கம் உங்களுக்கு மட்டும். இணைப்பை யாருக்கும் அனுப்ப வேண்டாம்.",
+               thanks_ok="நன்றி! பதிவு சரி என்று சொன்னீர்கள்.", thanks_wrong="நன்றி! உங்கள் கேள்வி கடைக்கு அனுப்பப்பட்டது.",
+               notfound="இந்த இணைப்பு இல்லை அல்லது கடைக்காரர் நிறுத்திவிட்டார்.", limit="அதிக முறை பதில். நாளை முயற்சிக்கவும்.",
+               empty="இன்னும் பதிவுகள் இல்லை.", demo="டெமோ கடை: இது உண்மையான கணக்கு அல்ல.", other="English"),
+    "mr": dict(hello="नमस्कार {name}", due="तुमची बाकी", adv="तुमचे आगाऊ जमा", zero="काही बाकी नाही 🙏",
+               pay="UPI ने भरा", entries="तुमच्या नोंदी (शेवटच्या {n})", udhaar="उधार", jama="जमा", cash="रोख खरेदी",
+               cancelled="रद्द", items="सामान पहा", ok="✓ बरोबर", wrong="✗ चूक",
+               wrong_ph="काय चूक आहे? (ऐच्छिक) उदा: मी फक्त 150 चे घेतले", send="पाठवा",
+               said_ok="✓ तुम्ही बरोबर सांगितले", said_wrong="⚠ तुम्ही चूक सांगितली — दुकानदार पाहतील",
+               kept="दुकानदाराने तपासून नोंद तशीच ठेवली", fixed="✓ दुकानदाराने दुरुस्त केले",
+               private="हे पान फक्त तुमच्यासाठी आहे. लिंक कोणालाही पाठवू नका.",
+               thanks_ok="धन्यवाद! तुम्ही नोंद बरोबर सांगितली.", thanks_wrong="धन्यवाद! तुमचा प्रश्न दुकानदाराला पाठवला.",
+               notfound="ही लिंक सापडली नाही किंवा दुकानदाराने बंद केली आहे.", limit="खूप वेळा उत्तर दिले. उद्या पुन्हा प्रयत्न करा.",
+               empty="अजून नोंदी नाहीत.", demo="डेमो दुकान: हे खरे खाते नाही.", other="English"),
+    "bn": dict(hello="নমস্কার {name}", due="আপনার বাকি", adv="আপনার অগ্রিম জমা", zero="কিছু বাকি নেই 🙏",
+               pay="UPI দিয়ে দিন", entries="আপনার হিসাব (শেষ {n}টি)", udhaar="ধার", jama="জমা", cash="নগদ কেনা",
+               cancelled="বাতিল", items="জিনিস দেখুন", ok="✓ ঠিক আছে", wrong="✗ ভুল",
+               wrong_ph="কী ভুল? (ঐচ্ছিক) যেমন: আমি শুধু 150-এর নিয়েছিলাম", send="পাঠান",
+               said_ok="✓ আপনি ঠিক বলেছেন", said_wrong="⚠ আপনি ভুল বলেছেন — দোকানদার দেখবেন",
+               kept="দোকানদার দেখে এন্ট্রি রেখেছেন", fixed="✓ দোকানদার ঠিক করেছেন",
+               private="এই পাতা শুধু আপনার জন্য। লিংক কাউকে পাঠাবেন না।",
+               thanks_ok="ধন্যবাদ! আপনি এন্ট্রি ঠিক বলেছেন।", thanks_wrong="ধন্যবাদ! আপনার প্রশ্ন দোকানে পাঠানো হয়েছে।",
+               notfound="এই লিংক পাওয়া যায়নি বা দোকানদার বন্ধ করেছেন।", limit="অনেকবার উত্তর দেওয়া হয়েছে। কাল আবার চেষ্টা করুন।",
+               empty="এখনও কোনো এন্ট্রি নেই।", demo="ডেমো দোকান: এটা আসল খাতা নয়।", other="English"),
+}
+
+H_LANG_NAME = {"hi": "हिंदी", "en": "English", "ta": "தமிழ்", "mr": "मराठी", "bn": "বাংলা"}
+
+_H_CSS = """
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,'Noto Sans Devanagari','Noto Sans Tamil','Noto Sans Bengali',sans-serif;background:#FBF6EE;color:#3B1410}
+main{max-width:460px;margin:0 auto;padding:18px 16px 40px}
+.top{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:#6B5048}
+.top a{color:#A0521D}
+h1{font-size:21px;margin:10px 0 2px}.hello{font-size:15px;color:#6B5048}
+.bal{margin:14px 0;background:#fff;border-radius:16px;padding:16px;box-shadow:0 2px 12px rgba(59,20,16,.10);text-align:center}
+.bal small{display:block;font-size:14px;color:#6B5048}.bal b{font-size:40px;font-weight:800}
+.due b{color:#B3261E}.adv b{color:#1F7A4D}
+.btn{display:block;text-align:center;margin-top:12px;padding:14px;border-radius:12px;font-size:17px;font-weight:700;text-decoration:none;border:0;width:100%;cursor:pointer;font-family:inherit}
+.pay{background:#1F7A4D;color:#fff}
+h2{font-size:16px;margin:20px 0 8px}
+.e{background:#fff;border-radius:14px;padding:12px 14px;margin:0 0 10px;box-shadow:0 1px 6px rgba(59,20,16,.08)}
+.e.x{opacity:.55}.e.x .amt{text-decoration:line-through}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.kind{font-weight:700}.kind.u{color:#B3261E}.kind.j{color:#1F7A4D}.date{font-size:13px;color:#6B5048}
+.amt{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums}
+.item{font-size:14px;color:#6B5048;margin-top:2px}
+details{margin-top:6px;font-size:14px}summary{cursor:pointer;color:#A0521D}
+.lines div{display:flex;justify-content:space-between;border-bottom:1px dashed #e5d8c4;padding:3px 0}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.acts form{flex:1;margin:0}.acts button,.acts summary{width:100%}
+.okb{background:#E6F3EC;color:#1F7A4D;border:1px solid #9CCDB2;padding:10px;border-radius:10px;font-size:15px;font-weight:700;font-family:inherit;cursor:pointer}
+.wrb{background:#FCE3D6;color:#B3261E;border:1px solid #F0B39A;padding:10px;border-radius:10px;font-size:15px;font-weight:700;list-style:none;text-align:center}
+.wrb::-webkit-details-marker{display:none}
+.wrongbox{flex:1}.wrongbox[open]{flex-basis:100%}
+textarea{width:100%;box-sizing:border-box;margin-top:8px;border-radius:10px;border:1px solid #d9c6ad;padding:8px;font:inherit;font-size:15px}
+.send{background:#B3261E;color:#fff;margin-top:6px;padding:10px}
+.st{margin-top:8px;font-size:14px;padding:6px 10px;border-radius:8px;background:#F3E7D3}
+.st.ok{background:#E6F3EC;color:#1F7A4D}.st.w{background:#FCE3D6;color:#B3261E}
+.flash{background:#E6F3EC;color:#1F7A4D;border-radius:12px;padding:10px 12px;margin:10px 0;font-weight:600}
+.note{font-size:13px;color:#6B5048;text-align:center;margin-top:18px;line-height:1.5}
+.warn{background:#FCE3D6;border-radius:12px;padding:10px;font-size:14px;margin-top:10px;text-align:center}
+footer{margin-top:20px;font-size:12px;color:#8A6B60;text-align:center}
+"""
+
+
+def _h_page(body: str, title: str, lang: str, status: int = 200) -> HTMLResponse:
+    page = f"""<!DOCTYPE html><html lang="{lang}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer"><title>{html.escape(title)}</title><style>{_H_CSS}</style></head>
+<body><main>{body}<footer>खाता वाणी · Khata Vaani</footer></main></body></html>"""
+    return HTMLResponse(page, status_code=status, headers={
+        "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer",
+        "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff"})
+
+
+def _h_lang(d: dict, lang: str | None) -> str:
+    return lang if lang in H_TEXT else d["lang"]
+
+
+@app.get("/h/{token}", response_class=HTMLResponse)
+def hisaab_page(token: str, lang: str | None = None, done: str | None = None) -> HTMLResponse:
+    d = hisaab.page_data(token)
+    if not d:
+        return _h_page(f"<h1>Khata Vaani</h1><p class='note'>{H_TEXT['hi']['notfound']}<br>{H_TEXT['en']['notfound']}</p>",
+                       "Khata Vaani", "hi", 404)
+    L = _h_lang(d, lang)
+    t = H_TEXT[L]
+    e = html.escape
+    other = "en" if L != "en" else (d["lang"] if d["lang"] != "en" else "hi")
+    bal = d["balance"]
+    if bal > 0:
+        bal_html = f"<div class='bal due'><small>{t['due']}</small><b>{e(money(bal, 'en'))}</b>"
+        if d["pay_path"]:
+            bal_html += f"<a class='btn pay' href='{e(d['pay_path'])}'>{t['pay']}</a>"
+        bal_html += "</div>"
+    elif bal < 0:
+        bal_html = f"<div class='bal adv'><small>{t['adv']}</small><b>{e(money(-bal, 'en'))}</b></div>"
+    else:
+        bal_html = f"<div class='bal'><b style='font-size:22px'>{t['zero']}</b></div>"
+    flash = ""
+    if done in ("ok", "wrong"):
+        flash = f"<div class='flash'>{t['thanks_ok'] if done == 'ok' else t['thanks_wrong']}</div>"
+    elif done == "limit":
+        flash = f"<div class='warn'>{t['limit']}</div>"
+    cards = []
+    for x in d["entries"]:
+        kind, cls = {"credit_given": (t["udhaar"], "u"), "credit_received": (t["jama"], "j")}.get(x["type"], (t["cash"], ""))
+        lines = ""
+        if x["lines"]:
+            lines = "<details><summary>" + t["items"] + "</summary><div class='lines'>" + "".join(
+                f"<div><span>{e(l['name'])}{' × ' + format(l['qty'], 'g') if l['qty'] else ''}</span>"
+                f"<span>{e(money(l['amount'], 'en'))}</span></div>" for l in x["lines"]) + "</div></details>"
+        item = f"<div class='item'>{e(x['item'])}</div>" if x["item"] else ""
+        if x["cancelled"]:
+            state = f"<div class='st'>{t['cancelled']}</div>"
+        elif x["resolution"] == "kept":
+            state = f"<div class='st'>{t['kept']}</div>"
+        elif x["resolution"]:
+            state = f"<div class='st ok'>{t['fixed']}</div>"
+        else:
+            said = ""
+            if x["verdict"] == "ok":
+                said = f"<div class='st ok'>{t['said_ok']}</div>"
+            elif x["verdict"] == "wrong":
+                said = f"<div class='st w'>{t['said_wrong']}{(': “' + e(x['note']) + '”') if x['note'] else ''}</div>"
+            act = f"/h/{e(token)}/e/{x['id']}?lang={L}"
+            state = said + f"""<div class="acts">
+<form method="post" action="{act}"><input type="hidden" name="verdict" value="ok"><button class="okb" type="submit">{t['ok']}</button></form>
+<details class="wrongbox"><summary class="wrb">{t['wrong']}</summary>
+<form method="post" action="{act}"><input type="hidden" name="verdict" value="wrong">
+<textarea name="note" maxlength="200" rows="2" placeholder="{e(t['wrong_ph'])}"></textarea>
+<button class="btn send" type="submit">{t['send']}</button></form></details></div>"""
+        cards.append(f"""<div class="e{' x' if x['cancelled'] else ''}" id="e{x['id']}"><div class="row">
+<span><span class="kind {cls}">{kind}</span> <span class="date">· {e(x['date'])}</span></span>
+<span class="amt">{e(money(x['amount'], 'en'))}</span></div>{item}{lines}{state}</div>""")
+    body = f"""<div class="top"><span>🔒 {t['private'].split('.')[0].split('।')[0]}</span><a href="?lang={other}">{H_LANG_NAME[other]}</a></div>
+<h1>{e(d['shop_name'])}</h1><div class="hello">{e(t['hello'].format(name=d['name']))}</div>{flash}{bal_html}
+<h2>{t['entries'].format(n=len(d['entries']))}</h2>{''.join(cards) or '<p class=note>' + t['empty'] + '</p>'}
+{f"<div class='warn'>{t['demo']}</div>" if d['is_demo'] else ''}<p class="note">{t['private']}</p>"""
+    return _h_page(body, d["shop_name"], L)
+
+
+@app.post("/h/{token}/e/{eid}")
+async def hisaab_feedback(token: str, eid: int, request: Request, lang: str | None = None):
+    form = await request.form()
+    verdict = str(form.get("verdict", ""))
+    note = str(form.get("note", ""))[:400]
+    q = f"lang={lang}&" if lang in H_TEXT else ""
+    try:
+        hisaab.give_feedback(token, eid, verdict, note)
+        done = verdict
+    except PermissionError:
+        done = "limit"
+    except (LookupError, ValueError):
+        return RedirectResponse(f"/h/{token}?{q}", status_code=303)
+    return RedirectResponse(f"/h/{token}?{q}done={done}#e{eid}", status_code=303)
+
+
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
+@app.get("/manifest.webmanifest")
+def manifest() -> Response:
+    data = {
+        "name": "Khata Vaani — खाता वाणी", "short_name": "Khata Vaani", "id": "/", "start_url": "/?src=app",
+        "scope": "/", "display": "standalone", "orientation": "portrait", "background_color": "#FBF6EE",
+        "theme_color": "#7a1f12", "lang": "hi", "dir": "ltr", "categories": ["business", "finance", "productivity"],
+        "description": "Voice khata for kirana shops: udhaar, bills and stock by speaking.",
+        "icons": [
+            {"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+            {"src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+            {"src": "/static/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+        ],
+        "shortcuts": [
+            {"name": "बोलो — Speak", "short_name": "बोलो", "url": "/?mic=1",
+             "description": "Open straight to the microphone",
+             "icons": [{"src": "/static/icons/mic-96.png", "sizes": "96x96", "type": "image/png"}]},
+            {"name": "दुकान बंद — Close shop", "short_name": "दुकान बंद", "url": "/?close=1",
+             "icons": [{"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png"}]},
+        ],
+    }
+    import json
+    return Response(json.dumps(data, ensure_ascii=False), media_type="application/manifest+json",
+                    headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/sw.js")
+def service_worker() -> FileResponse:
+    return FileResponse(STATIC / "sw.js", media_type="text/javascript",
+                        headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
+
+
 @app.get("/login")
-def login_page() -> FileResponse:
-    return FileResponse(STATIC / "login.html")
+def login_page() -> Response:
+    return _page("login.html")
 
 
 @app.get("/")
-def index() -> FileResponse:
-    return FileResponse(STATIC / "index.html")
+def index() -> Response:
+    return _page("index.html")
+
+
+def _asset_version() -> str:
+    """A short fingerprint of the app's code and styles. Pages link /static/app.js?v=<this>, so after every
+    update phones load the new files at once instead of a stale copy from the browser cache."""
+    h = hashlib.sha256()
+    for name in ("style.css", "login.css", "i18n.js", "app.js", "login.js"):
+        p = STATIC / name
+        if p.exists():
+            h.update(p.read_bytes())
+    return h.hexdigest()[:10]
+
+
+ASSET_V = _asset_version()
+
+
+def _page(name: str) -> Response:
+    html_text = (STATIC / name).read_text(encoding="utf-8").replace("__V__", ASSET_V)
+    return Response(html_text, media_type="text/html; charset=utf-8", headers={"Cache-Control": "no-cache"})
 
 

@@ -22,6 +22,8 @@ def _wipe_real_shops():
             ledger.db().execute(f"DELETE FROM {t}")
         ledger.db().commit()
     ledger.force_delete([
+        "DELETE FROM feedback_resolutions WHERE shop_id != 1", "DELETE FROM entry_feedback WHERE shop_id != 1",
+        "DELETE FROM hisaab_links WHERE shop_id != 1",
         "DELETE FROM promise_cancels WHERE promise_id IN (SELECT id FROM promises WHERE shop_id != 1)",
         "DELETE FROM promises WHERE shop_id != 1",
         "DELETE FROM stock_moves WHERE shop_id != 1",
@@ -190,7 +192,7 @@ def test_two_shops_never_see_each_other():
     assert b.post("/api/entries", json={"type": "credit_given", "amount": 10, "customer_id": munna}).status_code == 404
     # voice entries are also kept apart
     r = b.post("/api/utterance", json={"session_id": "s1", "text": "Munna ko 200 ka udhaar", "lang": "hi"}).json()
-    assert r["state"] == "ask_phone"          # in shop B, Munna is a new customer
+    assert r["pending"]["entry"]["new_customer"]["name"] == "Munna"     # in shop B, Munna is a new customer
     assert b.get("/api/summary").json()["total_outstanding"] == 0
     assert a.get("/api/summary").json()["total_outstanding"] == 150
 

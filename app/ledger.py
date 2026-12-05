@@ -70,6 +70,14 @@ CREATE TABLE IF NOT EXISTS pay_links (
     created_at   TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS pin_locks (
+    scope        TEXT PRIMARY KEY,
+    pin_hash     TEXT NOT NULL,
+    salt         TEXT NOT NULL,
+    fails        INTEGER NOT NULL DEFAULT 0,
+    wait_until   REAL NOT NULL DEFAULT 0,
+    updated_at   TEXT NOT NULL
+);
 """
 
 SCHEMA = """
@@ -211,7 +219,44 @@ CREATE TRIGGER IF NOT EXISTS pcancels_no_delete BEFORE DELETE ON promise_cancels
 BEGIN SELECT RAISE(ABORT, 'promises are append-only'); END;
 """
 
-SCHEMA = SCHEMA + STOCK_SCHEMA + PROMISE_SCHEMA
+
+HISAAB_SCHEMA = """
+CREATE TABLE IF NOT EXISTS hisaab_links (
+    token        TEXT PRIMARY KEY,           -- unguessable; the customer's only key to their page
+    shop_id      INTEGER NOT NULL REFERENCES shops(id),
+    customer_id  INTEGER NOT NULL REFERENCES customers(id),
+    created_at   TEXT NOT NULL,
+    revoked_at   TEXT                        -- the shopkeeper turned this link off
+);
+CREATE INDEX IF NOT EXISTS idx_hisaab_customer ON hisaab_links(shop_id, customer_id);
+CREATE TABLE IF NOT EXISTS entry_feedback (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    shop_id      INTEGER NOT NULL REFERENCES shops(id),
+    entry_id     INTEGER NOT NULL REFERENCES entries(id),
+    customer_id  INTEGER NOT NULL REFERENCES customers(id),
+    verdict      TEXT NOT NULL CHECK (verdict IN ('ok','wrong')),   -- "sahi hai" / "galat hai"
+    note         TEXT,
+    created_at   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_feedback_entry ON entry_feedback(shop_id, entry_id);
+CREATE TABLE IF NOT EXISTS feedback_resolutions (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    shop_id      INTEGER NOT NULL REFERENCES shops(id),
+    feedback_id  INTEGER NOT NULL UNIQUE REFERENCES entry_feedback(id),
+    action       TEXT NOT NULL CHECK (action IN ('kept','reversed','corrected')),
+    new_entry_id INTEGER REFERENCES entries(id),
+    created_at   TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS feedback_no_update BEFORE UPDATE ON entry_feedback
+BEGIN SELECT RAISE(ABORT, 'customer feedback is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS feedback_no_delete BEFORE DELETE ON entry_feedback
+BEGIN SELECT RAISE(ABORT, 'customer feedback is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS resolutions_no_update BEFORE UPDATE ON feedback_resolutions
+BEGIN SELECT RAISE(ABORT, 'customer feedback is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS resolutions_no_delete BEFORE DELETE ON feedback_resolutions
+BEGIN SELECT RAISE(ABORT, 'customer feedback is append-only'); END;
+"""
+SCHEMA = SCHEMA + STOCK_SCHEMA + HISAAB_SCHEMA + PROMISE_SCHEMA
 
 EFFECT_SIGN = {"credit_given": 1, "credit_received": -1, "sale": 0}
 
@@ -366,10 +411,14 @@ def reset_demo(target_shop: int = DEMO_SHOP_ID) -> None:
             raise PermissionError("only the demo shop can be reset")
         s = int(target_shop)
         conn.execute("DELETE FROM pay_links WHERE shop_id = ?", (s,))
+        conn.execute("DELETE FROM hisaab_links WHERE shop_id = ?", (s,))
+        conn.execute("DELETE FROM app_settings WHERE key LIKE ?", (f"shop:{s}:%",))
         conn.commit()
-        # Ledger, bills, stock and promises are append-only: only the demo shop's own rows are
-        # deleted, in one transaction, with the no-delete rule lifted for these statements alone.
+        # Ledger, bills, stock, promises and customer feedback are append-only: only the demo shop's own
+        # rows are deleted, in one transaction, with the no-delete rule lifted for these statements alone.
         force_delete([
+            f"DELETE FROM feedback_resolutions WHERE shop_id = {s}",
+            f"DELETE FROM entry_feedback WHERE shop_id = {s}",
             f"DELETE FROM promise_cancels WHERE promise_id IN (SELECT id FROM promises WHERE shop_id = {s})",
             f"DELETE FROM promises WHERE shop_id = {s}",
             f"DELETE FROM stock_moves WHERE shop_id = {s}",
@@ -381,7 +430,8 @@ def reset_demo(target_shop: int = DEMO_SHOP_ID) -> None:
             f"DELETE FROM customers WHERE shop_id = {s}",
         ])
         # with no other shop's data left, restart the id counters so demo ids stay 1..n
-        tables = ("customers", "entries", "products", "bills", "bill_lines", "stock_moves", "promises")
+        tables = ("customers", "entries", "products", "bills", "bill_lines", "stock_moves", "promises",
+                  "entry_feedback", "feedback_resolutions")
         if all(not conn.execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone() for t in tables):
             if dbmod.is_postgres():
                 _sync_ids(conn)
@@ -447,10 +497,10 @@ def update_customer_contact(cid: int, phone: str | None = None, nickname: str | 
     if not c:
         return None
     with _lock:
-        db().execute("UPDATE customers SET phone = ?, nickname = ?, lang = ? WHERE id = ? AND shop_id = ?",
+        db().execute("UPDATE customers SET phone = ?, nickname = ?, lang = ?, verified = ? WHERE id = ? AND shop_id = ?",
                      (phone if phone is not None else c["phone"],
                       nickname if nickname is not None else c["nickname"],
-                      lang or c["lang"], cid, shop_id()))
+                      lang or c["lang"], 1 if (phone or nickname) else c["verified"], cid, shop_id()))
         db().commit()
     return get_customer(cid)
 

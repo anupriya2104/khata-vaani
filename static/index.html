@@ -8,7 +8,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;700;800&family=Noto+Sans+Tamil:wght@400;600&family=Noto+Sans+Bengali:wght@400;600;800&family=Tiro+Devanagari+Hindi&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/style.css?v=__V__">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/static/icons/apple-touch-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Khata Vaani">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%237a1f12'/><text x='50' y='68' font-size='54' text-anchor='middle' fill='%23f6c453'>ख</text></svg>">
 </head>
 <body>
@@ -43,7 +48,7 @@
 
   <nav class="tabs" role="tablist">
     <button class="tab-btn active" data-tab="talk" role="tab" data-i18n="tab_talk">🎙 बोलो</button>
-    <button class="tab-btn" data-tab="khata" role="tab" data-i18n="tab_khata">📒 खाते</button>
+    <button class="tab-btn" data-tab="khata" role="tab"><span data-i18n="tab_khata">📒 खाते</span> <span id="qCount" class="badge"></span></button>
     <button class="tab-btn" data-tab="stock" role="tab"><span data-i18n="tab_stock">📦 स्टॉक</span> <span id="lowCount" class="badge"></span></button>
     <button class="tab-btn" data-tab="remind" role="tab"><span data-i18n="tab_remind">🔔 याद दिलाओ</span> <span id="remindCount" class="badge"></span></button>
     <button class="tab-btn" data-tab="bahi" role="tab" data-i18n="tab_bahi">🧾 बही</button>
@@ -61,6 +66,7 @@
 
     <section class="tab" id="tab-khata">
       <div class="section-head"><h2 data-i18n="h_customers">ग्राहक खाते</h2><button class="ghost" id="addManual" data-i18n="manual_btn">+ हाथ से लिखें</button></div>
+      <div id="questionBox"></div>
       <ul class="list" id="custList"></ul>
     </section>
 
@@ -82,6 +88,7 @@
 
     <section class="tab" id="tab-bahi">
       <div class="section-head"><h2 data-i18n="h_bahi">बही</h2><span class="lock" data-i18n="lock">🔒 append-only</span></div>
+      <button class="ghost wide close-day" id="closeDay" data-i18n="close_day">🌙 दुकान बंद — आज का हिसाब</button>
       <p class="note" data-i18n="bahi_note"></p>
       <ul class="list ledger" id="entryList"></ul>
     </section>
@@ -186,7 +193,19 @@
   <label class="toggle"><input type="checkbox" id="handsFree" checked> <span data-i18n="s_hands"></span></label>
   <label class="toggle"><input type="checkbox" id="speakOn" checked> <span data-i18n="s_speak"></span></label>
   <label class="toggle"><input type="checkbox" id="showJson"> <span data-i18n="s_json"></span></label>
+  <label class="toggle"><input type="checkbox" id="askReceipt" checked> <span data-i18n="s_receipt">हर एंट्री के बाद ग्राहक को रसीद भेजने का पूछें</span></label>
   <div class="status" id="statusBox"></div>
+  <h3 class="sheet-sub" data-i18n="pin_h">🔒 PIN लॉक</h3>
+  <div class="sub" id="pinState"></div>
+  <div class="cust-actions" id="pinBtns">
+    <button class="ghost" id="pinSet" data-i18n="pin_set">PIN लगाएँ</button>
+    <button class="ghost" id="pinChange" data-i18n="pin_change">PIN बदलें</button>
+    <button class="ghost danger" id="pinRemove" data-i18n="pin_remove">PIN हटाएँ</button>
+    <button class="ghost" id="pinLockNow" data-i18n="pin_lock_now">अभी लॉक करें</button>
+  </div>
+  <h3 class="sheet-sub" data-i18n="install_h">📲 ऐप की तरह इस्तेमाल करें</h3>
+  <button class="ghost wide" id="installBtn" hidden data-i18n="install_btn">होम स्क्रीन पर जोड़ें</button>
+  <div class="sub" id="installNote"></div>
   <button class="ghost danger" id="resetDemo" data-i18n="s_reset">डेमो डेटा रीसेट करें</button>
 </dialog>
 
@@ -222,8 +241,24 @@
   <div class="lang-grid" id="langGrid"></div>
 </dialog>
 
+<div class="pinlock" id="pinLock" hidden role="dialog" aria-modal="true" aria-labelledby="pinTitle">
+  <div class="pin-box">
+    <div class="pin-logo">ख</div>
+    <div class="pin-shop" id="pinShop"></div>
+    <h2 id="pinTitle">PIN</h2>
+    <div class="pin-dots" id="pinDots" aria-live="polite"><i></i><i></i><i></i><i></i></div>
+    <div class="pin-msg" id="pinMsg" role="alert"></div>
+    <div class="pin-pad" id="pinPad">
+      <button>1</button><button>2</button><button>3</button><button>4</button><button>5</button><button>6</button>
+      <button>7</button><button>8</button><button>9</button><button class="pin-alt" data-k="cancel" id="pinCancel">✕</button>
+      <button>0</button><button class="pin-alt" data-k="back" aria-label="Delete">⌫</button>
+    </div>
+    <button class="pin-forgot" id="pinForgot" data-i18n="pin_forgot">PIN भूल गए?</button>
+  </div>
+</div>
+
 <div class="toast" id="toast" role="status"></div>
-<script src="/static/i18n.js"></script>
-<script src="/static/app.js"></script>
+<script src="/static/i18n.js?v=__V__"></script>
+<script src="/static/app.js?v=__V__"></script>
 </body>
 </html>

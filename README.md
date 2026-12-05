@@ -81,6 +81,47 @@ The 📦 Stock tab lists every product with its stock (low items first), takes n
 today's bills. Bills and stock moves are append-only like the ledger: a mistake is corrected with a reversing move.
 Bill and stock replies are written in Hindi and English; Marathi falls back to Hindi, Tamil and Bengali to English for now.
 
+### New customers in one step, and closing time
+
+| You say | What happens |
+|---|---|
+| `Kavya mandir gali ko 300 udhaar` | "Kavya (mandir gali) (naya khata) — ₹300 udhaar. Sahi hai?" One read-back, no phone question at the counter |
+| `Kavya school wali ko 200 udhaar` (a Kavya already exists) | "Kavya naam ka khata pehle se hai: 1. Kavya (mandir gali). Wahi hain ya nayi Kavya (school wali)?" |
+| `Raju dhobi 98765 11111 ko 100 udhaar` | New khata with the number said in the same breath (checked against other customers' numbers) |
+| `Kavya ka number 98765 43210` | Adds the number later, after a read-back. Customers without one show a "+ number jodein" tag in Khate |
+| `dukaan band` / `aaj ka hisaab` / `kadai moodu` / `আজকের হিসাব` | Spoken summary: udhaar given, money received, sales by cash/UPI/udhaar, total due, the 3 customers owing longest (oldest unpaid udhaar, first in first out), low stock, open customer questions. Then "Kal in 3 ko yaad dilaun?" prepares their reminders; "mujhe WhatsApp karo" sends the summary to the shop's own number |
+| `Anup ka hisaab` | Anup's balance |
+
+### PIN lock and installable app
+
+- **PIN lock:** Settings → 🔒 PIN lock. A 4-digit PIN locks the app after 5 minutes without use (`PIN_LOCK_MINUTES`),
+  after a server restart and on "Lock now". It is checked on the server: while locked, every khata API answers 423.
+  Easy PINs (1111, 1234, 9876) are refused; PINs are stored as salted PBKDF2 hashes. 5 wrong PINs: wait 5 minutes;
+  10: the phone is logged out and needs the OTP again. Forgot the PIN: log in again with OTP, then set a new PIN within
+  10 minutes. In the shared demo shop a PIN belongs to one browser only, so one visitor cannot lock out the others.
+- **Installable:** "Add to home screen" (Settings, or the browser menu) installs Khata Vaani like an app, with its own
+  icon and no browser bar. Long-press the icon for shortcuts: **बोलो** opens straight to the mic, **दुकान बंद** gives
+  the day's summary. The service worker never caches ledger data; balances always come live from the server.
+
+### The customer's own hisaab: receipts and "sahi hai / galat hai"
+
+Disputes ("maine itna nahi liya tha") are the biggest pain of a paper khata, because only the shopkeeper can see it.
+
+1. After a khata entry is saved, the app asks: "Anup ko WhatsApp par raseed bhejun?" Saying "haan bhejo" (or tapping
+   the button) prepares a receipt in the customer's language: the entry, the new balance and a link. The shopkeeper
+   presses Send in WhatsApp. Saying anything else, or nothing, skips it. The question can be turned off in Settings.
+2. The link opens a page just for that customer, with no login: the shop's name, their first name, their balance,
+   a UPI pay button, and their last 20 entries (bill items included). Each entry has **Sahi hai** and **Galat hai**
+   (with an optional line).
+3. "Galat hai" changes nothing in the ledger. The Khate tab shows a red badge and the question, and the shopkeeper
+   chooses: keep the entry, cancel it, or write the correct amount (a reversal plus a new entry). The customer's page
+   then shows that the shop checked it.
+
+Privacy and safety: links are long random tokens, one per customer; the page shows no phone numbers and no other
+customer, is not indexed or cached, and escapes everything the customer types. A link only reaches that customer's
+own, not-cancelled entries; answers are limited per entry and per day. The shopkeeper can turn a link off; turning it
+on again makes a new address. Feedback and resolutions are append-only rows, like the ledger.
+
 ## How it works
 
 ```
@@ -183,18 +224,21 @@ app/
   vaada.py       promises to pay; kept / missed worked out from the ledger
   dates.py       spoken due dates in five languages
   accounts.py    login: OTP (demo / Firebase), shops, sessions, UPI QR, pay links
+  hisaab.py      customer's own hisaab link, WhatsApp receipts, "sahi / galat" answers and questions
+  closing.py     "dukaan band": the day's summary, oldest dues, reminders for tomorrow
+  pinlock.py     4-digit PIN lock, checked on the server
   billing.py     counter speech: bill lines, brands and pack sizes, stock arriving, stock questions
   replies.py     reply templates hi / en / mr / bn / ta (display + spoken)
   reminders.py   WhatsApp reminder drafts (wa.me)
   speech.py      Sarvam STT / TTS
 static/          mobile web app (vanilla JS, no build step)
 eval/            phrase sets, accuracy reports, Wispr Flow dictation test, speech test on recordings
-tests/           pytest: numbers, ledger rules, dialogue flows, accounts, shop isolation, billing and stock
+tests/           pytest: numbers, ledger rules, dialogue flows, accounts, shop isolation, billing and stock, hisaab links, closing summary, PIN lock
 ```
 
 ```bash
 # Without Docker you need Python 3.10 or newer
-pip install -r requirements.txt pytest && python -m pytest -q tests     # 218 tests on a throw-away SQLite file (never your real database)
+pip install -r requirements.txt pytest && python -m pytest -q tests     # all tests on a throw-away SQLite file (never your real database)
 uvicorn app.main:app --port 3000 --reload                               # dev server without Docker
 ```
 
