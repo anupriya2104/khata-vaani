@@ -23,6 +23,9 @@ def _wipe_real_shops():
             DROP TRIGGER IF EXISTS entries_no_delete; DROP TRIGGER IF EXISTS moves_no_delete;
             DROP TRIGGER IF EXISTS bills_no_delete; DROP TRIGGER IF EXISTS lines_no_delete;
             DROP TRIGGER IF EXISTS voids_no_delete;
+            DROP TRIGGER IF EXISTS feedback_no_delete; DROP TRIGGER IF EXISTS resolutions_no_delete;
+            DELETE FROM feedback_resolutions WHERE shop_id != 1; DELETE FROM entry_feedback WHERE shop_id != 1;
+            DELETE FROM hisaab_links WHERE shop_id != 1;
             DELETE FROM pay_links; DELETE FROM sessions; DELETE FROM otps;
             DELETE FROM stock_moves WHERE shop_id != 1;
             DELETE FROM bill_voids WHERE bill_id IN (SELECT id FROM bills WHERE shop_id != 1);

@@ -177,7 +177,43 @@ BEGIN SELECT RAISE(ABORT, 'bills are append-only'); END;
 CREATE TRIGGER IF NOT EXISTS voids_no_delete BEFORE DELETE ON bill_voids
 BEGIN SELECT RAISE(ABORT, 'bills are append-only'); END;
 """
-SCHEMA = SCHEMA + STOCK_SCHEMA
+HISAAB_SCHEMA = """
+CREATE TABLE IF NOT EXISTS hisaab_links (
+    token        TEXT PRIMARY KEY,           -- unguessable; the customer's only key to their page
+    shop_id      INTEGER NOT NULL REFERENCES shops(id),
+    customer_id  INTEGER NOT NULL REFERENCES customers(id),
+    created_at   TEXT NOT NULL,
+    revoked_at   TEXT                        -- the shopkeeper turned this link off
+);
+CREATE INDEX IF NOT EXISTS idx_hisaab_customer ON hisaab_links(shop_id, customer_id);
+CREATE TABLE IF NOT EXISTS entry_feedback (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    shop_id      INTEGER NOT NULL REFERENCES shops(id),
+    entry_id     INTEGER NOT NULL REFERENCES entries(id),
+    customer_id  INTEGER NOT NULL REFERENCES customers(id),
+    verdict      TEXT NOT NULL CHECK (verdict IN ('ok','wrong')),   -- "sahi hai" / "galat hai"
+    note         TEXT,
+    created_at   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_feedback_entry ON entry_feedback(shop_id, entry_id);
+CREATE TABLE IF NOT EXISTS feedback_resolutions (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    shop_id      INTEGER NOT NULL REFERENCES shops(id),
+    feedback_id  INTEGER NOT NULL UNIQUE REFERENCES entry_feedback(id),
+    action       TEXT NOT NULL CHECK (action IN ('kept','reversed','corrected')),
+    new_entry_id INTEGER REFERENCES entries(id),
+    created_at   TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS feedback_no_update BEFORE UPDATE ON entry_feedback
+BEGIN SELECT RAISE(ABORT, 'customer feedback is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS feedback_no_delete BEFORE DELETE ON entry_feedback
+BEGIN SELECT RAISE(ABORT, 'customer feedback is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS resolutions_no_update BEFORE UPDATE ON feedback_resolutions
+BEGIN SELECT RAISE(ABORT, 'customer feedback is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS resolutions_no_delete BEFORE DELETE ON feedback_resolutions
+BEGIN SELECT RAISE(ABORT, 'customer feedback is append-only'); END;
+"""
+SCHEMA = SCHEMA + STOCK_SCHEMA + HISAAB_SCHEMA
 
 EFFECT_SIGN = {"credit_given": 1, "credit_received": -1, "sale": 0}
 
@@ -274,6 +310,8 @@ def reset_demo(target_shop: int = DEMO_SHOP_ID) -> None:
             raise PermissionError("only the demo shop can be reset")
         s = int(target_shop)
         conn.execute("DELETE FROM pay_links WHERE shop_id = ?", (s,))
+        conn.execute("DELETE FROM hisaab_links WHERE shop_id = ?", (s,))
+        conn.execute("DELETE FROM app_settings WHERE key LIKE ?", (f"shop:{s}:%",))
         conn.commit()
         # Ledger, bills and stock are append-only. Only for the demo shop's own rows, inside one
         # transaction, the no-delete triggers are lifted; SCHEMA below puts them straight back.
@@ -284,6 +322,10 @@ def reset_demo(target_shop: int = DEMO_SHOP_ID) -> None:
             DROP TRIGGER IF EXISTS bills_no_delete;
             DROP TRIGGER IF EXISTS lines_no_delete;
             DROP TRIGGER IF EXISTS voids_no_delete;
+            DROP TRIGGER IF EXISTS feedback_no_delete;
+            DROP TRIGGER IF EXISTS resolutions_no_delete;
+            DELETE FROM feedback_resolutions WHERE shop_id = {s};
+            DELETE FROM entry_feedback WHERE shop_id = {s};
             DELETE FROM stock_moves WHERE shop_id = {s};
             DELETE FROM bill_voids WHERE bill_id IN (SELECT id FROM bills WHERE shop_id = {s});
             DELETE FROM bill_lines WHERE bill_id IN (SELECT id FROM bills WHERE shop_id = {s});

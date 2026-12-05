@@ -289,3 +289,11 @@ html:lang(en) .top h1 { font: 800 24px/1 var(--font); letter-spacing: .2px; }
 .grid2 > * { min-width: 0; }
 .mform input, .mform select { width: 100%; min-width: 0; }
 .stockbox { min-width: 0; }
+
+/* customer hisaab: marks, questions, link box */
+.mark { display: inline-block; margin-top: 4px; font-size: 12px; padding: 1px 8px; border-radius: 8px; }
+.mark-ok { background: var(--green-soft); color: var(--green); }
+.mark-wrong { background: var(--red-soft); color: var(--sindoor); }
+.q-card { border-left: 4px solid var(--sindoor); }
+.hisaab-box { background: #fffdf2; border: 1px dashed rgba(29,39,64,.25); border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
+.hisaab-box .sub { margin-top: 2px; }
