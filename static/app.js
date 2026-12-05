@@ -103,6 +103,7 @@
     $("#chat").appendChild(el);
     while ($("#chat").children.length > 30) $("#chat").firstChild.remove();
     scrollBottom();
+    return el;
   }
   function scrollBottom() {
     if (!$("#tab-talk").classList.contains("active")) return;
@@ -382,7 +383,7 @@
     if (S.busy) return;
     stopSpeaking();
     const clean = (text || "").trim();
-    addMsg("user", clean || t("heard_nothing"), { typed: opts.typed });
+    const mine = addMsg("user", clean || t("heard_nothing"), { typed: opts.typed });
     setMic("busy");
     S.busy = true;
     try {
@@ -390,6 +391,8 @@
         method: "POST",
         body: JSON.stringify({ session_id: S.sid, text: clean, lang: S.lang, lang_hint: S.lang }),
       });
+      // speech slips are fixed on the server ("सऊदी" -> "सौ दिए"): show what was understood, not the slip
+      if (!opts.typed && res.heard && res.heard !== clean) mine.textContent = res.heard;
       addMsg("bot", res.reply.text, { reply: res.reply, lang: res.reply.lang });
       renderCard(res);
       $("#parsed").textContent = res.parsed ? JSON.stringify(pickParsed(res.parsed), null, 2) : "—";
@@ -442,6 +445,25 @@
     else if (a.type === "remind_list") { showTab("remind"); highlightReminders(a.customer_ids); }
     else if (a.type === "whatsapp_self") addSelfSummary(a);
     else if (a.type === "shop_close") closeShop();
+    else if (a.type === "answer") addAnswerTable(a);
+  }
+  // khata se poochho: the spoken answer, and a short table under it (numbers come from the server)
+  function addAnswerTable(a) {
+    if (!a.rows || !a.rows.length) return;
+    const el = document.createElement("div");
+    el.className = "msg bot answer-table";
+    if (a.title) {
+      const h = document.createElement("div"); h.className = "answer-title"; h.textContent = a.title; el.appendChild(h);
+    }
+    const tb = document.createElement("table");
+    a.rows.forEach(([k, v]) => {
+      const tr = document.createElement("tr");
+      const td1 = document.createElement("td"); td1.textContent = k;
+      const td2 = document.createElement("td"); td2.textContent = v; td2.className = "num";
+      tr.append(td1, td2); tb.appendChild(tr);
+    });
+    el.appendChild(tb);
+    $("#chat").appendChild(el); scrollBottom();
   }
 
   // ---------------------------------------------------------------- speech out
@@ -906,7 +928,7 @@
     el.textContent = r.message;
     const box = document.createElement("div");
     box.className = "cust-actions";
-    box.innerHTML = `<a class="wa" target="_blank" rel="noopener" href="${esc(r.whatsapp_url)}">${t("receipt_wa")}</a>
+    box.innerHTML = `<a class="wa" target="_blank" rel="noopener" href="${esc(r.whatsapp_url)}"${r.has_phone ? "" : ` data-askphone="${r.customer_id}" data-label="${esc(r.label)}"`}>${t("receipt_wa")}</a>
       <button class="ghost" type="button">${t("copy_link")}</button>`;
     box.querySelector("button").addEventListener("click", () => {
       navigator.clipboard && navigator.clipboard.writeText(r.hisaab_url).then(() => toast(t("copied")), () => toast(t("copy_fail")));
@@ -954,13 +976,48 @@
       openCustomer(+li.dataset.cid);
     }));
   }
-  async function addPhone(cid) {
-    const v = (prompt(t("phone_prompt"), "") || "").replace(/\D/g, "").slice(-10);
-    if (!v) return;
-    if (!/^[6-9]\d{9}$/.test(v)) return toast(t("phone_bad"));
-    try { await api(`/api/customers/${cid}`, { method: "PATCH", body: JSON.stringify({ phone: v }) }); toast(t("phone_saved")); refreshAll(); }
-    catch (e) { toast(e.message); }
+  function addPhone(cid) { askPhone({ cid }); }
+
+  // A customer without a number: before a WhatsApp message goes out, ask for the number once.
+  // Saved, it opens that customer's chat directly every time after. "Send without number" keeps the
+  // old way (pick the contact in WhatsApp). With no url, the box only saves the number.
+  let PA = null;
+  function askPhone({ cid, label, url }) {
+    const c = (S.customers || []).find((x) => x.id === cid);
+    PA = { cid, url };
+    $("#paTitle").textContent = t("pa_title", { name: label || (c && c.label) || "" });
+    $("#paNote").hidden = !url;
+    $("#paSave").textContent = url ? t("pa_save_send") : t("pa_save");
+    $("#paSkip").hidden = !url;
+    $("#paPhone").value = ""; $("#paErr").textContent = "";
+    $("#phoneAsk").showModal();
+    setTimeout(() => $("#paPhone").focus(), 50);
   }
+  function waTo(url, phone) { return phone ? url.replace("https://wa.me/?", `https://wa.me/91${phone}?`) : url; }
+  $("#paForm").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const v = $("#paPhone").value.replace(/\D/g, "").slice(-10);
+    if (!/^[6-9]\d{9}$/.test(v)) { $("#paErr").textContent = t("phone_bad"); return; }
+    const { cid, url } = PA || {};
+    if (url) window.open(waTo(url, v), "_blank", "noopener");   // open now, while the tap still counts
+    $("#phoneAsk").close();
+    try {
+      await api(`/api/customers/${cid}`, { method: "PATCH", body: JSON.stringify({ phone: v }) });
+      toast(t("phone_saved")); refreshAll();
+      if ($("#custSheet").open) openCustomer(cid);
+    } catch (e) { toast(e.message); }
+  });
+  $("#paSkip").addEventListener("click", () => {
+    if (PA && PA.url) window.open(PA.url, "_blank", "noopener");
+    $("#phoneAsk").close();
+  });
+  // every WhatsApp button for a customer without a number carries data-askphone
+  document.addEventListener("click", (ev) => {
+    const a = ev.target.closest("a.wa[data-askphone]");
+    if (!a) return;
+    ev.preventDefault();
+    askPhone({ cid: +a.dataset.askphone, label: a.dataset.label, url: a.href });
+  });
   function renderReminders(list) {
     $("#remindCount").textContent = list.length || "";
     const nToday = list.filter((r) => r.promise && r.promise.status === "due_today").length;
@@ -972,13 +1029,14 @@
     const ul = $("#remindList");
     if (!list.length) { ul.innerHTML = `<li class="empty">${t("nobody_owes")}</li>`; return; }
     ul.innerHTML = list.map((r) => `<li class="row remind-card" data-rid="${r.customer_id}">
-      <div style="display:flex;justify-content:space-between"><span class="name">${esc(r.label)}</span>${balHTML(r.balance)}</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="name">${esc(r.label)}${r.phone ? "" : ` <button class="chip-add no-phone" data-addphone="${r.customer_id}">📱 ${t("no_phone_tag")}</button>`}</span>${balHTML(r.balance)}</div>
       ${r.promise ? `<div>${vaadaTag(r.promise)}</div>` : ""}
       <div class="msgprev ${r.lang === "ta" ? "ta" : ""}">${esc(r.message)}</div>
-      <div class="btns"><a class="wa" href="${esc(r.whatsapp_url)}" target="_blank" rel="noopener">${t("wa_send")}</a>
+      <div class="btns"><a class="wa" href="${esc(r.whatsapp_url)}" target="_blank" rel="noopener"${r.phone ? "" : ` data-askphone="${r.customer_id}" data-label="${esc(r.label)}"`}>${t("wa_send")}</a>
       ${r.qr_url ? `<button class="ghost" data-share="${r.customer_id}">${t("share_qr")}</button>` : ""}
       <button class="ghost" data-copy="${esc(r.message)}">${t("copy")}</button></div>
-      ${r.phone ? "" : `<div class="sub">${t("no_phone_wa")}</div>`}</li>`).join("");
+      </li>`).join("");
+    ul.querySelectorAll("[data-addphone]").forEach((b) => b.addEventListener("click", () => askPhone({ cid: +b.dataset.addphone, label: list.find((r) => String(r.customer_id) === b.dataset.addphone)?.label })));
     ul.querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", () => {
       navigator.clipboard && navigator.clipboard.writeText(b.dataset.copy).then(() => toast(t("copied")), () => toast(t("copy_fail")));
     }));
@@ -1163,7 +1221,7 @@
         ${c.balance > 0 ? `<div class="remind-card"><div class="msgprev ${r.lang === "ta" ? "ta" : ""}">${esc(r.message)}</div></div>` : ""}
         ${vaadaBox(c, d)}
         <div class="cust-actions">
-          ${c.balance > 0 ? `<a class="wa" href="${esc(r.whatsapp_url)}" target="_blank" rel="noopener">${t("wa_reminder")}</a>` : ""}
+          ${c.balance > 0 ? `<a class="wa" href="${esc(r.whatsapp_url)}" target="_blank" rel="noopener"${c.phone ? "" : ` data-askphone="${c.id}" data-label="${esc(c.label)}"`}>${t("wa_reminder")}</a>` : ""}
           ${c.balance > 0 && r.qr_url ? `<button class="ghost" id="custShare">${t("share_qr")}</button>` : ""}
           <button class="ghost" id="editPhone">${c.phone ? t("change_phone") : t("add_phone")}</button>
         </div>
@@ -1176,6 +1234,7 @@
           <div><div class="name">${esc(typeLabel(e.type))}${e.item ? " · " + esc(e.item) : ""}</div><div class="sub">#${e.id} · ${when(e.created_at)}</div>${markHTML(e.customer_mark)}</div>
           <span class="amt ${e.effect > 0 ? "due" : e.effect < 0 ? "adv" : "zero"}">${e.effect > 0 ? "+" : e.effect < 0 ? "−" : ""}${inr(e.amount)}</span></li>`).join("") || `<li class="empty">${t("no_entries")}</li>`}</ul>`;
       $("#editPhone").addEventListener("click", async () => {
+        if (!c.phone) return askPhone({ cid, label: c.label });
         const v = (prompt(t("phone_prompt"), c.phone || "") || "").replace(/\D/g, "");
         if (!v) return;
         if (!/^[6-9]\d{9}$/.test(v)) return toast(t("phone_bad"));
@@ -1199,7 +1258,9 @@
       const sendHisaab = async () => {
         const h = await api(`/api/customers/${cid}/hisaab`);
         const msg = t("hisaab_msg", { name: c.name.split(" ")[0], shop: (S.shop && S.shop.shop_name) || $("#shop").textContent, url: h.url });
-        window.open(`https://wa.me/${c.phone ? "91" + c.phone : ""}?text=${encodeURIComponent(msg)}`, "_blank", "noopener");
+        const url = `https://wa.me/?text=${encodeURIComponent(msg)}`;
+        if (!c.phone) return askPhone({ cid, label: c.label, url });
+        window.open(waTo(url, c.phone), "_blank", "noopener");
         openCustomer(cid);
       };
       $("#hShare")?.addEventListener("click", sendHisaab);

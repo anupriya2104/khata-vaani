@@ -399,6 +399,15 @@ button.yes.alt { background: #1d6b3a; }
 #mic.pulse-hint { animation: micpulse 1.2s ease-in-out 4; }
 @keyframes micpulse { 50% { box-shadow: 0 0 0 14px rgba(200,50,30,.25); } }
 
+/* khata se poochho: answer table */
+.msg.answer-table { padding: 8px 12px 10px; min-width: 60%; }
+.answer-title { font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+.answer-table table { width: 100%; border-collapse: collapse; font-size: 15px; }
+.answer-table td { padding: 5px 0; border-top: 1px dashed rgba(122,31,18,.15); }
+.answer-table tr:first-child td { border-top: 0; font-weight: 700; }
+.answer-table td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; padding-left: 12px; }
+/* customer without a number, in the reminders list */
+.chip-add.no-phone { font-size: 12px; padding: 1px 8px; margin-left: 4px; vertical-align: middle; }
 .galla-card { margin: 0 0 12px; }
 .galla-card .actions button { flex: 1; }
 

@@ -13,7 +13,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 
-from . import billing, closing, dates, galla, guard, hisaab, ledger, llm, multi, reminders, vaada
+from . import billing, closing, dates, galla, guard, hisaab, ledger, llm, multi, poochho, reminders, vaada
 from . import lexicon as L
 from .nlu import Parsed, parse
 from .numbers import parse_numbers, valid_phone
@@ -432,6 +432,15 @@ SUPPORTED_LANGS = ("hi", "en", "ta", "mr", "bn")
 
 
 def handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str | None = None) -> dict:
+    """One turn. 'heard' is the sentence after fixing common speech-recognition slips ("सऊदी" -> "सौ दिए");
+    the app shows it in place of the raw transcript."""
+    heard = L.fix_stt((text or "").strip())
+    out = _handle(sid, heard, lang_hint, reply_lang)
+    out["heard"] = heard
+    return out
+
+
+def _handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str | None = None) -> dict:
     """reply_lang = the shop language picked in the app. When set, every reply is in that language,
     whatever language (or mix) the shopkeeper speaks. Without it, replies follow the detected language."""
     sess = get_session(sid)
@@ -767,6 +776,8 @@ def _on_choose(sess, p, lang):
     if p.cancel:
         _clear(sess)
         return _resp(sess, render("cancelled", lang), parsed=p)
+    if p.yes and not p.no:                # "हाँ" / "सब सही" is not a choice, and not a hearing problem: ask again
+        return _advance(sess, lang, p)
     r = _fail(sess, lang, p)
     if sess.state == "choose_customer":   # still choosing: repeat the options
         r = _advance(sess, lang, p, prefix=r["reply"])
@@ -2022,6 +2033,12 @@ def handle_parsed(sess: Session, p: Parsed, text: str, lang: str, customers: lis
     something new): a promise, the counter (bill / stock), several entries, or one entry."""
     if p.intent in ("promise", "promise_query", "promise_cancel"):
         return _vaada_idle(sess, p, text, lang, customers)
+    # khata se poochho: "is hafte kitna udhaar gaya?", "aaj kitna kharcha hua?" -- a question is answered
+    # before the galla (which would take "kharcha" as a new expense) and before billing ("kitni cheeni biki?")
+    asked = poochho.ask(text, customers, lang)
+    if asked is not None:
+        reply, table = asked
+        return _resp(sess, reply, {"type": "answer", **table}, parsed=p)
     g = _galla_idle(sess, p, text, lang)        # cash drawer and shop expenses
     if g is not None:
         return g

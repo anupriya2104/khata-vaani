@@ -5,6 +5,8 @@ and chandrabindu variants (ज़/ज, हाँ/हां) match whatever the S
 """
 from __future__ import annotations
 
+import re
+
 from .textnorm import normalize
 
 
@@ -197,7 +199,7 @@ SALE_WORDS = _n([
 # ----------------------------------------------------------------- dialogue cues
 YES_WORDS = _n(["aamaam", "aamaa", "amam", "aamanga", "aamaanga", 
     "haan", "han", "ha", "haa", "haanji", "hanji", "ji", "jee", "theek", "thik", "thick", "sahi", "bilkul",
-    "yes", "yeah", "yep", "yup", "ok", "okay", "okk", "correct", "right", "done", "save", "sure", "confirm",
+    "yes", "yeah", "yep", "yup", "ok", "okay", "okk", "correct", "right", "done", "save", "sure", "confirm", "good", "fine", "perfect",
     "हां", "हाँ", "हा", "जी", "ठीक", "सही", "बिल्कुल", "हांजी",
     "aama", "aamaa", "aam", "amam", "aamam", "sari", "seri", "சரி", "ஆமா", "ஆமாம்", "ஆம்",
 ])
@@ -358,6 +360,11 @@ BENGALI_SUFFIXES = tuple(normalize(x) for x in ("দের", "কে", "ের",
 TO_SUFFIXES = {"mr": (normalize("ला"), normalize("ना")), "bn": (normalize("কে"),)}
 
 
+# "all / everything": part of "सब सही", "सगळं बरोबर", "all correct", never a customer's name
+FILLER = FILLER | _n(["सगळं", "सगळ", "सगळा", "सगळी", "सगळ्या", "sagla", "sagle", "सारे", "सारा", "saare", "saara",
+                      "everything", "every", "all", "সবই", "সবকিছু", "எல்லாமே", "ellame", "எல்லா"])
+
+
 def all_keywords() -> frozenset[str]:
     keys: set[str] = set(NUMBER_WORDS) | set(MULTIPLIERS) | set(COMPOUND_HUNDREDS) | set(FRACTION_PREFIX)
     keys |= set(FIXED_FRACTIONS) | set(UNITS) | set(ORDINALS)
@@ -390,11 +397,38 @@ ENGLISH_MARKERS = _n(["the", "paid", "credit", "owes", "how", "much", "add", "to
 
 # Known speech-recognition slips, seen in our own tests. Whole words only, applied before parsing.
 # "sau diye" (100 given) was heard by the browser as "सऊदी" (Saudi).
-STT_FIXES = {"सऊदी": "सौ दिए", "saudi": "sau diye", "सउदी": "सौ दिए"}
+# What browser speech recognition writes for common shop words. The fixed sentence is also what the
+# shopkeeper sees in the chat, so "सऊदी" never shows up on screen as if they had said it.
+STT_FIXES = {"सऊदी": "सौ दिए", "सउदी": "सौ दिए", "सौदी": "सौ दी", "saudi": "sau diye",
+             "सो दिए": "सौ दिए", "सो दिये": "सौ दिए", "सो दी": "सौ दी", "so diye": "sau diye",
+             "जामा": "जमा", "ज़मा": "जमा", "उधारि": "उधारी", "दिए है": "दिए हैं", "दिये है": "दिए हैं"}
+_B, _E = r"(?<!\S)", r"(?![^\s,।.?!])"          # word edges that work for Indian scripts too
+_MONEYISH = r"\d[\d,]*|सौ|शंभर|हज़ार|हजार|रुपये|रुपए|रुपया|का|के|की|को|पर|ने"
+STT_RULES = [
+    # "दो सो रुपये", "पांच सो का उधार": सो (so) is सौ (hundred) next to money words
+    (re.compile(_B + r"सो(?= (?:रुपये|रुपए|रूपए|रुपया|दिए|दिये|दी|दिले|का|के|की|उधार|उधर|जमा|मिले)" + _E + ")"), "सौ"),
+    (re.compile(r"((?:दो|तीन|चार|पांच|पाँच|छह|छः|सात|आठ|नौ|डेढ़|ढाई)) सो" + _E), r"\1 सौ"),
+    # "200 का उधर": उधर (there) is उधार (credit) next to an amount or before "लिखो / दिया"
+    (re.compile("(" + _MONEYISH + r") उधर" + _E), r"\1 उधार"),
+    (re.compile(_B + r"उधर(?= (?:लिखो|लिख|लिखिए|दिया|दिए|दे|देना|बाकी|खाते|में|पर)" + _E + ")"), "उधार"),
+]
+
+
+# in a question about the shop ("कितना / कितनी ..."), a few more words are safe to fix
+_ASKING = re.compile(_B + r"(?:कितना|कितनी|कितने|kitna|kitni|kitne|सबसे|sabse)" + _E)
+QUESTION_RULES = [
+    (re.compile(_B + r"बकरी" + _E), "बिक्री"),                       # "आज कितनी बिक्री" heard as "बकरी" (goat)
+    (re.compile(_B + r"(?:बिकरी|बीक्री|बिकी री)" + _E), "बिक्री"),
+    (re.compile(_B + r"उधर(?= (?:गया|गई|गए|दिया|लिया|लिए|हुआ)" + _E + ")"), "उधार"),   # "कितना उधर गया"
+]
 
 
 def fix_stt(text: str) -> str:
-    import re as _re
     for wrong, right in STT_FIXES.items():
-        text = _re.sub(rf"(?<!\w){_re.escape(wrong)}(?!\w)", right, text, flags=_re.I)
+        text = re.sub(_B + re.escape(wrong) + _E, right, text, flags=re.I)
+    for pat, rep in STT_RULES:
+        text = pat.sub(rep, text)
+    if _ASKING.search(text):
+        for pat, rep in QUESTION_RULES:
+            text = pat.sub(rep, text)
     return text

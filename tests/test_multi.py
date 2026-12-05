@@ -151,3 +151,24 @@ def test_every_language(lang, text, yes):
     assert r["state"] == "multi_confirm" and r["reply"]["lang"] == lang
     r = talk(yes, lang=lang)
     assert r["changed"] and r["reply"]["lang"] == lang
+
+
+def test_new_names_without_commas_from_speech():
+    # what Chrome heard for "Ramesh ko 200 udhaar, Sita ne 100 diye": no comma, उधार -> उधर, सौ दिए -> सऊदी है
+    r = talk("रमेश को 200 का उधर सीता ने सऊदी है")
+    assert r["state"] == "multi_confirm"
+    lines = r["pending"]["multi"]["lines"] if "multi" in r["pending"] else r["pending"]["lines"]
+    assert len(lines) == 2
+    r = talk("Kavya ko 300 udhaar Gita ne 100 diye")
+    assert r["state"] == "multi_confirm"
+
+
+def test_a_shorter_name_is_not_a_known_customer():
+    ledger.create_customer("सुनीता")
+    ledger.create_customer("Mohan")
+    for text, new in (("Sita ne 100 diye", "Sita"), ("सीता ने 100 दिए", "सीता"), ("Sohan ko 50 udhaar", "Sohan")):
+        dialog.reset_sessions()
+        e = talk(text)["pending"]["entry"]
+        assert e["customer_id"] is None and e["new_customer"]["name"] == new, (text, e)
+    dialog.reset_sessions()
+    assert talk("Mohan ko 50 udhaar")["pending"]["entry"]["customer_id"] == cid("Mohan")

@@ -7,6 +7,8 @@ text ("1200 रुपये") for TTS. Wording is gender-neutral and uses the re
 """
 from __future__ import annotations
 
+import re
+
 T: dict[str, dict[str, str]] = {
     "confirm_credit_given": {
         "hi": "{who} — {amount} उधार{item}। पहले {old} बाकी, अब {new} हो जाएगा। सही है? 'हाँ' बोलिए या बदलाव बोलिए।",
@@ -724,6 +726,70 @@ T.update({
 })
 FALLBACK = {"mr": "hi", "ta": "en", "bn": "en", "hi": "en", "en": "hi"}
 
+# Khata se poochho (app/poochho.py): answers to questions about the shop. {p} is the period ("इस हफ्ते").
+T.update({
+    "q_title": {"hi": "{p}", "en": "{p}", "mr": "{p}", "bn": "{p}", "ta": "{p}"},
+    "q_title_bal": {"hi": "सबसे ज़्यादा बाकी", "en": "Highest dues", "mr": "सर्वात जास्त बाकी", "bn": "সবচেয়ে বেশি বাকি",
+                    "ta": "அதிக மீதி"},
+    "q_given_total": {
+        "hi": "{p} कुल {amt} उधार दिया गया ({n} एंट्री)।", "en": "{p}: {amt} given on credit ({n} entries).",
+        "mr": "{p} एकूण {amt} उधार दिले ({n} नोंदी).", "bn": "{p} মোট {amt} ধার দেওয়া হয়েছে ({n}টি এন্ট্রি)।",
+        "ta": "{p} மொத்தம் {amt} கடன் கொடுத்தீர்கள் ({n} பதிவுகள்)."},
+    "q_recv_total": {
+        "hi": "{p} कुल {amt} जमा हुए ({n} बार)।", "en": "{p}: {amt} received ({n} payments).",
+        "mr": "{p} एकूण {amt} जमा झाले ({n} वेळा).", "bn": "{p} মোট {amt} জমা হয়েছে ({n} বার)।",
+        "ta": "{p} மொத்தம் {amt} வரவு ({n} முறை)."},
+    "q_sales_total": {
+        "hi": "{p} कुल बिक्री {amt} ({n} बिल)।", "en": "{p}: sales {amt} ({n} sales).",
+        "mr": "{p} एकूण विक्री {amt} ({n} बिले).", "bn": "{p} মোট বিক্রি {amt} ({n}টি বিল)।",
+        "ta": "{p} மொத்த விற்பனை {amt} ({n} பில்)."},
+    "q_given_cust": {
+        "hi": "{p} {name} ने {amt} का उधार लिया ({n} बार)।", "en": "{p}: {name} took {amt} on credit ({n} times).",
+        "mr": "{p} {name} यांनी {amt} उधार घेतले ({n} वेळा).", "bn": "{p} {name} {amt} ধার নিয়েছেন ({n} বার)।",
+        "ta": "{p} {name} {amt} கடன் வாங்கினார் ({n} முறை)."},
+    "q_recv_cust": {
+        "hi": "{p} {name} ने {amt} जमा किए ({n} बार)।", "en": "{p}: {name} paid {amt} ({n} times).",
+        "mr": "{p} {name} यांनी {amt} जमा केले ({n} वेळा).", "bn": "{p} {name} {amt} জমা দিয়েছেন ({n} বার)।",
+        "ta": "{p} {name} {amt} கொடுத்தார் ({n} முறை)."},
+    "q_zero": {
+        "hi": "{p} {what}: कुछ नहीं।", "en": "{p}: no {what}.", "mr": "{p} {what}: काही नाही.",
+        "bn": "{p} {what}: কিছু নেই।", "ta": "{p} {what}: எதுவும் இல்லை."},
+    "q_zero_cust": {
+        "hi": "{p} {name} का {what}: कुछ नहीं।", "en": "{p}: no {what} for {name}.",
+        "mr": "{p} {name} यांचे {what}: काही नाही.", "bn": "{p} {name}-এর {what}: কিছু নেই।",
+        "ta": "{p} {name}: {what} எதுவும் இல்லை."},
+    "q_item": {
+        "hi": "{p} {item} की बिक्री: {qty}, कुल {amt}।", "en": "{p}: {item} sold {qty}, worth {amt}.",
+        "mr": "{p} {item}: विक्री {qty}, एकूण {amt}.", "bn": "{p} {item} বিক্রি: {qty}, মোট {amt}।",
+        "ta": "{p} {item} விற்பனை: {qty}, மொத்தம் {amt}."},
+    "q_item_zero": {
+        "hi": "{p} {item} की कोई बिक्री नहीं।", "en": "{p}: no {item} sold.", "mr": "{p} {item}: विक्री नाही.",
+        "bn": "{p} {item} বিক্রি হয়নি।", "ta": "{p} {item} விற்பனை இல்லை."},
+    "q_top_given": {
+        "hi": "{p} सबसे ज़्यादा उधार {name} ने लिया: {amt}।", "en": "{p}: {name} took the most credit, {amt}.",
+        "mr": "{p} सर्वात जास्त उधार {name} यांनी घेतले: {amt}.", "bn": "{p} সবচেয়ে বেশি ধার নিয়েছেন {name}: {amt}।",
+        "ta": "{p} அதிக கடன் வாங்கியவர் {name}: {amt}."},
+    "q_top_recv": {
+        "hi": "{p} सबसे ज़्यादा जमा {name} ने किए: {amt}।", "en": "{p}: {name} paid the most, {amt}.",
+        "mr": "{p} सर्वात जास्त जमा {name} यांनी केले: {amt}.", "bn": "{p} সবচেয়ে বেশি জমা দিয়েছেন {name}: {amt}।",
+        "ta": "{p} அதிகம் கொடுத்தவர் {name}: {amt}."},
+    "q_top_bal": {
+        "hi": "सबसे ज़्यादा बाकी {name} का है: {amt}।", "en": "{name} owes the most: {amt}.",
+        "mr": "सर्वात जास्त बाकी {name} यांचे आहे: {amt}.", "bn": "সবচেয়ে বেশি বাকি {name}-এর: {amt}।",
+        "ta": "அதிக மீதி {name}: {amt}."},
+    "q_top_item": {
+        "hi": "{p} सबसे ज़्यादा बिका: {item}, {amt}।", "en": "{p}: best seller {item}, {amt}.",
+        "mr": "{p} सर्वात जास्त विकले: {item}, {amt}.", "bn": "{p} সবচেয়ে বেশি বিক্রি: {item}, {amt}।",
+        "ta": "{p} அதிகம் விற்றது: {item}, {amt}."},
+    "q_expenses": {
+        "hi": "{p} कुल खर्चा {amt}।", "en": "{p}: expenses {amt}.", "mr": "{p} एकूण खर्च {amt}.",
+        "bn": "{p} মোট খরচ {amt}।", "ta": "{p} மொத்த செலவு {amt}."},
+    "q_count": {
+        "hi": "कुल {n} ग्राहक हैं, {m} पर उधार बाकी है।", "en": "You have {n} customers; {m} owe money.",
+        "mr": "एकूण {n} ग्राहक आहेत, {m} जणांचे उधार बाकी आहे.", "bn": "মোট {n} জন খদ্দের, {m} জনের বাকি আছে।",
+        "ta": "மொத்தம் {n} வாடிக்கையாளர்கள், {m} பேருக்கு மீதி உள்ளது."},
+})
+
 TYPE_WORD = {
     "credit_given": {"hi": "उधार", "en": "credit", "ta": "கடன்", "mr": "उधार", "bn": "ধার"},
     "credit_received": {"hi": "जमा", "en": "payment", "ta": "வரவு", "mr": "जमा", "bn": "জমা"},
@@ -791,6 +857,24 @@ def item_part(item: str | None, q: float | None, unit: str | None, lang: str) ->
     return f", {bits}" if bits else ""
 
 
+# A balance sentence ("X का अब {bal} बाकी है") reads wrong when the balance is an advance:
+# "₹100 एडवांस बाकी". The shop is holding the customer's money, so say "जमा" (deposited) instead.
+ADVANCE_FIX = {
+    "hi": [(re.compile(r"एडवांस बाकी"), "एडवांस जमा")],
+    "mr": [(re.compile(r"आगाऊ बाकी"), "आगाऊ जमा")],
+    "bn": [(re.compile(r"অগ্রিম বাকি"), "অগ্রিম জমা")],
+    "ta": [(re.compile(r"அட்வான்ஸ் மீதி"), "அட்வான்ஸ் உள்ளது")],
+    "en": [(re.compile(r"\bowes (.+?) advance\b"), r"has \1 in advance"),
+           (re.compile(r"\((.+?) advance due\)"), r"(\1 in advance)")],
+}
+
+
+def _advance_words(text: str, lang: str) -> str:
+    for pat, rep in ADVANCE_FIX.get(lang, ()):
+        text = pat.sub(rep, text)
+    return text
+
+
 def render(key: str, lang: str, **ctx) -> dict:
     lang = lang if lang in LANGS else "hi"
     if lang not in T[key]:
@@ -798,7 +882,7 @@ def render(key: str, lang: str, **ctx) -> dict:
     tpl = T[key][lang]
     disp = {k: (money(v, lang) if isinstance(v, Money) else v) for k, v in ctx.items()}
     spk = {k: (money(v, lang, speak=True) if isinstance(v, Money) else v) for k, v in ctx.items()}
-    return {"text": tpl.format(**disp), "speak": tpl.format(**spk), "lang": lang}
+    return {"text": _advance_words(tpl.format(**disp), lang), "speak": _advance_words(tpl.format(**spk), lang), "lang": lang}
 
 
 def join(a: dict, b: dict) -> dict:

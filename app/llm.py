@@ -90,6 +90,25 @@ def llm_extract(text: str, timeout: float = 12.0) -> dict | None:
         return None
 
 
+def ask_json(system: str, text: str, timeout: float = 12.0) -> dict | None:
+    """One JSON answer for a fixed-choice task (used by 'khata se poochho'). Errors give None."""
+    cfg = config()
+    if not cfg["key"]:
+        return None
+    headers = {"Authorization": f"Bearer {cfg['key']}", "Content-Type": "application/json"}
+    if "sarvam.ai" in cfg["base"]:
+        headers["api-subscription-key"] = cfg["key"]
+    body = {"model": cfg["model"], "temperature": 0, "max_tokens": 200,
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": text}]}
+    try:
+        with httpx.Client(timeout=timeout) as client:
+            r = client.post(f"{cfg['base']}/chat/completions", headers=headers, json=body)
+            r.raise_for_status()
+            return _extract_json(r.json()["choices"][0]["message"]["content"])
+    except Exception:
+        return None
+
+
 def enhance(p: Parsed, customers: list[dict]) -> Parsed:
     """Fill gaps in the rule parse using the LLM, without letting it invent money."""
     if not enabled():

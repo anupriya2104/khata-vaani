@@ -125,3 +125,14 @@ def test_follow_up_promise_uses_the_last_customer():
     dialog.handle("f", "haan", reply_lang="hi")
     r = dialog.handle("f", "baaki 20 tareekh ko dega", reply_lang="hi")
     assert r["state"] == "vaada_confirm" and r["pending"]["customer_label"].startswith("Ramesh")
+
+
+def test_advance_reads_as_deposited_not_due():
+    adv, due = replies.Money(-100), replies.Money(250)
+    want = {"hi": "एडवांस जमा", "mr": "आगाऊ जमा", "bn": "অগ্রিম জমা", "en": "has ₹100 in advance", "ta": "அட்வான்ஸ்"}
+    for lang in replies.LANGS:
+        r = replies.render("saved", lang, name="Sita", bal=adv)
+        assert want[lang] in r["text"], (lang, r["text"])
+        assert "एडवांस बाकी" not in r["speak"] and "owes" not in r["text"]
+        assert replies.render("saved", lang, name="Sita", bal=due)["text"] == replies.T["saved"][lang].format(name="Sita", bal="₹250")
+    assert "₹100 in advance)" in replies.render("remind_ready", "en", name="Sita", bal=adv)["text"]
