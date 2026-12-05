@@ -65,6 +65,7 @@
     let data = null;
     try { data = await r.json(); } catch { /* non-json */ }
     if (r.status === 401) { location.replace("/login"); throw new Error("login required"); }   // session ended
+    if (r.status === 423) { showLock(); const e = new Error(t("pin_enter")); e.status = 423; throw e; }   // PIN lock
     if (!r.ok) {
       const firstErr = data && data.errors ? Object.values(data.errors)[0] : null;
       const e = new Error(firstErr ? t("pe_" + firstErr) : (data && (data.detail || data.error)) || r.statusText);
@@ -290,6 +291,7 @@
 
   // ---------------------------------------------------------------- send utterance
   async function send(text, opts = {}) {
+    lastInput = Date.now();
     if (S.busy) return;
     stopSpeaking();
     const clean = (text || "").trim();
@@ -932,7 +934,7 @@
       [t("st_tts"), f.server_tts ? "Sarvam Bulbul" : t("browser_voice"), f.server_tts],
       [t("st_nlu"), f.llm ? `${t("rules_llm")} (${f.llm_model})` : t("rules_only"), f.llm],
     ].map(([k, v, ok]) => `<div>${k}: <b class="${ok ? "ok" : "off"}">${esc(v)}</b></div>`).join("");
-    renderProfile();
+    renderProfile(); refreshPinState(); renderInstall();
     api("/api/prefs").then((p) => { $("#askReceipt").checked = !!p.ask_receipt; }).catch(() => {});
     $("#settingsSheet").showModal();
   });
@@ -1026,6 +1028,144 @@
     if (e.code === "Space" && e.target === document.body) { e.preventDefault(); $("#mic").click(); }
   });
 
+  // ---------------------------------------------------------------- PIN lock
+  let lastInput = Date.now(), hiddenAt = 0;
+  const PIN = { mode: null, buf: "", first: "", current: "", next: null, busy: false };
+  ["pointerdown", "keydown", "touchstart"].forEach((ev) => document.addEventListener(ev, () => { lastInput = Date.now(); }, { passive: true }));
+  function pinDots() { $$("#pinDots i").forEach((d, i) => d.classList.toggle("on", i < PIN.buf.length)); }
+  function pinShake(msg) {
+    $("#pinMsg").textContent = msg || "";
+    const d = $("#pinDots"); d.classList.remove("shake"); void d.offsetWidth; d.classList.add("shake");
+    PIN.buf = ""; pinDots();
+  }
+  function pinOpen(mode, title, msg) {
+    PIN.mode = mode; PIN.buf = "";
+    $("#pinTitle").textContent = title; $("#pinMsg").textContent = msg || "";
+    $("#pinCancel").style.visibility = mode === "unlock" ? "hidden" : "visible";
+    $("#pinForgot").hidden = mode !== "unlock";
+    $("#pinShop").textContent = (S.shop && S.shop.shop_name) || "";
+    $("#pinLock").hidden = false; pinDots();
+    if ($("#settingsSheet").open) $("#settingsSheet").close();
+  }
+  function pinClose() { $("#pinLock").hidden = true; PIN.mode = null; PIN.buf = ""; }
+  async function pinPost(path, body) {
+    const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+    let d = {}; try { d = await r.json(); } catch { /* */ }
+    return { ok: r.ok, status: r.status, d };
+  }
+  function pinErr(d) {
+    if (d.error === "pin_wrong") return t("pin_wrong", { n: d.tries_left });
+    if (d.error === "pin_wait") return t("pin_wait", { s: d.wait_seconds });
+    if (d.error === "pin_weak") return t("pin_weak");
+    if (d.error === "pin_logout") { toast(t("pin_logout")); setTimeout(() => location.replace("/login"), 1500); return t("pin_logout"); }
+    return d.error || "error";
+  }
+  let afterUnlock = null;
+  function showLock() {
+    if (PIN.mode === "unlock") return;
+    pinOpen("unlock", t("pin_enter"));
+  }
+  async function pinSubmit(pin) {
+    if (PIN.busy) return;
+    PIN.busy = true;
+    try {
+      if (PIN.mode === "unlock") {
+        const r = await pinPost("/api/pin/unlock", { pin });
+        if (r.ok) { pinClose(); lastInput = Date.now(); if (afterUnlock) { const f = afterUnlock; afterUnlock = null; f(); } else refreshAll(); }
+        else pinShake(pinErr(r.d));
+      } else if (PIN.mode === "current") {
+        PIN.current = pin;
+        if (PIN.next === "remove") {
+          const r = await pinPost("/api/pin/remove", { pin });
+          if (r.ok) { pinClose(); toast(t("pin_removed")); S.pin = { ...S.pin, has_pin: false }; }
+          else pinShake(pinErr(r.d));
+        } else { pinOpen("set1", t("pin_new")); }
+      } else if (PIN.mode === "set1") {
+        PIN.first = pin; pinOpen("set2", t("pin_again"));
+      } else if (PIN.mode === "set2") {
+        if (pin !== PIN.first) { pinOpen("set1", t("pin_new"), t("pin_mismatch")); return; }
+        const r = await pinPost("/api/pin/set", { new_pin: pin, pin: PIN.current });
+        if (r.ok) { pinClose(); toast(t("pin_saved")); S.pin = { ...(S.pin || {}), has_pin: true, locked: false }; lastInput = Date.now(); }
+        else if (r.d.error === "pin_weak" || r.d.error === "pin_format") pinOpen("set1", t("pin_new"), t("pin_weak"));
+        else { const m = pinErr(r.d); pinOpen(S.pin && S.pin.has_pin ? "current" : "set1", S.pin && S.pin.has_pin ? t("pin_current") : t("pin_new"), m); }
+      }
+    } finally { PIN.busy = false; }
+  }
+  $("#pinPad").addEventListener("click", (ev) => {
+    const b = ev.target.closest("button"); if (!b || !PIN.mode) return;
+    if (b.dataset.k === "back") { PIN.buf = PIN.buf.slice(0, -1); return pinDots(); }
+    if (b.dataset.k === "cancel") return pinClose();
+    if (PIN.buf.length >= 4) return;
+    PIN.buf += b.textContent.trim(); pinDots();
+    if (PIN.buf.length === 4) setTimeout(() => pinSubmit(PIN.buf), 120);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (!PIN.mode) return;
+    if (/^\d$/.test(e.key) && PIN.buf.length < 4) { PIN.buf += e.key; pinDots(); if (PIN.buf.length === 4) setTimeout(() => pinSubmit(PIN.buf), 120); }
+    else if (e.key === "Backspace") { PIN.buf = PIN.buf.slice(0, -1); pinDots(); }
+    else if (e.key === "Escape" && PIN.mode !== "unlock") pinClose();
+    e.stopPropagation();
+  }, true);
+  $("#pinForgot").addEventListener("click", async () => {
+    if (!confirm(t("pin_forgot_q"))) return;
+    try { await fetch("/api/auth/logout", { method: "POST" }); } catch { /* */ }
+    location.replace("/login");
+  });
+  async function refreshPinState() {
+    try { S.pin = await api("/api/pin/status"); } catch { return; }
+    const p = S.pin;
+    $("#pinState").textContent = (p.has_pin ? t("pin_on", { m: p.lock_after_minutes }) : t("pin_off")) + (p.per_session ? t("pin_demo") : "");
+    $("#pinSet").hidden = p.has_pin; $("#pinChange").hidden = !p.has_pin; $("#pinRemove").hidden = !p.has_pin; $("#pinLockNow").hidden = !p.has_pin;
+  }
+  $("#pinSet").addEventListener("click", () => { PIN.current = ""; pinOpen("set1", t("pin_new")); });
+  $("#pinChange").addEventListener("click", () => {
+    PIN.next = "change";
+    if (S.pin && S.pin.can_reset) { PIN.current = ""; pinOpen("set1", t("pin_new")); } else pinOpen("current", t("pin_current"));
+  });
+  $("#pinRemove").addEventListener("click", () => { PIN.next = "remove"; pinOpen("current", t("pin_current")); });
+  $("#pinLockNow").addEventListener("click", async () => { await pinPost("/api/pin/lock"); showLock(); });
+  async function lockIfIdle() {
+    if (!S.pin || !S.pin.has_pin || PIN.mode) return;
+    if (Date.now() - lastInput > S.pin.lock_after_minutes * 60000) { await pinPost("/api/pin/lock"); showLock(); }
+  }
+  setInterval(lockIfIdle, 15000);
+  document.addEventListener("visibilitychange", async () => {
+    if (document.hidden) { hiddenAt = Date.now(); return; }
+    if (!S.pin || !S.pin.has_pin) return;
+    if (hiddenAt && Date.now() - hiddenAt > S.pin.lock_after_minutes * 60000) { await pinPost("/api/pin/lock"); showLock(); }
+    else { try { S.pin = await api("/api/pin/status"); if (S.pin.locked) showLock(); } catch { /* */ } }
+  });
+
+  // ---------------------------------------------------------------- install as an app
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => { navigator.serviceWorker.register("/sw.js").catch(() => {}); });
+  }
+  let installEvt = null;
+  const standalone = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  function renderInstall() {
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    $("#installBtn").hidden = !installEvt || standalone();
+    $("#installNote").textContent = standalone() ? t("install_done") : installEvt ? "" : ios ? t("install_ios") : t("install_other");
+  }
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; renderInstall(); });
+  window.addEventListener("appinstalled", () => { installEvt = null; renderInstall(); toast(t("install_done")); });
+  $("#installBtn").addEventListener("click", async () => {
+    if (!installEvt) return;
+    installEvt.prompt();
+    try { await installEvt.userChoice; } catch { /* */ }
+    installEvt = null; renderInstall();
+  });
+  function launchAction() {
+    // home-screen shortcuts: long-press the icon -> "Bolo" opens with the mic, "Dukaan band" closes the day
+    const q = new URLSearchParams(location.search);
+    if (q.has("mic") || q.has("close")) history.replaceState(null, "", "/");
+    if (q.get("close") === "1") return send("dukaan band", { typed: true, button: true });
+    if (q.get("mic") === "1") {
+      $("#mic").classList.add("pulse-hint");
+      try { startListening(); } catch { toast(t("mic_tap")); }
+    }
+  }
+
   // ---------------------------------------------------------------- boot
   (async function init() {
     $("#debugBox").hidden = !S.showJson;
@@ -1040,7 +1180,14 @@
       if (!S.lang && me.lang) { S.lang = me.lang; store.set("bk_lang", me.lang); applyI18n(); }
     } catch (e) { if (e.message !== "login required") toast(t("no_connect")); }
     renderEngine();
-    refreshAll();
+    try { S.pin = await api("/api/pin/status"); } catch { /* */ }
+    if (S.pin && S.pin.locked) {
+      afterUnlock = () => { refreshAll(); launchAction(); };
+      showLock();
+    } else {
+      refreshAll();
+      setTimeout(launchAction, 300);
+    }
     if (!S.lang) return openLangPicker(true);   // first visit: the shopkeeper picks a language before anything else
     try { const w = await api(`/api/welcome?lang=${S.lang}`); addMsg("bot", w.text, { reply: w }); } catch { /* */ }
   })();

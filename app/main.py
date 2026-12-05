@@ -1,6 +1,7 @@
 """Khata Vaani HTTP API + static web app (FastAPI)."""
 from __future__ import annotations
 
+import hashlib
 import html
 import os
 import secrets
@@ -13,7 +14,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import accounts, hisaab, dialog, ledger, llm, reminders, speech
+from . import accounts, hisaab, dialog, ledger, llm, pinlock, reminders, speech
 from .numbers import valid_phone
 from .replies import money
 
@@ -22,6 +23,8 @@ app = FastAPI(title="Khata Vaani", version="2.0")
 
 # API paths anyone may call without logging in; everything else under /api/ needs a shop session.
 PUBLIC_API = ("/api/health", "/api/auth/", "/api/welcome")
+# signed-in calls that still work while the PIN lock is on: the lock screen itself and the shop's name
+PIN_FREE = ("/api/pin/", "/api/me")
 
 
 def _base_url(request: Request) -> str:
@@ -49,6 +52,12 @@ class ShopSession:
             return await JSONResponse({"error": "login_required"}, status_code=401)(scope, receive, send)
         if path == "/" and not shop:
             return await RedirectResponse("/login", status_code=302)(scope, receive, send)
+        if shop and path.startswith("/api/") and not path.startswith(PUBLIC_API + PIN_FREE):
+            info = accounts.session_info(req.cookies.get(accounts.COOKIE))
+            if info and pinlock.is_locked(shop, info["hash"]):
+                return await JSONResponse({"error": "pin_locked"}, status_code=423)(scope, receive, send)
+            if info:
+                pinlock.mark_active(info["hash"])
         t_shop = ledger.CURRENT_SHOP.set(shop["id"] if shop else ledger.DEMO_SHOP_ID)
         t_base = reminders.BASE_URL.set(_base_url(req))
         try:
@@ -255,6 +264,62 @@ def logout(request: Request):
     resp = JSONResponse({"ok": True})
     resp.delete_cookie(accounts.COOKIE, path="/")
     return resp
+
+
+# ---------------------------------------------------------------- PIN lock
+class PinIn(BaseModel):
+    pin: str = Field(default="", max_length=8)
+    new_pin: str | None = Field(default=None, max_length=8)
+
+
+def _pin_ctx(request: Request) -> tuple[dict, dict]:
+    shop = _shop(request)
+    info = accounts.session_info(request.cookies.get(accounts.COOKIE))
+    if not shop or not info:
+        raise HTTPException(401, "login_required")
+    return shop, info
+
+
+def _pin_call(fn, request: Request):
+    try:
+        return fn()
+    except pinlock.PinError as e:
+        if e.code == "pin_logout":          # 10 wrong PINs: this phone must log in with OTP again
+            accounts.end_session(request.cookies.get(accounts.COOKIE))
+            resp = JSONResponse({"error": "pin_logout"}, status_code=401)
+            resp.delete_cookie(accounts.COOKIE, path="/")
+            return resp
+        return JSONResponse({"error": e.code, **e.extra}, status_code=e.status)
+
+
+@app.get("/api/pin/status")
+def pin_status(request: Request) -> dict:
+    shop, info = _pin_ctx(request)
+    return pinlock.status(shop, info["hash"], info["age"])
+
+
+@app.post("/api/pin/unlock")
+def pin_unlock(body: PinIn, request: Request):
+    shop, info = _pin_ctx(request)
+    return _pin_call(lambda: pinlock.unlock(shop, info["hash"], body.pin), request)
+
+
+@app.post("/api/pin/set")
+def pin_set(body: PinIn, request: Request):
+    shop, info = _pin_ctx(request)
+    return _pin_call(lambda: pinlock.set_pin(shop, info["hash"], body.new_pin or "", body.pin or None, info["age"]), request)
+
+
+@app.post("/api/pin/remove")
+def pin_remove(body: PinIn, request: Request):
+    shop, info = _pin_ctx(request)
+    return _pin_call(lambda: pinlock.remove_pin(shop, info["hash"], body.pin), request)
+
+
+@app.post("/api/pin/lock")
+def pin_lock(request: Request) -> dict:
+    _, info = _pin_ctx(request)
+    return pinlock.lock_now(info["hash"])
 
 
 @app.get("/api/auth/upi-qr.png")
@@ -842,13 +907,63 @@ async def hisaab_feedback(token: str, eid: int, request: Request, lang: str | No
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
+@app.get("/manifest.webmanifest")
+def manifest() -> Response:
+    data = {
+        "name": "Khata Vaani — खाता वाणी", "short_name": "Khata Vaani", "id": "/", "start_url": "/?src=app",
+        "scope": "/", "display": "standalone", "orientation": "portrait", "background_color": "#FBF6EE",
+        "theme_color": "#7a1f12", "lang": "hi", "dir": "ltr", "categories": ["business", "finance", "productivity"],
+        "description": "Voice khata for kirana shops: udhaar, bills and stock by speaking.",
+        "icons": [
+            {"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+            {"src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+            {"src": "/static/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+        ],
+        "shortcuts": [
+            {"name": "बोलो — Speak", "short_name": "बोलो", "url": "/?mic=1",
+             "description": "Open straight to the microphone",
+             "icons": [{"src": "/static/icons/mic-96.png", "sizes": "96x96", "type": "image/png"}]},
+            {"name": "दुकान बंद — Close shop", "short_name": "दुकान बंद", "url": "/?close=1",
+             "icons": [{"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png"}]},
+        ],
+    }
+    import json
+    return Response(json.dumps(data, ensure_ascii=False), media_type="application/manifest+json",
+                    headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/sw.js")
+def service_worker() -> FileResponse:
+    return FileResponse(STATIC / "sw.js", media_type="text/javascript",
+                        headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
+
+
 @app.get("/login")
-def login_page() -> FileResponse:
-    return FileResponse(STATIC / "login.html")
+def login_page() -> Response:
+    return _page("login.html")
 
 
 @app.get("/")
-def index() -> FileResponse:
-    return FileResponse(STATIC / "index.html")
+def index() -> Response:
+    return _page("index.html")
+
+
+def _asset_version() -> str:
+    """A short fingerprint of the app's code and styles. Pages link /static/app.js?v=<this>, so after every
+    update phones load the new files at once instead of a stale copy from the browser cache."""
+    h = hashlib.sha256()
+    for name in ("style.css", "login.css", "i18n.js", "app.js", "login.js"):
+        p = STATIC / name
+        if p.exists():
+            h.update(p.read_bytes())
+    return h.hexdigest()[:10]
+
+
+ASSET_V = _asset_version()
+
+
+def _page(name: str) -> Response:
+    html_text = (STATIC / name).read_text(encoding="utf-8").replace("__V__", ASSET_V)
+    return Response(html_text, media_type="text/html; charset=utf-8", headers={"Cache-Control": "no-cache"})
 
 

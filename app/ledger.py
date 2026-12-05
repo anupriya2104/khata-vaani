@@ -68,6 +68,14 @@ CREATE TABLE IF NOT EXISTS pay_links (
     created_at   TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS pin_locks (
+    scope        TEXT PRIMARY KEY,
+    pin_hash     TEXT NOT NULL,
+    salt         TEXT NOT NULL,
+    fails        INTEGER NOT NULL DEFAULT 0,
+    wait_until   REAL NOT NULL DEFAULT 0,
+    updated_at   TEXT NOT NULL
+);
 """
 
 SCHEMA = """
