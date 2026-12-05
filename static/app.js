@@ -100,6 +100,13 @@
     S.state = res ? res.state : "idle";
     if (!p) { card.innerHTML = ""; return; }
     if (p.kind === "bill") return renderBillCard(p);
+    if (p.kind === "offer_remind") {
+      const d = p.summary;
+      $("#card").innerHTML = `<div class="receipt">${dayCardHTML(d)}
+        <div class="actions"><button class="yes" data-say="haan">📲 ${t("remind_these", { n: d.overdue.length })}</button>
+        <button data-say="mujhe whatsapp karo">${t("wa_me")}</button><button class="no" data-say="nahi">${t("receipt_no")}</button></div></div>`;
+      bindSay($("#card")); scrollBottom(); return;
+    }
     if (p.kind === "offer_receipt") {
       $("#card").innerHTML = `<div class="receipt"><div class="body"><div class="asking">${esc(t("receipt_q", { name: p.label }))}</div></div>
         <div class="actions"><button class="yes" data-say="haan bhejo">${t("receipt_yes")}</button><button class="no" data-say="nahi">${t("receipt_no")}</button></div></div>`;
@@ -320,6 +327,8 @@
     else if (a.type === "show_customer") flash("#totalDue");
     else if (a.type === "bill_saved") addReceipt(a.bill);
     else if (a.type === "receipt") addEntryReceipt(a.receipt);
+    else if (a.type === "remind_list") { showTab("remind"); highlightReminders(a.customer_ids); }
+    else if (a.type === "whatsapp_self") addSelfSummary(a);
   }
 
   // ---------------------------------------------------------------- speech out
@@ -553,6 +562,35 @@
     const cls = m === "wrong" ? "mark-wrong" : "mark-ok";
     return `<div class="mark ${cls}">${t(m === "ok" ? "mark_ok" : m === "wrong" ? "mark_wrong" : "mark_resolved")}</div>`;
   }
+  function dayCardHTML(d) {
+    const row = (k, v, cls) => `<div class="dc-row"><span>${esc(k)}</span><b class="${cls || ""}">${v}</b></div>`;
+    return `<header><span class="who">🌙 ${t("day_title")}</span><span class="pill">${esc(new Date(d.date).toLocaleDateString("en-IN"))}</span></header>
+      <div class="body day-card">
+        ${row(t("today_given"), inr(d.given), "red")}${row(t("today_recv"), inr(d.received), "green")}
+        ${d.sales.total ? row(t("today_sales"), `${inr(d.sales.total)} <small>(${t("cash")} ${inr(d.sales.cash)} · UPI ${inr(d.sales.upi)} · ${t("udhaar")} ${inr(d.sales.udhaar)})</small>`) : ""}
+        ${row(t("total_due"), inr(d.total_outstanding))}
+        ${d.overdue.length ? `<div class="dc-sub">${t("owing_longest")}</div>` + d.overdue.map((o) => `<div class="dc-row"><span>${esc(o.label)} <small class="muted">${t("days_n", { n: o.days })}</small></span><b class="red">${inr(o.balance)}</b></div>`).join("") : ""}
+        ${d.low_stock.length ? `<div class="dc-sub">${t("low_stock_h")}</div><div class="sub">${d.low_stock.map((x) => esc(x.label)).join(", ")}</div>` : ""}
+        ${d.questions ? `<div class="mark mark-wrong">❓ ${t("questions")}: ${d.questions}</div>` : ""}
+      </div>`;
+  }
+  function highlightReminders(ids) {
+    setTimeout(() => {
+      $$("#remindList .remind-card").forEach((li) => li.classList.remove("hl"));
+      (ids || []).forEach((id) => { const b = document.querySelector(`#remindList [data-rid="${id}"]`); if (b) b.classList.add("hl"); });
+      const first = document.querySelector("#remindList .hl"); if (first) first.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 300);
+  }
+  function addSelfSummary(a) {
+    const el = document.createElement("div");
+    el.className = "msg bot receipt-msg";
+    el.textContent = a.message;
+    const box = document.createElement("div");
+    box.className = "cust-actions";
+    box.innerHTML = `<a class="wa" target="_blank" rel="noopener" href="${esc(a.whatsapp_url)}">${t("wa_me")}</a>`;
+    el.appendChild(box);
+    $("#chat").appendChild(el); scrollBottom();
+  }
   function addEntryReceipt(r) {
     const el = document.createElement("div");
     el.className = "msg bot receipt-msg";
@@ -599,15 +637,26 @@
     if (!list.length) { ul.innerHTML = `<li class="empty">${t("no_customers")}</li>`; return; }
     ul.innerHTML = list.map((c) => `<li class="row clickable" data-cid="${c.id}">
       <div><div class="name">${esc(c.name)}${c.nickname ? ` <span class="muted">(${esc(c.nickname)})</span>` : ""}${c.verified ? "" : ' <span class="tag-new">naya</span>'}</div>
-      <div class="sub">${c.phone ? "📱 " + esc(c.phone.slice(0, 5) + " " + c.phone.slice(5)) : t("no_phone")} · ${esc((LANGS.find((x) => x.code === c.lang) || {}).native || c.lang)}${c.last_at ? " · " + when(c.last_at) : ""}</div></div>
+      <div class="sub">${c.phone ? "📱 " + esc(c.phone.slice(0, 5) + " " + c.phone.slice(5)) : `<button class="chip-add" data-addphone="${c.id}">${t("add_phone")}</button>`} · ${esc((LANGS.find((x) => x.code === c.lang) || {}).native || c.lang)}${c.last_at ? " · " + when(c.last_at) : ""}</div></div>
       ${balHTML(c.balance)}</li>`).join("");
-    ul.querySelectorAll("[data-cid]").forEach((li) => li.addEventListener("click", () => openCustomer(+li.dataset.cid)));
+    ul.querySelectorAll("[data-cid]").forEach((li) => li.addEventListener("click", (ev) => {
+      const add = ev.target.closest("[data-addphone]");
+      if (add) return addPhone(+add.dataset.addphone);
+      openCustomer(+li.dataset.cid);
+    }));
+  }
+  async function addPhone(cid) {
+    const v = (prompt(t("phone_prompt"), "") || "").replace(/\D/g, "").slice(-10);
+    if (!v) return;
+    if (!/^[6-9]\d{9}$/.test(v)) return toast(t("phone_bad"));
+    try { await api(`/api/customers/${cid}`, { method: "PATCH", body: JSON.stringify({ phone: v }) }); toast(t("phone_saved")); refreshAll(); }
+    catch (e) { toast(e.message); }
   }
   function renderReminders(list) {
     $("#remindCount").textContent = list.length || "";
     const ul = $("#remindList");
     if (!list.length) { ul.innerHTML = `<li class="empty">${t("nobody_owes")}</li>`; return; }
-    ul.innerHTML = list.map((r) => `<li class="row remind-card">
+    ul.innerHTML = list.map((r) => `<li class="row remind-card" data-rid="${r.customer_id}">
       <div style="display:flex;justify-content:space-between"><span class="name">${esc(r.label)}</span>${balHTML(r.balance)}</div>
       <div class="msgprev ${r.lang === "ta" ? "ta" : ""}">${esc(r.message)}</div>
       <div class="btns"><a class="wa" href="${esc(r.whatsapp_url)}" target="_blank" rel="noopener">${t("wa_send")}</a>
@@ -862,6 +911,7 @@
     } catch (e) { toast(e.message); }
   });
   $("#addManual").addEventListener("click", () => openForm(null));
+  $("#closeDay").addEventListener("click", () => { showTab("talk"); send("dukaan band", { typed: true, button: true }); });
 
   // ---------------------------------------------------------------- tabs, chips, settings
   function showTab(name) {

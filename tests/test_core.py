@@ -95,18 +95,46 @@ def test_overpayment_asks_about_advance():
     assert ledger.balance(3) == -100
 
 
-def test_new_customer_phone_validation_and_skip():
+def test_new_customer_in_one_step_then_number_by_voice():
     r = talk("Kavya ko 100 udhaar")
-    assert r["state"] == "ask_phone"
-    r = talk("12345 67890")
-    assert r["state"] == "ask_phone"           # invalid: must start 6-9
-    r = talk("chhodo")
-    assert r["state"] == "ask_nickname"
-    r = talk("chhodo")
-    assert r["state"] == "confirm"
+    assert r["state"] == "confirm"                 # no phone question at the counter
     talk("haan")
     c = [c for c in ledger.list_customers() if c["name"] == "Kavya"][0]
-    assert c["verified"] == 0 and c["label"].endswith("(naya)")
+    assert c["phone"] is None and c["label"].endswith("(naya)")
+    r = talk("nahi", "Kavya ka number 12345 67890")
+    assert r["state"] == "idle" and "6" in r["reply"]["text"]     # invalid: must start 6-9
+    r = talk("Kavya ka number 98765 43210")
+    assert r["state"] == "confirm_phone"
+    talk("haan")
+    c = ledger.get_customer(c["id"])
+    assert c["phone"] == "9876543210" and c["verified"] == 1
+
+
+def test_new_customer_with_landmark_and_same_name_check():
+    r = talk("Kavya mandir gali ko 300 udhaar")
+    assert r["state"] == "confirm" and "mandir gali" in r["reply"]["text"]
+    talk("haan", "nahi")
+    kavya = [c for c in ledger.list_customers() if c["name"] == "Kavya"][0]
+    assert kavya["nickname"] == "mandir gali" and kavya["balance"] == 300
+    # "mandir gali" is also Anu's landmark: the spoken first name decides, Anu's khata is untouched
+    assert ledger.balance(2) == 120
+    r = talk("Kavya mandir gali ko 50 udhaar")                     # same landmark: same khata
+    assert r["pending"]["entry"]["customer_id"] == kavya["id"]
+    talk("cancel")
+    r = talk("Kavya school wali ko 200 udhaar")                    # another Kavya? ask
+    assert r["state"] == "choose_customer" and "Kavya (mandir gali)" in r["reply"]["text"]
+    r = talk("nayi")
+    assert r["state"] == "confirm" and r["pending"]["entry"]["new_customer"]["nickname"] == "school wali"
+    talk("cancel")
+    assert talk("Anu tailor ko 50 udhaar")["pending"]["entry"]["customer_id"] == 1   # landmark picks the right Anu
+
+
+def test_phone_said_inline_and_shared_phone():
+    r = talk("Raju dhobi 98765 11111 ko 100 udhaar")
+    nc = r["pending"]["entry"]["new_customer"]
+    assert r["state"] == "confirm" and nc["name"] == "Raju" and nc["nickname"] == "dhobi" and nc["phone"] == "9876511111"
+    r = talk("cancel", "Sita ko 50 udhaar 9000000003")              # Anup's number
+    assert r["state"] == "phone_dup"
 
 
 def test_undo_writes_reversal():

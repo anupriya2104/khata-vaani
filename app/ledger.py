@@ -397,10 +397,10 @@ def update_customer_contact(cid: int, phone: str | None = None, nickname: str | 
     if not c:
         return None
     with _lock:
-        db().execute("UPDATE customers SET phone = ?, nickname = ?, lang = ? WHERE id = ? AND shop_id = ?",
+        db().execute("UPDATE customers SET phone = ?, nickname = ?, lang = ?, verified = ? WHERE id = ? AND shop_id = ?",
                      (phone if phone is not None else c["phone"],
                       nickname if nickname is not None else c["nickname"],
-                      lang or c["lang"], cid, shop_id()))
+                      lang or c["lang"], 1 if (phone or nickname) else c["verified"], cid, shop_id()))
         db().commit()
     return get_customer(cid)
 

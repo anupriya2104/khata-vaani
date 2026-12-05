@@ -477,6 +477,15 @@ def set_prefs(body: ShopPrefs) -> dict:
     return {"ask_receipt": dialog.ask_receipt_on()}
 
 
+@app.get("/api/day-close")
+def day_close(lang: str = "hi") -> dict:
+    """The closing summary for the button (the same numbers 'dukaan band' speaks)."""
+    from . import closing
+    lang = lang if lang in closing.TEXT else "hi"
+    d = closing.day_summary()
+    return {"summary": d, "text": closing.render_summary(d, lang), "self": closing.self_whatsapp(d, lang)}
+
+
 @app.get("/api/entries/{eid}/receipt")
 def entry_receipt(eid: int) -> dict:
     try:

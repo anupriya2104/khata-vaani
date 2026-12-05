@@ -155,7 +155,7 @@ def test_udhaar_flows_without_products_are_unchanged():
     r = talk("Anup ko 200 ka udhaar", sid="z")
     assert r["state"] == "confirm"
     r = talk("Priya ne 3 kilo aata liya 135 rupaye", sid="z2")
-    assert r["state"] == "ask_phone"       # a named new customer still gets a khata, not a bill
+    assert r["state"] == "confirm" and r["pending"]["entry"]["new_customer"]["name"] == "Priya"   # a khata, not a bill
 
 
 def test_stock_and_bills_are_append_only():
