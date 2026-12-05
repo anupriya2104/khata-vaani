@@ -1590,6 +1590,7 @@
     const r = await pinPost("/api/pin/idle", { minutes: +ev.target.value });
     if (r.ok) { S.pin.idle_minutes = r.d.idle_minutes; refreshPinState(); toast("✓"); } else toast(pinErr(r.d));
   });
+  $("#shutOpen").addEventListener("click", () => { $("#shopShut").hidden = true; refreshAll(); toast(t("shut_opened")); });
   let closingNow = false;
   async function closeShop() {
     if (closingNow) return;        // the voice "okay" and a tap together still close once
@@ -1609,6 +1610,7 @@
     await new Promise((res) => setTimeout(res, Math.max(400, 1800 - (Date.now() - started))));
     closingNow = false;
     if (r.d.result === "locked") showLock();
+    else if (r.d.result === "closed_demo") $("#shopShut").hidden = false;
     else location.replace("/login");
   }
   const idleMs = () => (S.pin && S.pin.idle_minutes ? S.pin.idle_minutes * 60000 : 0);

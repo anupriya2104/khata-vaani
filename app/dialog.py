@@ -2094,6 +2094,17 @@ def _galla_idle(sess: Session, p: Parsed, text: str, lang: str) -> dict | None:
     if g["kind"] == "expense" and p.customer and not g["strong"] and not guessed_is_word:
         return None                                    # "Raju chai wale ne 100 diye": a person, not an expense
     sess.fails = 0
+    if g["kind"] == "ask":
+        t = galla.today()
+        if t["expected"] is None:
+            return _resp(sess, _gt("need_open", lang), {"type": "galla", "galla": t}, parsed=p)
+        m = lambda v: money(v, lang)  # noqa: E731
+        ms = lambda v: money(v, lang, True)  # noqa: E731
+        T = galla.TEXT[_gl(lang)]
+        r = {"text": T["expect"].format(exp=m(t["expected"])) + " " + T["parts"].format(
+                 o=m(t["opening"]), s=m(t["cash_sales"]), r=m(t["cash_received"]), x=m(t["expenses_cash"])),
+             "speak": T["expect"].format(exp=ms(t["expected"])), "lang": _gl(lang)}
+        return _resp(sess, r, {"type": "galla", "galla": t}, parsed=p)
     if g["kind"] in ("open", "count"):
         if g["amount"] is None:
             return _resp(sess, _gt("need_amount", lang), parsed=p)

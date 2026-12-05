@@ -453,3 +453,10 @@ button.yes.alt { background: #1d6b3a; }
 .st-table tr.st-low td { background: #fff4e0; }
 .st-table tr.st-low .st-left { color: #b54708; }
 .st-rest summary { cursor: pointer; padding: 8px 0; color: var(--ink-2, #555); font-weight: 600; }
+
+.pinlock.shut .pin-box { text-align: center; gap: 14px; }
+.shut-moon { font-size: 4rem; line-height: 1; }
+.pinlock.shut h2 { color: #fff; font-size: 1.8rem; margin: 0; }
+.shut-note { color: #f6e7c8; font-size: 1.1rem; margin: 0; }
+.shut-open { font-size: 1.2rem; padding: 14px 28px; border-radius: 14px; border: 0; background: #f2b632; color: #4a1a10; font-weight: 800; min-height: 56px; cursor: pointer; }
+.shut-demo { color: #e9cfa8; font-size: .85rem; opacity: .8; max-width: 300px; margin: 8px auto 0; }

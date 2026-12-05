@@ -259,3 +259,9 @@ def test_stock_in_is_spoken_without_signs():
     assert "+10" in r["reply"]["text"] and "→" in r["reply"]["text"]           # the screen keeps the short form
     assert "+" not in r["reply"]["speak"] and "→" not in r["reply"]["speak"]
     assert "अब कुल" in r["reply"]["speak"]
+
+
+def test_plain_udhaar_is_not_flagged_as_a_sale_without_an_item():
+    before = closing.stock_day()["unlinked"]["count"]
+    talk("Ramesh ko 50 ka udhaar", "haan", "nahi")
+    assert closing.stock_day()["unlinked"]["count"] == before
