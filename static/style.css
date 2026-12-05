@@ -297,3 +297,11 @@ html:lang(en) .top h1 { font: 800 24px/1 var(--font); letter-spacing: .2px; }
 .q-card { border-left: 4px solid var(--sindoor); }
 .hisaab-box { background: #fffdf2; border: 1px dashed rgba(29,39,64,.25); border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
 .hisaab-box .sub { margin-top: 2px; }
+
+/* closing time */
+.close-day { margin: 4px 0 10px; }
+.day-card .dc-row { display: flex; justify-content: space-between; align-items: baseline; padding: 5px 0; border-bottom: 1px dashed rgba(29,39,64,.12); gap: 8px; }
+.day-card .dc-row small { font-weight: 400; color: var(--muted); }
+.day-card .dc-sub { margin-top: 8px; font-size: 13px; font-weight: 700; color: var(--ink-2); }
+.remind-card.hl { outline: 3px solid var(--haldi); }
+.chip-add { border: 1px dashed var(--sindoor); color: var(--sindoor); background: transparent; border-radius: 8px; font: inherit; font-size: 12px; padding: 0 6px; cursor: pointer; }

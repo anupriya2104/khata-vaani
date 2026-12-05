@@ -319,6 +319,54 @@ T.update({
         "bn": "রসিদ তৈরি। WhatsApp বোতাম টিপে পাঠান।",
     },
     "receipt_skip": {"hi": "ठीक है।", "en": "OK.", "ta": "சரி.", "mr": "ठीक आहे.", "bn": "ঠিক আছে।"},
+    "remind_prepared": {
+        "hi": "{n} रिमाइंडर तैयार हैं, 'याद दिलाओ' टैब में। हर एक पर WhatsApp दबाकर भेजिए।",
+        "en": "{n} reminders are ready in the Reminders tab. Tap WhatsApp on each to send.",
+        "ta": "{n} நினைவூட்டல்கள் தயார், நினைவூட்டல் பகுதியில். ஒவ்வொன்றிலும் WhatsApp அழுத்தி அனுப்புங்கள்.",
+        "mr": "{n} आठवणी तयार आहेत, 'आठवण' टॅबमध्ये. प्रत्येकावर WhatsApp दाबून पाठवा.",
+        "bn": "{n}টি রিমাইন্ডার তৈরি, রিমাইন্ডার ট্যাবে। প্রতিটায় WhatsApp টিপে পাঠান।",
+    },
+    "self_ready": {
+        "hi": "आज का हिसाब आपके WhatsApp के लिए तैयार है। बटन दबाकर भेजिए।",
+        "en": "Today's hisaab is ready for your own WhatsApp. Tap the button to send.",
+        "ta": "இன்றைய கணக்கு உங்கள் WhatsApp-க்கு தயார். பொத்தானை அழுத்தி அனுப்புங்கள்.",
+        "mr": "आजचा हिशोब तुमच्या WhatsApp साठी तयार आहे. बटण दाबून पाठवा.",
+        "bn": "আজকের হিসাব আপনার WhatsApp-এর জন্য তৈরি। বোতাম টিপে পাঠান।",
+    },
+    "answer_first": {
+        "hi": "दुकान बंद से पहले यह एंट्री पूरी कीजिए — ", "en": "Before closing, finish this entry — ",
+        "ta": "கடை மூடுவதற்கு முன் இந்தப் பதிவை முடியுங்கள் — ", "mr": "दुकान बंद करण्याआधी ही नोंद पूर्ण करा — ",
+        "bn": "দোকান বন্ধের আগে এই এন্ট্রিটা শেষ করুন — ",
+    },
+    "same_or_new": {
+        "hi": "{name} नाम का खाता पहले से है: {options}। वही हैं, या नई {new}? नंबर बोलिए या 'नया'।",
+        "en": "There is already an account named {name}: {options}. Same person, or a new {new}? Say the number or 'new'.",
+        "ta": "{name} என்ற பெயரில் ஏற்கனவே கணக்கு உள்ளது: {options}. அதே நபரா, அல்லது புதிய {new}? எண் அல்லது 'புது' சொல்லுங்கள்.",
+        "mr": "{name} नावाचे खाते आधीच आहे: {options}. तेच आहेत, की नवीन {new}? क्रमांक किंवा 'नवीन' सांगा.",
+        "bn": "{name} নামে আগে থেকেই খাতা আছে: {options}। একই মানুষ, না নতুন {new}? নম্বর বা 'নতুন' বলুন।",
+    },
+    "phone_confirm": {
+        "hi": "{name} का नंबर {phone} लिखूँ?", "en": "Save {phone} as {name}'s number?",
+        "ta": "{name}-இன் எண் {phone} என்று சேமிக்கவா?", "mr": "{name} यांचा नंबर {phone} लिहू?",
+        "bn": "{name}-এর নম্বর {phone} লিখব?",
+    },
+    "phone_set": {
+        "hi": "नंबर सेव हो गया: {name}, {phone}।", "en": "Number saved: {name}, {phone}.",
+        "ta": "எண் சேமிக்கப்பட்டது: {name}, {phone}.", "mr": "नंबर जतन झाला: {name}, {phone}.",
+        "bn": "নম্বর সেভ হয়েছে: {name}, {phone}।",
+    },
+    "phone_also_on": {
+        "hi": " ध्यान दें: यही नंबर {other} के खाते में भी है।", "en": " Note: {other} has the same number.",
+        "ta": " கவனிக்க: இதே எண் {other} கணக்கிலும் உள்ளது.", "mr": " लक्षात घ्या: हाच नंबर {other} यांच्या खात्यावरही आहे.",
+        "bn": " খেয়াল করুন: একই নম্বর {other}-এর খাতাতেও আছে।",
+    },
+    "phone_which": {
+        "hi": "इस नाम के {n} खाते हैं। पहचान के साथ बोलिए, जैसे '{example} का नंबर…'।",
+        "en": "There are {n} accounts with this name. Say it with the landmark, like '{example} ka number…'.",
+        "ta": "இந்தப் பெயரில் {n} கணக்குகள் உள்ளன. அடையாளத்துடன் சொல்லுங்கள், உதா: '{example} எண்…'.",
+        "mr": "या नावाची {n} खाती आहेत. ओळखीसह सांगा, जसे '{example} चा नंबर…'.",
+        "bn": "এই নামে {n}টি খাতা আছে। পরিচয় সহ বলুন, যেমন '{example}-এর নম্বর…'।",
+    },
 })
 FALLBACK = {"mr": "hi", "ta": "en", "bn": "en", "hi": "en", "en": "hi"}
 

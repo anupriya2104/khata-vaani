@@ -81,6 +81,17 @@ The 📦 Stock tab lists every product with its stock (low items first), takes n
 today's bills. Bills and stock moves are append-only like the ledger: a mistake is corrected with a reversing move.
 Bill and stock replies are written in Hindi and English; Marathi falls back to Hindi, Tamil and Bengali to English for now.
 
+### New customers in one step, and closing time
+
+| You say | What happens |
+|---|---|
+| `Kavya mandir gali ko 300 udhaar` | "Kavya (mandir gali) (naya khata) — ₹300 udhaar. Sahi hai?" One read-back, no phone question at the counter |
+| `Kavya school wali ko 200 udhaar` (a Kavya already exists) | "Kavya naam ka khata pehle se hai: 1. Kavya (mandir gali). Wahi hain ya nayi Kavya (school wali)?" |
+| `Raju dhobi 98765 11111 ko 100 udhaar` | New khata with the number said in the same breath (checked against other customers' numbers) |
+| `Kavya ka number 98765 43210` | Adds the number later, after a read-back. Customers without one show a "+ number jodein" tag in Khate |
+| `dukaan band` / `aaj ka hisaab` / `kadai moodu` / `আজকের হিসাব` | Spoken summary: udhaar given, money received, sales by cash/UPI/udhaar, total due, the 3 customers owing longest (oldest unpaid udhaar, first in first out), low stock, open customer questions. Then "Kal in 3 ko yaad dilaun?" prepares their reminders; "mujhe WhatsApp karo" sends the summary to the shop's own number |
+| `Anup ka hisaab` | Anup's balance |
+
 ### The customer's own hisaab: receipts and "sahi hai / galat hai"
 
 Disputes ("maine itna nahi liya tha") are the biggest pain of a paper khata, because only the shopkeeper can see it.
@@ -189,18 +200,19 @@ app/
   ledger.py      append-only SQLite ledger, products, stock moves, bills, demo seed
   accounts.py    login: OTP (demo / Firebase), shops, sessions, UPI QR, pay links
   hisaab.py      customer's own hisaab link, WhatsApp receipts, "sahi / galat" answers and questions
+  closing.py     "dukaan band": the day's summary, oldest dues, reminders for tomorrow
   billing.py     counter speech: bill lines, brands and pack sizes, stock arriving, stock questions
   replies.py     reply templates hi / en / mr / bn / ta (display + spoken)
   reminders.py   WhatsApp reminder drafts (wa.me)
   speech.py      Sarvam STT / TTS
 static/          mobile web app (vanilla JS, no build step)
 eval/            phrase sets, accuracy reports, Wispr Flow dictation test, speech test on recordings
-tests/           pytest: numbers, ledger rules, dialogue flows, accounts, shop isolation, billing and stock, hisaab links
+tests/           pytest: numbers, ledger rules, dialogue flows, accounts, shop isolation, billing and stock, hisaab links, closing summary
 ```
 
 ```bash
 # Without Docker you need Python 3.10 or newer
-pip install -r requirements.txt pytest && python -m pytest -q tests     # 116 tests
+pip install -r requirements.txt pytest && python -m pytest -q tests     # 141 tests
 uvicorn app.main:app --port 3000 --reload                               # dev server without Docker
 ```
 
