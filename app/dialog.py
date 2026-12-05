@@ -1096,7 +1096,19 @@ def _stock_next(sess, p, lang) -> dict:
     sess.state = "stock_confirm"
     txt = "; ".join(f"{l['name']} +{_qty(l['qty'], l['unit'], lang)} → {_qty(l['stock_before'] + l['qty'], l['unit'], lang)}"
                     + (f" ({money(l['cost'], _sl(lang))})" if l.get("cost") else "") for l in st["lines"])
-    return _resp(sess, _r("stock_confirm", lang, lines=txt), parsed=p)
+    # the screen shows "+10 पैकेट → 16 पैकेट"; a voice would read "+" as "jod" and skip the arrow
+    say = STOCK_LINE_SAY.get(_sl(lang), STOCK_LINE_SAY["en"])
+    spoken = "; ".join(say.format(name=l["name"], q=_qty(l["qty"], l["unit"], lang),
+                                  t=_qty(l["stock_before"] + l["qty"], l["unit"], lang))
+                       + (f" ({money(l['cost'], _sl(lang), True)})" if l.get("cost") else "") for l in st["lines"])
+    r = _r("stock_confirm", lang, lines=txt)
+    r["speak"] = _r("stock_confirm", lang, lines=spoken)["speak"]
+    return _resp(sess, r, parsed=p)
+
+
+STOCK_LINE_SAY = {"hi": "{name} {q}, अब कुल {t} हो जाएगा", "en": "{name}, {q} in, now {t} in all",
+                  "mr": "{name} {q}, आता एकूण {t} होईल", "ta": "{name} {q} வந்தது, இப்போது மொத்தம் {t}",
+                  "bn": "{name} {q} এল, এখন মোট {t}"}
 
 
 def _choice_reply(holder: dict, lang: str) -> dict:

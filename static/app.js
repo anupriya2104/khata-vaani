@@ -501,7 +501,8 @@
   const UPI_SAY = { hi: "यूपीआई", mr: "यूपीआय", ta: "யூபிஐ", bn: "ইউপিআই", en: "U P I" };
   const forVoice = (txt, lang) => String(txt || "").replace(/\bupi\b/gi, UPI_SAY[lang] || UPI_SAY.hi).replace(/[\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\u200D\uFE0F\u2713\u2717\u2714\u2718]/gu, "")
     .replace(/\s+([।.,!?])/g, "$1").replace(/\s{2,}/g, " ").trim();
-  const voiceText = (txt, lang) => sayNumbers(forVoice(txt, lang), lang);
+  // signs are for the eye: "+10 → 16" would come out as "jod das ... "
+  const voiceText = (txt, lang) => sayNumbers(forVoice(txt, lang).replace(/\s*[→➜]\s*/g, ", ").replace(/(^|\s)\+(?=\d)/g, "$1"), lang);
   function speak(reply) {
     if (reply && reply.speak) reply = { ...reply, speak: voiceText(reply.speak, reply.lang) };
     if (!S.speakOn || !reply || !reply.speak) return Promise.resolve();

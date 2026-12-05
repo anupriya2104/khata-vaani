@@ -252,3 +252,10 @@ def test_low_and_finished_stock_is_spoken_with_what_is_left():
     assert "माल कम है" in r["reply"]["speak"] and "Maggi" in r["reply"]["speak"] and "बचा" in r["reply"]["speak"]
     assert "Parle-G खत्म हो गया है" in r["reply"]["speak"]
     assert r["reply"]["speak"].index("माल कम है") < r["reply"]["speak"].index("सबसे पुराना बाकी")   # before the dues
+
+
+def test_stock_in_is_spoken_without_signs():
+    r = talk("maggi 10 packet aaye")
+    assert "+10" in r["reply"]["text"] and "→" in r["reply"]["text"]           # the screen keeps the short form
+    assert "+" not in r["reply"]["speak"] and "→" not in r["reply"]["speak"]
+    assert "अब कुल" in r["reply"]["speak"]
