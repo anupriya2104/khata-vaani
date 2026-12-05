@@ -24,6 +24,7 @@
       qr_empty: "UPI ID डालते ही यहाँ आपका QR बनेगा",
       qr_note: "अपने फ़ोन के UPI ऐप से यह QR स्कैन करें: वहाँ आपका नाम दिखे तो UPI ID सही है।",
       upi_confirm: "यह UPI ID मेरी है, और मैंने QR स्कैन करके जाँच लिया है।",
+      starter: "20 आम सामान की तैयार लिस्ट से शुरू करें (टाटा नमक, मैगी, पारले-जी, चीनी…)। बाद में स्टॉक में बदल सकते हैं।",
       terms: "मुझे मंज़ूर है: ग्राहकों का हिसाब इस दुकान के खाते में सेव होगा, और रिमाइंडर कभी अपने-आप नहीं जाएँगे।",
       start: "दुकान शुरू करें", beta: "बीटा", sending: "भेज रहे हैं…", checking: "जाँच रहे हैं…", saving: "सेव कर रहे हैं…",
       e_required: "यह भरना ज़रूरी है।", e_invalid_mobile: "10 अंकों का सही मोबाइल नंबर डालें (6, 7, 8 या 9 से शुरू)।",
@@ -61,6 +62,7 @@
       qr_empty: "Your QR appears here as you type your UPI ID",
       qr_note: "Scan this QR with your own UPI app: if it shows your name, the UPI ID is right.",
       upi_confirm: "This UPI ID is mine, and I checked it by scanning the QR.",
+      starter: "Start with a ready list of 20 common items (Tata Salt, Maggi, Parle-G, Cheeni…). You can change it later in Stock.",
       terms: "I agree: customer accounts are saved in this shop's account, and reminders are never sent automatically.",
       start: "Start my shop", beta: "beta", sending: "Sending…", checking: "Checking…", saving: "Saving…",
       e_required: "This is required.", e_invalid_mobile: "Enter a valid 10-digit mobile number (starting 6, 7, 8 or 9).",
@@ -80,7 +82,8 @@
       e_other_device: "This number already has a shop. In demo-OTP mode it can only be opened from the phone that created it.",
     },
   };
-  let ui = localStorage.getItem("kv_ui") || ((localStorage.getItem("bk_lang") || "hi") === "en" ? "en" : "hi");
+  // The login page is in English for everyone; the shopkeeper picks the app's language during shop setup.
+  let ui = "en";
   const t = (k, vars) => { let v = (TXT[ui] || TXT.hi)[k] ?? TXT.hi[k] ?? k;
     if (vars) for (const [a, b] of Object.entries(vars)) v = v.replace("{" + a + "}", b); return v; };
 
@@ -159,9 +162,6 @@
     document.querySelectorAll(".ui-lang button").forEach((b) => b.classList.toggle("on", b.dataset.ui === ui));
     renderLangs(); tickResend();
   }
-  document.querySelectorAll(".ui-lang button").forEach((b) => b.addEventListener("click", () => {
-    ui = b.dataset.ui; localStorage.setItem("kv_ui", ui); applyUi();
-  }));
   function goApp(shop) {
     try { localStorage.setItem("bk_lang", JSON.stringify(shop.lang)); } catch { /* */ }
     location.replace("/");
@@ -311,6 +311,7 @@
     data.lang = S.lang || "";
     data.upi_confirmed = $("#upi_confirmed").checked;
     data.accept_terms = $("#accept_terms").checked;
+    data.starter_items = $("#starter_items").checked;
     const errs = {};
     fields.forEach((f) => { const e = V[f](data[f]); if (e) errs[f] = e; });
     if (!data.lang) errs.lang = "required";
@@ -351,8 +352,7 @@
     try { const r = await fetch("/api/auth/config"); S.cfg = await r.json(); }
     catch { S.cfg = { otp_mode: "demo", demo_mode: false, resend_after: 30 }; toast(t("e_network")); }
     $("#demoBox").hidden = !S.cfg.demo_mode;
-    const saved = (() => { try { return JSON.parse(localStorage.getItem("bk_lang")); } catch { return null; } })();
-    S.lang = LANGS.some((l) => l.code === saved) ? saved : null;
+    S.lang = null;           // a new shop always picks its language itself (a shared phone may hold someone else's choice)
     renderLangs();
     show("phone");
   })();

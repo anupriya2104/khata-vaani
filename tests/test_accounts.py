@@ -12,28 +12,27 @@ os.environ["DEMO_MODE"] = "true"
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app import accounts, dialog, ledger, main  # noqa: E402
+from app import accounts, db, dialog, ledger, main  # noqa: E402
 
 
 def _wipe_real_shops():
     """Remove every shop except the demo one, so other test files see the usual demo data and ids."""
     with ledger._lock:
-        ledger.db().executescript("""
-            BEGIN;
-            DROP TRIGGER IF EXISTS entries_no_delete; DROP TRIGGER IF EXISTS moves_no_delete;
-            DROP TRIGGER IF EXISTS bills_no_delete; DROP TRIGGER IF EXISTS lines_no_delete;
-            DROP TRIGGER IF EXISTS voids_no_delete;
-            DROP TRIGGER IF EXISTS feedback_no_delete; DROP TRIGGER IF EXISTS resolutions_no_delete;
-            DELETE FROM feedback_resolutions WHERE shop_id != 1; DELETE FROM entry_feedback WHERE shop_id != 1;
-            DELETE FROM hisaab_links WHERE shop_id != 1;
-            DELETE FROM pay_links; DELETE FROM sessions; DELETE FROM otps;
-            DELETE FROM stock_moves WHERE shop_id != 1;
-            DELETE FROM bill_voids WHERE bill_id IN (SELECT id FROM bills WHERE shop_id != 1);
-            DELETE FROM bill_lines WHERE bill_id IN (SELECT id FROM bills WHERE shop_id != 1);
-            DELETE FROM entries WHERE shop_id != 1; DELETE FROM bills WHERE shop_id != 1;
-            DELETE FROM products WHERE shop_id != 1; DELETE FROM customers WHERE shop_id != 1;
-            DELETE FROM shops WHERE id != 1;
-            COMMIT;""" + ledger.SCHEMA)
+        for t in ("pay_links", "sessions", "otps"):
+            ledger.db().execute(f"DELETE FROM {t}")
+        ledger.db().commit()
+    ledger.force_delete([
+        "DELETE FROM feedback_resolutions WHERE shop_id != 1", "DELETE FROM entry_feedback WHERE shop_id != 1",
+        "DELETE FROM hisaab_links WHERE shop_id != 1",
+        "DELETE FROM promise_cancels WHERE promise_id IN (SELECT id FROM promises WHERE shop_id != 1)",
+        "DELETE FROM promises WHERE shop_id != 1",
+        "DELETE FROM stock_moves WHERE shop_id != 1",
+        "DELETE FROM bill_voids WHERE bill_id IN (SELECT id FROM bills WHERE shop_id != 1)",
+        "DELETE FROM bill_lines WHERE bill_id IN (SELECT id FROM bills WHERE shop_id != 1)",
+        "DELETE FROM entries WHERE shop_id != 1", "DELETE FROM bills WHERE shop_id != 1",
+        "DELETE FROM products WHERE shop_id != 1", "DELETE FROM customers WHERE shop_id != 1",
+        "DELETE FROM shops WHERE id != 1",
+    ])
     ledger.reset_demo()
 
 
@@ -200,8 +199,8 @@ def test_two_shops_never_see_each_other():
 
 def test_two_shops_keep_their_own_stock_and_bills():
     a, b = client(), client()
-    assert sign_up(a, "9876500022").status_code == 200
-    assert sign_up(b, "9876500023", shop_name="Ravi Kirana").status_code == 200
+    assert sign_up(a, "9876500022", starter_items=False).status_code == 200
+    assert sign_up(b, "9876500023", shop_name="Ravi Kirana", starter_items=False).status_code == 200
     assert a.get("/api/products").json() == []               # a new shop starts with an empty shelf
     p = a.post("/api/products", json={"category": "salt", "brand": "Tata", "name": "Tata Salt", "size": 1,
                                       "size_unit": "kg", "unit": "packet", "opening_stock": 10}).json()
@@ -345,6 +344,7 @@ def test_old_pay_link_asks_only_for_current_due():
     assert client().get(path + "/qr.png").status_code == 404
 
 
+@pytest.mark.skipif(db.is_postgres(), reason="upgrading an old SQLite file")
 def test_database_from_before_accounts_is_upgraded(tmp_path):
     import sqlite3
     old = tmp_path / "old.db"

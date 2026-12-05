@@ -212,7 +212,7 @@ def give_feedback(token: str, entry_id: int, verdict: str, note: str | None = No
         if e.get("reversed_by"):
             raise ValueError("entry was cancelled")
         n_entry = ledger._one("SELECT COUNT(*) FROM entry_feedback WHERE shop_id = ? AND entry_id = ?", (sid, entry_id))[0]
-        since = (datetime.now() - timedelta(days=1)).isoformat(timespec="seconds")
+        since = (ledger.now_ist() - timedelta(days=1)).isoformat(timespec="seconds")   # stored times are India time
         n_day = ledger._one("SELECT COUNT(*) FROM entry_feedback WHERE shop_id = ? AND customer_id = ? AND created_at > ?",
                             (sid, cid, since))[0]
         if n_entry >= MAX_PER_ENTRY or n_day >= MAX_PER_DAY:

@@ -1,6 +1,5 @@
 """Customer's own hisaab link: receipts, 'sahi hai / galat hai', questions for the shopkeeper, privacy."""
 import os
-import sqlite3
 import tempfile
 
 os.environ.setdefault("DB_PATH", os.path.join(tempfile.mkdtemp(), "test.db"))
@@ -145,8 +144,9 @@ def test_feedback_is_append_only():
     path, e = link_path(c), first_entry(c)
     client().post(f"{path}/e/{e['id']}", data={"verdict": "wrong"})
     for sql in ("UPDATE entry_feedback SET verdict = 'ok'", "DELETE FROM entry_feedback"):
-        with pytest.raises(sqlite3.IntegrityError):
+        with pytest.raises(ledger.IntegrityError):              # SQLite and PostgreSQL both refuse
             ledger.db().execute(sql)
+        ledger.db().rollback()
 
 
 def test_other_shop_never_sees_questions():

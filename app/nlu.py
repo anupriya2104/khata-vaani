@@ -7,9 +7,12 @@ the LLM may only propose money amounts that also appear in this parse.
 """
 from __future__ import annotations
 
+import re
+
 from dataclasses import asdict, dataclass, field
 from difflib import SequenceMatcher
 
+from . import dates
 from . import lexicon as L
 from .numbers import find_phone, parse_numbers, pick_amount, pick_quantity
 from .textnorm import has_bengali, has_devanagari, has_tamil, normalize, phonetic_key
@@ -25,11 +28,56 @@ NE_PARTICLES = L._n(["ne", "ने"])
 EXTRA_GIVEN = L._n(["add", "write", "jodo", "जोड़ो", "daal", "daalo", "dalo"])
 TAMIL_SUFFIXES = ("ukku", "kku", "ku", "kitta", "kitte", "oda", "ode", "idam", "க்கு", "கிட்ட", "இடம்", "ோட")
 
+# Vaada (promise to pay): "Ramesh bola 15 tareekh ko dega", "Anup will pay next Monday"
+PROMISE_VERBS = L._n(["dega", "degi", "denge", "dengi", "dunga", "dungi", "dunge", "doonga", "doongi", "chukayega", "chukaega",
+                      "chukayegi", "chukaegi", "chukayenge", "chukaenge", "lautayega", "lautaega", "lautayegi", "bharega",
+                      "bharegi", "bharenge", "karega", "karegi", "karenge", "karoonga", "karunga", "करेगा", "करेगी",
+                      "करेंगे", "करूंगा", "करूँगा", "देगा", "देगी", "देंगे", "दूंगा", "दूँगा", "दूंगी", "दूँगी",
+                      "चुकाएगा", "चुकाएगी", "चुकाएंगे", "चुकायेगा", "लौटाएगा", "लौटाएगी", "भरेगा", "भरेगी", "देईल", "देतील",
+                      "देणार", "भरेल", "फेडेल", "चुकवेल", "দেবে", "দেবেন", "দেবো", "দিয়ে দেবে", "মেটাবে", "শোধ",
+                      "tharuvaar", "tharuvaanga", "tharuven", "tharuvanga", "kudupaar", "kudupaanga", "kudupen",
+                      "தருவார்", "தருவாங்க", "தருவேன்", "கொடுப்பார்", "கொடுப்பாங்க", "கொடுப்பேன்", "தருவதாக"])
+PROMISE_NOUNS = L._n(["vaada", "vada", "waada", "wada", "vaadaa", "vayda", "waayda", "वादा", "वादे", "वायदा", "promise",
+                      "promised", "promises", "vachan", "वचन", "প্রতিশ্রুতি", "வாக்குறுதி"])
+PROMISE_SAY = L._n(["bola", "boli", "bole", "bolta", "kaha", "kahaa", "kahe", "said", "says", "told", "बोला", "बोली",
+                    "बोले", "कहा", "म्हणाला", "म्हणाली", "বলেছে", "বলল", "சொன்னார்", "sonnaar", "kiya", "किया", "kar", "कर",
+                    "karta", "hai", "है", "ne", "ने", "का", "ka", "ki", "की", "ke", "के"])
+VWRITE = L._n(["likho", "likh", "likhna", "likhiye", "likhdo", "लिखो", "लिख", "लिखिए", "note", "add", "write", "jodo",
+                "जोड़ो", "लिहा", "লেখো", "লিখুন", "ezhuthu", "எழுது"])
+ENGLISH_PROMISE_VERBS = L._n(["pay", "give", "clear", "return", "settle", "repay"])
+VQUERY = L._n(["kab", "kiska", "kiske", "kiski", "kis", "kaun", "kon", "kaunsa", "konsa", "kitne", "kya", "dikhao",
+               "batao", "list", "show", "when", "whose", "who", "which", "any", "कब", "किसका", "किसके", "किसकी", "कौन",
+               "कितने", "क्या", "दिखाओ", "बताओ", "केव्हा", "कोणाचे", "कोणाचा", "কবে", "কার", "কে", "எப்போது",
+               "யாருடைய", "யார்", "eppo", "yaar"])
+VCANCEL = L.REMOVE_WORDS | L._n(["radd", "khatam", "khatm", "खत्म", "ख़त्म"])
+# "pichla theek karo": fix the last entry. "theek" alone means "okay", so it needs "karo" too.
+FIX_PAIR = (L._n(["theek", "thik", "theekh", "sahi", "ठीक", "सही"]), L._n(["karo", "kar", "kariye", "kardo", "karna", "करो", "कर", "करिए", "कीजिए"]))
+
+
+# "रकम बदलो", "naam galat hai": the shopkeeper wants to change one field of the entry being read back.
+# These words are never a customer's name.
+FIELD_AMOUNT = L._n(["rakam", "raqam", "rakkam", "रकम", "रक़म", "amount", "paisa", "paise", "पैसे", "पैसा", "रक्कम", "தொகை",
+                     "thogai", "টাকা", "টাকার", "rupaye", "rupees", "रुपये", "दाम", "daam", "price"])
+FIELD_NAME = L._n(["naam", "nam", "नाम", "name", "नाव", "பெயர்", "peyar", "নাম", "grahak", "ग्राहक", "customer", "khata", "खाता"])
+CHANGE_WORDS = L._n(["badlo", "badal", "badlav", "badlaav", "badlna", "badliye", "बदलो", "बदल", "बदलाव", "बदलें", "बदलिए",
+                     "बदलना", "change", "edit", "galat", "ghalat", "गलत", "ग़लत", "wrong", "sahi", "सही", "theek", "ठीक",
+                     "बदला", "बदला", "மாற்று", "மாத்து", "தப்பு", "বদলাও", "বদল", "ভুল", "बदला", "चुकीचे", "चुकीची", "बदल"])
+FUTURE_OK = L._n(["jama", "जमा", "pay", "pays", "bhare", "bhara", "भरे"])
+PAST_DONE = L._n(["kiye", "kiya", "kie", "किए", "किये", "किया", "diye", "diya", "दिए", "दिया"])
+# date words are never a customer's name ("20 tareekh" is not a new customer called Tareekh)
+NOT_A_NAME = (dates.DATE_MARKERS | frozenset(dates.MONTH) | frozenset(dates.WEEKDAY) | dates.TOMORROW | dates.DAY_AFTER
+              | dates.WEEK_WORDS | dates.DAY_WORDS | dates.MONTH_WORDS | PROMISE_NOUNS
+              | FIELD_AMOUNT | FIELD_NAME | CHANGE_WORDS)
+
+
+def _promise_words(s: set) -> bool:
+    return bool(s & (PROMISE_VERBS | PROMISE_NOUNS)) or ("will" in s and bool(s & ENGLISH_PROMISE_VERBS))
+
 
 @dataclass
 class Parsed:
     text: str
-    intent: str = "unknown"          # entry | query | undo | fix | remind | settle | unknown
+    intent: str = "unknown"          # entry | query | undo | fix | remind | settle | promise | promise_query | promise_cancel | unknown
     language: str | None = None      # hi | en | ta (None = could not tell)
     customer: str | None = None      # name as spoken
     customer_candidates: list = field(default_factory=list)  # [(customer_id, score)]
@@ -53,6 +101,8 @@ class Parsed:
     new_customer: bool = False
     confidence: float = 0.0
     source: str = "rules"
+    due: str | None = None           # promise due date, YYYY-MM-DD (India time)
+    change_field: str | None = None  # "amount" / "customer": "रकम बदलो", "naam galat hai"
 
     def has_fields(self) -> bool:
         return any(v is not None for v in (self.amount, self.customer, self.quantity, self.item)) or self.type_explicit
@@ -100,9 +150,14 @@ def _strip_suffix(tok: str, lang: str | None = None) -> str:
     return tok
 
 
+def _skeleton(key: str) -> str:
+    from .billing import skeleton
+    return skeleton(key)
+
+
 def _match_known(toks: list[str], customers: list[dict], used: set[int]):
     """Scan 1-3 token windows against known names / nicknames. Returns (span, candidates)."""
-    best_score, best_span, cands = 0.0, None, {}
+    best_score, best_span, cands, csize = 0.0, None, {}, {}
     alias_keys = []
     for c in customers:
         keys = [(phonetic_key(c["name"]), 1.0)]
@@ -125,6 +180,10 @@ def _match_known(toks: list[str], customers: list[dict], used: set[int]):
             variants = {v for v in variants if len(v) >= 2}
             if not variants:
                 continue
+            # a name typed in an Indian script ("அனு டெய்லர்") is also compared by its consonant outline,
+            # because these scripts do not mark t/d, k/g, p/b and vowels drift between scripts
+            indic = any(re.search(r"[^\x00-\x7f]", w) for w in window)
+            sk_variants = {_skeleton(v) for v in variants} if indic else set()
             for cid, keys in alias_keys:
                 for k, weight in keys:
                     if not k:
@@ -135,16 +194,28 @@ def _match_known(toks: list[str], customers: list[dict], used: set[int]):
                         if len(k) <= 4 and key != k and sc < 0.9:
                             continue
                         score = max(score, sc)
+                    if indic and score < 0.95:
+                        ks = _skeleton(k)
+                        if len(ks) >= 3 and ks in sk_variants:
+                            # name + nickname both matched by sound ("அனு டெய்லர்" = "Anu tailor"): as good as exact
+                            score = 1.0 if size >= 2 else 0.95
                     if not score:
                         continue
                     score *= weight
                     if score >= 0.8:
-                        if score > cands.get(cid, 0):
+                        if score > cands.get(cid, 0) or (score == cands.get(cid) and size > csize.get(cid, 0)):
                             cands[cid] = score
+                            csize[cid] = size
                         if score > best_score or (score == best_score and best_span and size > best_span[1] - best_span[0]):
                             best_score, best_span = score, (i, i + size)
     if not cands:
         return None, []
+    # "Anu tailor": the customer whose name AND nickname were said beats one who only matched "Anu"
+    if best_span and best_span[1] - best_span[0] > 1:
+        full = best_span[1] - best_span[0]
+        for cid in cands:
+            if csize.get(cid, 0) < full and cands[cid] >= best_score - 0.001:
+                cands[cid] = round(cands[cid] * 0.9, 4)
     ranked = sorted(cands.items(), key=lambda kv: -kv[1])
     return best_span, ranked
 
@@ -153,6 +224,7 @@ def _guess_new_name(toks: list[str], used: set[int], lang: str | None = None) ->
     def ok(i: int) -> bool:
         t = _strip_suffix(toks[i], lang)
         return (i not in used and t not in L.STOPWORDS and toks[i] not in L.STOPWORDS and not t.isdigit() and len(t) >= 2
+                and toks[i] not in NOT_A_NAME
                 and not any(ch.isdigit() for ch in t))
 
     # "<name> ne/ko/ka ..."
@@ -191,11 +263,49 @@ def _pretty(name: str) -> str:
 def parse(text: str, customers: list[dict] | None = None) -> Parsed:
     customers = customers or []
     toks = normalize(text).split()
-    s = set(toks)
     p = Parsed(text=text)
     p.language = detect_language(text, toks)
     if not toks:
         return p
+
+    # promise to pay: take the date out first, so "15" in "15 tareekh" is not read as an amount
+    promise = None
+    s0 = set(toks)
+    if _promise_words(s0):
+        dtoks = normalize(dates.rewrite_numeric(text)).split()
+        ds = set(dtoks)
+        if ds & PROMISE_NOUNS and ds & VCANCEL:
+            promise = "promise_cancel"
+        elif ds & PROMISE_NOUNS and ds & VQUERY:
+            promise = "promise_query"
+        else:
+            found = dates.find_due(dtoks)
+            verb = bool(ds & PROMISE_VERBS) or ("will" in ds and bool(ds & ENGLISH_PROMISE_VERBS))
+            strong = set(ds & STRONG_RECEIVED)
+            if ds & PROMISE_VERBS or "will" in ds:      # "will pay", "jama karega" are promises, not payments
+                strong -= FUTURE_OK
+                if ds & {"jama", "जमा"} and ds & PAST_DONE:
+                    strong.add("jama")
+            paid_now = strong or (ds & L.RECEIVED_VERBS and ds & NE_PARTICLES)
+            if found and paid_now:
+                # "200 diye, baaki 15 tareekh ko dega": the payment is the entry; the promise is offered after it
+                p.due = found[0].isoformat()
+                toks = [t for i, t in enumerate(dtoks) if i not in found[1] and t not in PROMISE_VERBS]
+            elif found or verb:
+                promise = "promise"
+                if found:
+                    p.due = found[0].isoformat()
+                    dtoks = [t for i, t in enumerate(dtoks) if i not in found[1]]
+            elif ds & PROMISE_NOUNS and ds & VWRITE:
+                promise = "promise"            # "Lakshmi ka vaada likho": ask the date
+            elif ds & PROMISE_NOUNS:
+                promise = "promise_query"      # "Ramesh ka vaada?"
+        if promise:
+            # keep the name and any amount; drop the promise and "he said" words
+            toks = [t for t in dtoks if t not in PROMISE_VERBS and t not in PROMISE_NOUNS and t not in PROMISE_SAY
+                    and t not in VQUERY and t not in VCANCEL and t not in VWRITE
+                    and t not in {"will", "shall"} | ENGLISH_PROMISE_VERBS]
+    s = set(toks)
 
     phone, phone_idx = find_phone(toks)
     p.phone = phone
@@ -267,10 +377,26 @@ def parse(text: str, customers: list[dict] | None = None) -> Parsed:
     if p.type == "credit_given" and s & L.SALE_WORDS and not s & L.GIVEN_WORDS:
         p.type = "sale"
 
+    # "रकम बदलो" / "naam galat hai": which field to change (used while an entry is being read back)
+    if s & CHANGE_WORDS or s & L.WRONG_WORDS:
+        if s & FIELD_AMOUNT:
+            p.change_field = "amount"
+        elif s & FIELD_NAME:
+            p.change_field = "customer"
+        elif s & CHANGE_WORDS:
+            p.change_field = "any"          # just "बदलाव" / "change": ask what to change
+    elif len(toks) <= 2 and s & FIELD_AMOUNT:
+        p.change_field = "amount"           # the answer to "what to change?": "रकम"
+    elif len(toks) <= 2 and s & FIELD_NAME:
+        p.change_field = "customer"         # "नाम"
+
     # intent
-    if s & L.UNDO_WORDS or (s & L.LAST_WORDS and s & L.REMOVE_WORDS):
+    if promise:
+        p.intent = promise
+        p.type, p.type_explicit = None, False
+    elif s & L.UNDO_WORDS or (s & L.LAST_WORDS and s & L.REMOVE_WORDS):
         p.intent = "undo"
-    elif s & L.LAST_WORDS and s & L.WRONG_WORDS:
+    elif s & L.LAST_WORDS and (s & L.WRONG_WORDS or (s & FIX_PAIR[0] and s & FIX_PAIR[1])):
         p.intent = "fix"
     elif s & L.REMIND_WORDS:
         p.intent = "remind"

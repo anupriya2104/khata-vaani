@@ -10,6 +10,7 @@ from datetime import date, datetime
 from urllib.parse import quote
 
 from . import accounts, hisaab, ledger
+from .dates import today_ist
 from . import lexicon as L
 from .replies import money, qty_text
 from .textnorm import normalize
@@ -47,7 +48,7 @@ def oldest_unpaid_days(cid: int, today: date | None = None) -> int:
             run += r["effect_paise"]
             if run > paid:
                 d = datetime.fromisoformat(r["created_at"]).date()
-                return max(((today or date.today()) - d).days, 0)
+                return max(((today or today_ist()) - d).days, 0)
     return 0
 
 
@@ -60,7 +61,7 @@ def day_summary() -> dict:
     overdue = sorted(owing, key=lambda c: (-c["days"], -c["balance"]))[:3]
     low = [p for p in ledger.list_products() if p["low"]]
     return {
-        "date": date.today().isoformat(), "entries": s["today_entries"], "given": s["today_given"],
+        "date": today_ist().isoformat(), "entries": s["today_entries"], "given": s["today_given"],
         "received": s["today_received"], "sales": sales, "total_outstanding": s["total_outstanding"],
         "customers_owing": s["customers_owing"],
         "overdue": [{"id": c["id"], "label": c["label"], "balance": c["balance"], "days": c["days"]} for c in overdue],

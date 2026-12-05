@@ -13,16 +13,17 @@ import threading
 import time
 from dataclasses import dataclass, field
 
-from . import billing, closing, hisaab, ledger, llm, reminders
+from . import billing, closing, dates, guard, hisaab, ledger, llm, multi, reminders, vaada
 from . import lexicon as L
 from .nlu import Parsed, parse
 from .numbers import parse_numbers, valid_phone
-from .replies import FALLBACK, Money, describe_entry, item_part, join, money, qty_text, render
+from .replies import FALLBACK, TYPE_WORD, Money, describe_entry, item_part, join, money, qty_text, render
 from .textnorm import normalize, phonetic_key
 from difflib import SequenceMatcher
 
 LOW_CONFIDENCE = 0.7
 MAX_FAILS = 2
+RECENT_SECONDS = 600      # a follow-up without a name refers to the customer of the last 10 minutes
 
 
 @dataclass
@@ -40,6 +41,9 @@ class Session:
     bill: dict | None = None        # open bill at the counter
     new_hint: dict | None = None    # "Kavya mandir gali": the name and landmark of a possible new customer
     stock: dict | None = None       # stock arrival waiting for a yes
+    vaada: dict | None = None       # promise to pay, being written
+    multi: dict | None = None       # several entries said in one sentence
+    last_customer: dict | None = None   # {id, at}: "baaki 20 tareekh ko dega" right after an entry means this customer
     touched: float = field(default_factory=time.time)
 
 
@@ -84,11 +88,15 @@ def _pending_view(sess: Session) -> dict | None:
         return {"kind": "stock", "lines": sess.stock["lines"], "choice": _choice_view(sess.stock)}
     if sess.state == "confirm_void" and sess.target:
         return {"kind": "confirm_void", "bill": sess.target}
+    if sess.state.startswith("vaada") and sess.vaada:
+        return _vaada_view(sess)
+    if sess.state.startswith("multi") and sess.multi:
+        return _multi_view(sess)
     if sess.state == "offer_remind" and sess.target:
         return {"kind": "offer_remind", "summary": sess.target["summary"]}
     if sess.state == "offer_receipt" and sess.target:
         return {"kind": "offer_receipt", "entry_id": sess.target["entry_id"], "label": sess.target["label"]}
-    if sess.state == "choose_customer":
+    if sess.state in ("choose_customer", "vaada_choose"):
         return {"kind": "choose", "options": [
             {"n": i + 1, "id": c["id"], "label": c["label"], "balance": c["balance"]} for i, c in enumerate(sess.candidates)]}
     if sess.state in ("confirm_undo", "confirm_fix", "fix_wait") and sess.target:
@@ -111,6 +119,7 @@ def _entry_view(p: dict) -> dict:
         "customer_label": p.get("customer_label") or (nc and nc["name"]),
         "new_customer": nc, "old_balance": old, "new_balance": old + delta,
         "confidence": p.get("confidence"), "language": p.get("language"),
+        "guard": p.get("guard"),
     }
 
 
@@ -126,7 +135,7 @@ def _fail(sess: Session, lang: str, parsed: Parsed | None = None) -> dict:
 def _clear(sess: Session) -> None:
     sess.state, sess.pending, sess.asking, sess.candidates = "idle", None, None, []
     sess.target, sess.dup, sess.phone_tries = None, None, 0
-    sess.bill, sess.stock, sess.new_hint = None, None, None
+    sess.bill, sess.stock, sess.vaada, sess.multi, sess.new_hint = None, None, None, None, None
 
 
 def _resolve(p: Parsed, customers: list[dict]) -> tuple[str, object]:
@@ -235,16 +244,38 @@ def _who(pend: dict, lang: str) -> str:
     return pend.get("customer_label") or ""
 
 
+def _guard_reply(pend: dict, lang: str) -> dict | None:
+    """Unusual-amount guard: one extra question before the read-back, said once per amount.
+    The card keeps showing the warning until the amount changes."""
+    g = guard.check(pend.get("type"), pend.get("amount"), pend.get("customer_id"))
+    pend["guard"] = g
+    if not g or pend.get("warned_amount") == pend.get("amount"):
+        return None
+    pend["warned_amount"] = pend["amount"]
+    kind = TYPE_WORD.get(pend["type"], {}).get(lang if lang in TYPE_WORD["sale"] else "hi", "")
+    amount = Money(g["amount"])
+    if g["scope"] == "default":
+        return render("guard_default", lang, amount=amount)
+    if g["scope"] == "shop":
+        return render("guard_shop_high", lang, kind=kind, lo=Money(g["lo"]), hi=Money(g["hi"]), amount=amount)
+    name = pend.get("customer_name") or pend.get("customer_label") or ""
+    key = "guard_cust_high" if g["direction"] == "high" else "guard_cust_low"
+    return render(key, lang, name=name, kind=kind, lo=Money(g["lo"]), hi=Money(g["hi"]), amount=amount)
+
+
 def _readback(sess: Session, lang: str) -> dict:
     pend = sess.pending
     sess.state, sess.asking = "confirm", None
     it = item_part(pend.get("item"), pend.get("quantity"), pend.get("unit"), lang)
+    warn = _guard_reply(pend, lang)
     if pend["type"] == "sale":
-        return render("confirm_sale", lang, amount=Money(pend["amount"]), item=it)
-    old = ledger.balance(pend["customer_id"]) if pend.get("customer_id") else 0.0
-    new = old + ledger.EFFECT_SIGN[pend["type"]] * pend["amount"]
-    return render(f"confirm_{pend['type']}", lang, who=_who(pend, lang), amount=Money(pend["amount"]),
-                  item=it, old=Money(old), new=Money(new))
+        r = render("confirm_sale", lang, amount=Money(pend["amount"]), item=it)
+    else:
+        old = ledger.balance(pend["customer_id"]) if pend.get("customer_id") else 0.0
+        new = old + ledger.EFFECT_SIGN[pend["type"]] * pend["amount"]
+        r = render(f"confirm_{pend['type']}", lang, who=_who(pend, lang), amount=Money(pend["amount"]),
+                   item=it, old=Money(old), new=Money(new))
+    return join(warn, r) if warn else r
 
 
 def _advance(sess: Session, lang: str, parsed: Parsed | None = None, prefix: dict | None = None) -> dict:
@@ -316,8 +347,11 @@ def _commit(sess: Session, lang: str, parsed: Parsed | None) -> dict:
                          transcript=pend.get("transcript"), source=pend.get("source", "voice"))
     name = pend.get("customer_label") or ""
     note = _stock_hook(e, pend.get("transcript"), lang)
+    due = pend.get("due")
     _clear(sess)
     sess.fails = 0
+    if cid:
+        sess.last_customer = {"id": cid, "at": time.time()}
     if e["type"] == "sale" and not cid:
         reply = render("saved_sale", lang)
     else:
@@ -330,6 +364,13 @@ def _commit(sess: Session, lang: str, parsed: Parsed | None) -> dict:
             reply = render("saved_zero", lang, name=name)
     if note:
         reply = join(reply, note)
+    if due and cid and e["type"] == "credit_received" and ledger.balance(cid) > 0:
+        # "200 diye, baaki 15 tareekh ko dega": the payment is saved; now offer the promise for the rest
+        c = ledger.get_customer(cid)
+        sess.vaada = {"customer_id": cid, "label": c["label"], "name": c["name"], "amount": None, "due": due,
+                      "transcript": pend.get("transcript")}
+        nxt = _vaada_next(sess, lang, parsed)
+        return dict(nxt, reply=_join_r(reply, nxt["reply"]), action={"type": "saved", "entry_id": e["id"]}, changed=True)
     reply = _offer_receipt(sess, e, cid, name, lang, reply)
     return _resp(sess, reply, {"type": "saved", "entry_id": e["id"]}, changed=True, parsed=parsed)
 
@@ -345,7 +386,8 @@ def ask_receipt_on(shop: int | None = None) -> bool:
 
 def set_ask_receipt(on: bool) -> None:
     with ledger._lock:
-        ledger.db().execute("INSERT OR REPLACE INTO app_settings(key, value) VALUES (?, ?)",
+        ledger.db().execute("INSERT INTO app_settings(key, value) VALUES (?, ?) "
+                            "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                             (f"shop:{ledger.shop_id()}:ask_receipt", "1" if on else "0"))
         ledger.db().commit()
 
@@ -375,15 +417,14 @@ def _on_offer_receipt(sess: Session, p: Parsed, text: str, lang: str, customers:
     if plain and (p.no or p.cancel):
         return _resp(sess, render("receipt_skip", lang), parsed=p)
     # something new: forget the offer and handle it as usual
-    shop = _shop_idle(sess, p, text, lang, customers)
-    return shop if shop is not None else _idle(sess, p, text, lang, customers)
+    return handle_parsed(sess, p, text, lang, customers)
 
 
 def _new_pending(p: Parsed, text: str) -> dict:
     return {"type": p.type, "amount": p.amount, "amount_unverified": p.amount_unverified, "item": p.item,
             "quantity": p.quantity, "unit": p.unit, "transcript": text, "language": p.language,
             "confidence": p.confidence, "customer_id": None, "customer_label": None, "new_customer": None,
-            "source": p.source}
+            "source": p.source, "due": p.due}
 
 
 # ----------------------------------------------------------------- main entry point
@@ -394,7 +435,7 @@ def handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str | 
     """reply_lang = the shop language picked in the app. When set, every reply is in that language,
     whatever language (or mix) the shopkeeper speaks. Without it, replies follow the detected language."""
     sess = get_session(sid)
-    text = (text or "").strip()
+    text = L.fix_stt((text or "").strip())
     customers = ledger.list_customers()
     p = llm.enhance(parse(text, customers), customers)
     short = len(normalize(text).split()) <= 2
@@ -409,6 +450,12 @@ def handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str | 
         return _fail(sess, lang, p)
 
     state = sess.state
+    if state.startswith("multi"):
+        return _multi_state(sess, p, text, lang, customers)
+    if state.startswith("vaada"):
+        return _vaada_state(sess, p, text, lang, customers)
+    if state == "idle" and p.intent in ("promise", "promise_query", "promise_cancel"):
+        return _vaada_idle(sess, p, text, lang, customers)
     if state != "idle" and closing.is_close_request(text) and p.amount is None:
         if state in ("offer_receipt", "offer_remind", "confirm_phone"):
             _clear(sess)                       # a question that needed no answer: just close the day
@@ -426,10 +473,7 @@ def handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str | 
             and not (p.customer and not p.new_name and p.customer_candidates):
         return _day_close(sess, p, text, lang)
     if state == "idle":
-        shop = _shop_idle(sess, p, text, lang, customers)
-        if shop is not None:
-            return shop
-        return _idle(sess, p, text, lang, customers)
+        return handle_parsed(sess, p, text, lang, customers)
     if state == "offer_receipt":
         return _on_offer_receipt(sess, p, text, lang, customers)
     if state == "confirm_phone":
@@ -618,6 +662,19 @@ def _correct(sess: Session, p: Parsed, customers: list[dict]) -> str | None:
 
 
 def _on_confirm(sess, p, text, lang, customers):
+    if p.intent in ("promise", "promise_query", "promise_cancel"):
+        return _resp(sess, join(render("pending_first", lang), _readback(sess, lang)), parsed=p)
+    pend = sess.pending
+    if p.change_field == "amount" and p.amount is None:
+        # "रकम बदलो": ask for the new amount
+        pend["amount"], pend["guard"], pend["warned_amount"] = None, None, None
+        sess.state = "idle"
+        return _advance(sess, lang, p)
+    if p.change_field == "customer" and not p.customer:
+        # "नाम गलत है": ask for the name again
+        pend.update(customer_id=None, customer_label=None, customer_name=None, new_customer=None, guard=None)
+        sess.state = "idle"
+        return _advance(sess, lang, p)
     if p.has_fields():
         _correct(sess, p, customers)
         pend = sess.pending
@@ -628,9 +685,9 @@ def _on_confirm(sess, p, text, lang, customers):
     if p.cancel:
         _clear(sess)
         return _resp(sess, render("cancelled", lang), parsed=p)
-    if p.yes and not p.no:
+    if p.yes and not p.no and not p.change_field:
         return _commit(sess, lang, p)
-    if p.no:
+    if p.no or p.change_field:
         return _resp(sess, render("what_to_change", lang), parsed=p)
     if p.intent in ("query", "undo", "remind", "fix", "settle"):
         return _resp(sess, join(render("pending_first", lang), _readback(sess, lang)), parsed=p)
@@ -818,7 +875,8 @@ def _fix_from(sess, p, text, lang, customers):
     view["customer_name"] = new.get("customer_label") or ""
     r = render("fix_confirm", lang, old=describe_entry(e, lang), new=describe_entry(view, lang))
     r["speak"] = render("fix_confirm", lang, old=describe_entry(e, lang, True), new=describe_entry(view, lang, True))["speak"]
-    return _resp(sess, r, parsed=p)
+    warn = _guard_reply(new, lang)
+    return _resp(sess, join(warn, r) if warn else r, parsed=p)
 
 
 def _on_fix(sess, p, text, lang, customers):
@@ -851,8 +909,8 @@ def _on_fix(sess, p, text, lang, customers):
 
 # ================================================================= shop counter: bills & stock
 def _sl(lang: str) -> str:
-    """Language for shop-counter replies (Hindi and English are written; others fall back)."""
-    return lang if lang in ("hi", "en") else FALLBACK.get(lang, "hi")
+    """Language for shop-counter replies: every reply is written in all five shop languages."""
+    return lang if lang in SUPPORTED_LANGS else FALLBACK.get(lang, "hi")
 
 
 def _r(key: str, lang: str, **ctx) -> dict:
@@ -1108,9 +1166,18 @@ def _fill_missing(sess, text) -> bool:
         l["qty"] = round(v, 3)
         if l.get("product_id"):
             p = ledger.get_product(l["product_id"])
-            l["short"] = bool(p and p["stock"] < l["qty"])
+            l["short"] = bool(p and p.get("counted", True) and p["stock"] < l["qty"])
     l["need"] = "amount" if l.get("amount") is None else ("qty" if l.get("qty") is None and l.get("product_id") else None)
     return True
+
+
+def _price_note(l: dict, lang: str) -> dict | None:
+    g = guard.check_line(l)
+    l["guard"] = g
+    if not g:
+        return None
+    unit = qty_text(1, l.get("unit"), _sl(lang)).split(" ", 1)[-1] or "1"
+    return _r("guard_price", lang, name=l["name"], usual=Money(g["usual_each"]), each=Money(g["each"]), unit=unit)
 
 
 def _line_notes(lines: list[dict], lang: str) -> list[dict]:
@@ -1118,6 +1185,9 @@ def _line_notes(lines: list[dict], lang: str) -> list[dict]:
     for l in lines:
         if l.get("short"):
             notes.append(_r("bill_short_warn", lang, name=l["name"], left=_qty(max(l["stock_before"], 0), l["unit"], lang)))
+        pn = _price_note(l, lang)
+        if pn:
+            notes.append(pn)
     return notes
 
 
@@ -1251,7 +1321,14 @@ def _bill_readback(sess, p, lang, prefix=None) -> dict:
     sess.state = "bill_confirm"
     r = _r("bill_confirm", lang, total=Money(total), pay=pay_r["text"])
     r["speak"] = _r("bill_confirm", lang, total=Money(total), pay=pay_r["speak"])["speak"]
-    return _resp(sess, _join_r(prefix, r), parsed=p)
+    for l in b["lines"]:
+        l["guard"] = guard.check_line(l)
+    odd = [l for l in b["lines"] if l["guard"]]
+    warn = None
+    if odd:
+        warn = _r("guard_bill", lang, lines=", ".join(_line_text(l, lang) for l in odd))
+        warn["speak"] = _r("guard_bill", lang, lines=", ".join(_line_text(l, lang, True) for l in odd))["speak"]
+    return _resp(sess, _join_r(prefix, warn, r), parsed=p)
 
 
 def _bill_save(sess, p, lang) -> dict:
@@ -1413,7 +1490,7 @@ def _shop_state(sess: Session, p: Parsed, text: str, lang: str, customers: list[
     if st == "bill_pay" and p.yes and not p.no and (b.get("pay") or {}).get("customer_label"):
         b["pay"]["paid"] = 0
         return _bill_payment(sess, p, "", lang, customers)
-    if st == "bill_confirm" and p.no:
+    if st == "bill_confirm" and (p.no or p.change_field):
         sess.state = "bill"
         return _resp(sess, _r("bill_change", lang), parsed=p)
     if pay["done"] or (p.yes and not p.no):
@@ -1423,6 +1500,457 @@ def _shop_state(sess: Session, p: Parsed, text: str, lang: str, customers: list[
     return _resp(sess, _r("bill_help", lang, total=Money(_bill_total(b))), parsed=p)
 
 
+# ================================================================= vaada: promises to pay
+def _vaada_view(sess: Session) -> dict:
+    v = sess.vaada
+    out = {"kind": "vaada", "stage": sess.state, "customer_id": v.get("customer_id"), "customer_label": v.get("label"),
+           "amount": v.get("amount"), "due": v.get("due"), "balance": None, "old": None, "record": None}
+    if v.get("customer_id"):
+        out["balance"] = ledger.balance(v["customer_id"])
+        old = vaada.active(v["customer_id"])
+        if old:
+            out["old"] = {"id": old["id"], "amount": old["amount"], "due": old["due_date"], "status": old["status"]}
+        out["record"] = vaada.record(v["customer_id"])
+    if sess.state == "vaada_cancel" and sess.target:
+        out["cancel"] = sess.target
+    return out
+
+
+def _vaada_customer(v: dict, c: dict) -> None:
+    v.update(customer_id=c["id"], label=c["label"], name=c["name"])
+
+
+def _record_text(cid: int, lang: str) -> dict | None:
+    r = vaada.record(cid)
+    return render("vaada_record", lang, kept=r["kept"], total=r["total"]) if r["total"] else None
+
+
+def _vaada_next(sess: Session, lang: str, p: Parsed | None, prefix: dict | None = None) -> dict:
+    """Ask for what is missing (name, date), or read the promise back."""
+    v = sess.vaada
+
+    def out(r: dict) -> dict:
+        return _resp(sess, join(prefix, r) if prefix else r, parsed=p)
+
+    if not v.get("customer_id"):
+        sess.state = "vaada_ask_customer"
+        return out(render("vaada_ask_customer", lang))
+    bal = ledger.balance(v["customer_id"])
+    if bal <= 0:
+        name = v["label"]
+        _clear(sess)
+        return out(render("vaada_no_due", lang, name=name))
+    extra = []
+    if v.get("amount") is None:
+        v["amount"] = bal
+    elif v["amount"] > bal + 0.001:
+        v["amount"] = bal
+        extra.append(render("vaada_capped", lang, bal=Money(bal)))
+    if not v.get("due"):
+        sess.state = "vaada_ask_date"
+        return out(render("vaada_ask_date", lang, name=v["label"]))
+    sess.state = "vaada_confirm"
+    old = vaada.active(v["customer_id"])
+    if old:
+        extra.append(render("vaada_replaces", lang, date=dates.show(old["due_date"], lang), amount=Money(old["amount"])))
+    rec = _record_text(v["customer_id"], lang)
+    if rec:
+        extra.append(rec)
+    ex_text = "".join(x["text"] for x in extra)
+    ex_speak = " ".join(x["speak"] for x in extra)
+    r = render("vaada_confirm", lang, name=v["label"], date=dates.show(v["due"], lang), amount=Money(v["amount"]), extra=ex_text)
+    r["speak"] = render("vaada_confirm", lang, name=v["label"], date=dates.show(v["due"], lang), amount=Money(v["amount"]),
+                        extra=ex_speak + (" " if ex_speak else ""))["speak"]
+    return out(r)
+
+
+def _vaada_pick(sess: Session, p: Parsed, customers: list[dict], lang: str) -> dict | None:
+    """Fill in the customer from what was said. Returns a reply when the turn ends here."""
+    v = sess.vaada
+    kind, val = _resolve(p, customers)
+    if kind == "ok":
+        _vaada_customer(v, val)
+        return None
+    if kind == "choose":
+        sess.candidates = [ledger.customer_row(c) for c in val]
+        sess.state = "vaada_choose"
+        opts = "; ".join(f"{i + 1}. {c['label']}, {money(c['balance'], lang)}" for i, c in enumerate(sess.candidates))
+        return _resp(sess, render("choose_customer", lang, n=len(sess.candidates), options=opts), parsed=p)
+    if kind == "new":
+        name = p.customer
+        _clear(sess)
+        return _resp(sess, render("not_found", lang, name=name), parsed=p)
+    return None
+
+
+def _vaada_board_reply(lang: str) -> dict:
+    b = vaada.board()
+    parts = []
+    if b["today"]:
+        parts.append(render("vaada_today_list", lang, list=", ".join(f"{x['label']} {money(x['amount'], lang)}" for x in b["today"])))
+    if b["missed"]:
+        parts.append(render("vaada_missed_list", lang, list=", ".join(
+            f"{x['label']} {money(x['amount'], lang)} ({dates.show(x['due_date'], lang)})" for x in b["missed"])))
+    if not parts:
+        return render("vaada_board_none", lang)
+    r = parts[0]
+    for x in parts[1:]:
+        r = join(r, x)
+    return r
+
+
+def _vaada_customer_reply(c: dict, lang: str) -> dict:
+    r = _vaada_customer_reply_(c, lang)
+    return dict(r, text=r["text"].strip(), speak=r["speak"].strip())
+
+
+def _vaada_customer_reply_(c: dict, lang: str) -> dict:
+    rec = _record_text(c["id"], lang)
+    rec_t, rec_s = (rec["text"], rec["speak"]) if rec else ("", "")
+    a = vaada.active(c["id"])
+    if not a:
+        r = render("vaada_cust_none", lang, name=c["label"], record=rec_t, first=c["name"])
+        r["speak"] = render("vaada_cust_none", lang, name=c["label"], record=rec_s + (" " if rec_s else ""), first=c["name"])["speak"]
+        return r
+    key = {"open": "vaada_cust_open", "due_today": "vaada_cust_today"}.get(a["status"], "vaada_cust_missed")
+    paid = render("vaada_paid_part", lang, paid=Money(a["paid_total"])) if a["paid_total"] > 0 else {"text": "", "speak": ""}
+    ctx = dict(name=c["label"], date=dates.show(a["due_date"], lang), amount=Money(a["amount"]))
+    r = render(key, lang, paid=paid["text"], record=rec_t, **ctx)
+    r["speak"] = render(key, lang, paid=paid["speak"], record=rec_s, **ctx)["speak"]
+    return r
+
+
+def _vaada_idle(sess: Session, p: Parsed, text: str, lang: str, customers: list[dict]) -> dict:
+    sess.fails = 0
+    if p.intent == "promise_query":
+        if not p.customer:
+            return _resp(sess, _vaada_board_reply(lang), {"type": "show_tab", "tab": "remind"}, parsed=p)
+        kind, val = _resolve(p, customers)
+        if kind == "ok":
+            return _resp(sess, _vaada_customer_reply(val, lang), parsed=p)
+        if kind == "choose":
+            r = None
+            for c in val:
+                x = _vaada_customer_reply(c, lang)
+                r = x if r is None else join(r, x)
+            return _resp(sess, r, parsed=p)
+        return _resp(sess, render("not_found", lang, name=p.customer), parsed=p)
+    if p.intent == "promise_cancel":
+        kind, val = _resolve(p, customers)
+        if kind != "ok":
+            if kind == "none":
+                return _resp(sess, render("vaada_ask_customer", lang), parsed=p)
+            return _resp(sess, render("not_found", lang, name=p.customer) if kind == "new"
+                         else _vaada_customer_reply(ledger.customer_row(val[0]), lang), parsed=p)
+        a = vaada.active(val["id"])
+        if not a:
+            return _resp(sess, _vaada_customer_reply(val, lang), parsed=p)
+        sess.vaada = {"customer_id": val["id"], "label": val["label"], "name": val["name"]}
+        sess.target = {"id": a["id"], "amount": a["amount"], "due": a["due_date"]}
+        sess.state = "vaada_cancel"
+        return _resp(sess, render("vaada_cancel_confirm", lang, name=val["label"], date=dates.show(a["due_date"], lang),
+                                  amount=Money(a["amount"])), parsed=p)
+    # a new promise
+    sess.vaada = {"customer_id": None, "amount": p.amount, "due": p.due, "transcript": text}
+    if p.customer:
+        r = _vaada_pick(sess, p, customers, lang)
+        if r:
+            return r
+    elif sess.last_customer and time.time() - sess.last_customer["at"] < RECENT_SECONDS:
+        # "Anup ne 100 diye" ... then "baaki 20 tareekh ko dega": the same customer
+        c = ledger.get_customer(sess.last_customer["id"])
+        if c:
+            _vaada_customer(sess.vaada, c)
+    return _vaada_next(sess, lang, p)
+
+
+def _date_in(text: str) -> tuple[str | None, str]:
+    """A date in an answer, and the rest of the words (which may hold an amount or a yes / no)."""
+    toks = normalize(dates.rewrite_numeric(text)).split()
+    found = dates.find_due(toks)
+    if not found:
+        return None, text
+    return found[0].isoformat(), " ".join(t for i, t in enumerate(toks) if i not in found[1])
+
+
+def _vaada_fail(sess: Session, lang: str, p: Parsed, again: dict) -> dict:
+    sess.fails += 1
+    if sess.fails >= MAX_FAILS:
+        _clear(sess)
+        sess.fails = 0
+        return _resp(sess, render("vaada_give_up", lang), parsed=p)
+    return _resp(sess, join(render("retry", lang), again), parsed=p)
+
+
+def _vaada_state(sess: Session, p: Parsed, text: str, lang: str, customers: list[dict]) -> dict:
+    v = sess.vaada
+    state = sess.state
+    if state == "vaada_cancel":
+        if p.yes and not p.no:
+            vaada.cancel(sess.target["id"])
+            _clear(sess)
+            return _resp(sess, render("vaada_cancelled", lang), {"type": "saved"}, changed=True, parsed=p)
+        _clear(sess)
+        return _resp(sess, render("cancelled", lang), parsed=p)
+    due, rest = _date_in(text)
+    q = parse(rest, customers) if due else p
+    if q.cancel and not due and not q.has_fields():
+        _clear(sess)
+        return _resp(sess, render("cancelled", lang), parsed=p)
+    if state == "vaada_choose":
+        cands = sess.candidates
+        pick = cands[p.ordinal - 1] if p.ordinal and 1 <= p.ordinal <= len(cands) else None
+        if not pick and p.customer_candidates:
+            ids = {c["id"]: c for c in cands}
+            hits = [ids[cid] for cid, _ in p.customer_candidates if cid in ids]
+            pick = hits[0] if len(hits) == 1 else None
+        if not pick:
+            return _vaada_fail(sess, lang, p, render("choose_customer", lang, n=len(cands), options="; ".join(
+                f"{i + 1}. {c['label']}" for i, c in enumerate(cands))))
+        _vaada_customer(v, pick)
+        sess.candidates, sess.fails = [], 0
+        return _vaada_next(sess, lang, p)
+    if state == "vaada_ask_customer":
+        if due:
+            v["due"] = due
+        if q.amount is not None and v.get("amount") is None:
+            v["amount"] = q.amount
+        if not q.customer:
+            return _vaada_fail(sess, lang, p, render("vaada_ask_customer", lang))
+        r = _vaada_pick(sess, q, customers, lang)
+        if r:
+            return r
+        sess.fails = 0
+        return _vaada_next(sess, lang, p)
+    if state == "vaada_ask_date":
+        if not due:
+            return _vaada_fail(sess, lang, p, render("vaada_ask_date", lang, name=v["label"]))
+        v["due"] = due
+        if q.amount is not None:
+            v["amount"] = q.amount
+        sess.fails = 0
+        return _vaada_next(sess, lang, p)
+    # vaada_confirm
+    changed = False
+    if due and due != v.get("due"):
+        v["due"], changed = due, True
+    if q.amount is not None and abs(q.amount - (v.get("amount") or 0)) > 0.001:
+        v["amount"], changed = q.amount, True
+    if changed:
+        sess.fails = 0
+        return _vaada_next(sess, lang, p)
+    if q.yes and not q.no:
+        try:
+            pr = vaada.add(v["customer_id"], v["amount"], v["due"], transcript=v.get("transcript"), language=lang)
+        except ValueError:
+            _clear(sess)
+            return _resp(sess, render("vaada_give_up", lang), parsed=p)
+        _clear(sess)
+        sess.fails = 0
+        return _resp(sess, render("vaada_saved", lang, name=pr["label"], date=dates.show(pr["due_date"], lang),
+                                  amount=Money(pr["amount"])), {"type": "promise_saved", "promise": pr}, changed=True, parsed=p)
+    if q.no or q.change_field:
+        return _resp(sess, render("vaada_what_change", lang), parsed=p)
+    return _vaada_fail(sess, lang, p, _vaada_next(sess, lang, p)["reply"])
+
+
+# ================================================================= several entries in one sentence
+def _multi_view(sess: Session) -> dict:
+    m = sess.multi
+    lines = [{"label": ln.get("label") or ln.get("new_name") or f"{ln.get('spoken') or ''} ?", "amount": ln["amount"], "type": ln.get("type"),
+              "new": ln.get("customer_id") is None and bool(ln.get("new_name")), "guard": ln.get("guard"),
+              "choosing": bool(ln.get("cands"))} for ln in m["lines"]]
+    given = sum(ln["amount"] for ln in m["lines"] if ln.get("type") == "credit_given")
+    got = sum(ln["amount"] for ln in m["lines"] if ln.get("type") == "credit_received")
+    out = {"kind": "multi", "stage": sess.state, "lines": lines, "given": given, "received": got}
+    if sess.state == "multi_choose":
+        out["choosing"] = m.get("choosing")
+        out["options"] = [{"label": c["label"], "balance": c["balance"]} for c in sess.candidates]
+    return out
+
+
+def nlu_pretty(name: str | None) -> str:
+    return " ".join(w[:1].upper() + w[1:] for w in (name or "").split())
+
+
+def _multi_start(sess: Session, parts: list[dict], text: str, lang: str, customers: list[dict], p: Parsed) -> dict:
+    sess.fails = 0
+    lines = []
+    for part in parts:
+        q = part["parsed"]
+        ln = {"text": part["text"], "amount": q.amount, "type": q.type if q.type in ("credit_given", "credit_received") else None,
+              "item": q.item, "quantity": q.quantity, "unit": q.unit, "customer_id": None, "label": None,
+              "name": None, "new_name": None, "cands": None, "guard": None, "spoken": nlu_pretty(q.customer)}
+        kind, val = _resolve(q, customers)
+        if kind == "ok":
+            ln.update(customer_id=val["id"], label=val["label"], name=val["name"])
+        elif kind == "choose":
+            ln["cands"] = [ledger.customer_row(c) for c in val]
+        else:
+            ln["new_name"] = ln["label"] = ln["name"] = q.customer
+        lines.append(ln)
+    sess.multi = {"lines": lines, "transcript": text}
+    return _multi_next(sess, lang, p)
+
+
+def _multi_line_text(ln: dict, lang: str, spoken: bool) -> str:
+    part = "speak" if spoken else "text"
+    name = ln.get("label") or ln.get("new_name") or "?"
+    key = {"credit_given": "multi_given", "credit_received": "multi_received"}.get(ln.get("type"), "multi_untyped")
+    out = render(key, lang, name=name, amount=Money(ln["amount"]))[part]
+    if ln.get("customer_id") is None and ln.get("new_name"):
+        out += render("multi_new_tag", lang)[part]
+    g = ln.get("guard")
+    if g:
+        out += (render("multi_guard_big", lang) if g["scope"] == "default"
+                else render("multi_guard_tag", lang, lo=Money(g["lo"]), hi=Money(g["hi"])))[part]
+    return out
+
+
+def _multi_next(sess: Session, lang: str, p: Parsed | None, prefix: dict | None = None) -> dict:
+    """Ask which customer (same name twice), then udhaar or jama for lines without it, then read back."""
+    m = sess.multi
+    lines = m["lines"]
+
+    def out(r: dict) -> dict:
+        return _resp(sess, join(prefix, r) if prefix else r, parsed=p)
+
+    if not lines:
+        _clear(sess)
+        return out(render("cancelled", lang))
+    for i, ln in enumerate(lines):
+        if ln.get("cands"):
+            sess.state, m["choosing"], sess.candidates = "multi_choose", i, ln["cands"]
+            opts = "; ".join(f"{k + 1}. {c['label']}, {money(c['balance'], lang)}" for k, c in enumerate(ln["cands"]))
+            return out(render("multi_choose", lang, amount=Money(ln["amount"]), options=opts))
+    untyped = [ln for ln in lines if not ln.get("type")]
+    if untyped:
+        sess.state = "multi_ask_type"
+        names = ", ".join(f"{ln.get('label') or ln.get('new_name')} {money(ln['amount'], lang)}" for ln in untyped)
+        return out(render("multi_ask_type", lang, names=names))
+    for ln in lines:
+        ln["guard"] = guard.check(ln["type"], ln["amount"], ln.get("customer_id"))
+    sess.state = "multi_confirm"
+    ex = (lines[0].get("name") or lines[0].get("label") or "").split(" (")[0]
+    warn = render("multi_warn", lang) if any(ln.get("guard") for ln in lines) else {"text": "", "speak": ""}
+    sep = "; "
+    t_lines = sep.join(f"{i + 1}. {_multi_line_text(ln, lang, False)}" for i, ln in enumerate(lines))
+    s_lines = sep.join(f"{i + 1}. {_multi_line_text(ln, lang, True)}" for i, ln in enumerate(lines))
+    r = render("multi_readback", lang, n=len(lines), lines=t_lines, warn=warn["text"], ex=ex)
+    r["speak"] = render("multi_readback", lang, n=len(lines), lines=s_lines, warn=warn["speak"], ex=ex)["speak"]
+    return out(r)
+
+
+def _multi_targets(text: str, lines: list[dict]) -> tuple[int | None, Parsed]:
+    """Which line a correction names ('Ramesh 150', 'Ramesh hatao'): matched among the lines only."""
+    pseudo = []
+    for i, ln in enumerate(lines):
+        if ln.get("customer_id"):
+            c = ledger.get_customer(ln["customer_id"])
+            pseudo.append({"id": i + 1, "name": c["name"], "nickname": c.get("nickname")})
+        else:
+            pseudo.append({"id": i + 1, "name": ln.get("new_name") or "", "nickname": None})
+    q = parse(text, pseudo)
+    if q.customer_candidates and q.customer_candidates[0][1] >= 0.85:
+        top = q.customer_candidates[0]
+        tied = [c for c in q.customer_candidates if c[1] >= top[1] - 0.01]
+        if len(tied) == 1:
+            return top[0] - 1, q
+    return None, q
+
+
+def _multi_state(sess: Session, p: Parsed, text: str, lang: str, customers: list[dict]) -> dict:
+    m = sess.multi
+    lines = m["lines"]
+    state = sess.state
+    if state == "multi_choose":
+        cands = sess.candidates
+        pick = None
+        if p.ordinal and 1 <= p.ordinal <= len(cands):
+            pick = cands[p.ordinal - 1]
+        elif len(p.number_values) == 1 and float(p.number_values[0]).is_integer() and 1 <= p.number_values[0] <= len(cands):
+            pick = cands[int(p.number_values[0]) - 1]
+        elif p.customer_candidates:
+            ids = {c["id"]: c for c in cands}
+            hits = [ids[cid] for cid, _ in p.customer_candidates if cid in ids]
+            pick = hits[0] if len(hits) == 1 else None
+        if p.cancel and not pick:
+            _clear(sess)
+            return _resp(sess, render("cancelled", lang), parsed=p)
+        if not pick:
+            return _multi_fail(sess, lang, p)
+        ln = lines[m.pop("choosing")]
+        ln.update(customer_id=pick["id"], label=pick["label"], name=pick["name"], cands=None)
+        sess.candidates, sess.fails = [], 0
+        return _multi_next(sess, lang, p)
+    if state in ("multi_ask_type", "multi_confirm"):
+        # a correction by name works at any point: "Ramesh 150", "Ramesh jama", "Anu hatao"
+        idx, q = _multi_targets(text, lines)
+        words = set(normalize(text).split())
+        if idx is not None and words & multi.REMOVE:
+            gone = lines.pop(idx)
+            sess.fails = 0
+            return _multi_next(sess, lang, p, prefix=render("multi_removed", lang, name=gone.get("label") or gone.get("new_name")))
+        if idx is not None and (q.amount is not None or q.type in ("credit_given", "credit_received")):
+            ln = lines[idx]
+            if q.amount is not None:
+                ln["amount"] = q.amount
+            if q.type in ("credit_given", "credit_received"):
+                ln["type"] = q.type
+            sess.fails = 0
+            return _multi_next(sess, lang, p)
+    if state == "multi_ask_type":
+        if p.type in ("credit_given", "credit_received"):
+            for ln in lines:
+                if not ln.get("type"):
+                    ln["type"] = p.type
+            sess.fails = 0
+            return _multi_next(sess, lang, p)
+        if p.cancel:
+            _clear(sess)
+            return _resp(sess, render("cancelled", lang), parsed=p)
+        return _multi_fail(sess, lang, p)
+    # multi_confirm
+    if p.yes and not p.no and not p.change_field:
+        return _multi_save(sess, lang, p)
+    if p.cancel:
+        _clear(sess)
+        return _resp(sess, render("cancelled", lang), parsed=p)
+    if p.no or p.change_field:
+        ex = (lines[0].get("name") or lines[0].get("label") or "").split(" (")[0]
+        return _resp(sess, render("multi_what_change", lang, ex=ex), parsed=p)
+    return _multi_fail(sess, lang, p)
+
+
+def _multi_fail(sess: Session, lang: str, p: Parsed) -> dict:
+    sess.fails += 1
+    if sess.fails >= MAX_FAILS:
+        _clear(sess)
+        sess.fails = 0
+        return _resp(sess, render("give_up", lang), parsed=p)
+    return _multi_next(sess, lang, p, prefix=render("retry", lang))
+
+
+def _multi_save(sess: Session, lang: str, p: Parsed) -> dict:
+    m = sess.multi
+    lines = m["lines"]
+    saved = ledger.add_batch([{"type": ln["type"], "amount": ln["amount"], "customer_id": ln.get("customer_id"),
+                               "new_name": ln.get("new_name"), "item": ln.get("item"), "quantity": ln.get("quantity"),
+                               "unit": ln.get("unit")} for ln in lines], language=lang, transcript=m["transcript"])
+    seen, bals = [], []
+    for e in saved:
+        if e["customer_id"] in seen:
+            continue
+        seen.append(e["customer_id"])
+        c = ledger.get_customer(e["customer_id"])
+        bals.append(render("multi_bal", lang, name=c["label"], bal=Money(c["balance"])))
+    n = len(saved)
+    _clear(sess)
+    sess.fails = 0
+    sess.last_customer = {"id": saved[-1]["customer_id"], "at": time.time()}
+    r = render("multi_saved", lang, n=n, bals=", ".join(b["text"] for b in bals))
+    r["speak"] = render("multi_saved", lang, n=n, bals=", ".join(b["speak"] for b in bals))["speak"]
+    return _resp(sess, r, {"type": "saved", "entry_ids": [e["id"] for e in saved]}, changed=True, parsed=p)
 # ================================================================= closing time: "dukaan band"
 def _day_close(sess: Session, p: Parsed, text: str, lang: str) -> dict:
     d = closing.day_summary()
@@ -1456,6 +1984,15 @@ def _on_offer_remind(sess: Session, p: Parsed, text: str, lang: str, customers: 
 
 
 def handle_parsed(sess: Session, p: Parsed, text: str, lang: str, customers: list[dict]) -> dict:
-    """Route an already-parsed sentence from idle (used after an offer was declined by saying something new)."""
+    """Route an already-parsed sentence from idle (also used after an offer was answered by saying
+    something new): a promise, the counter (bill / stock), several entries, or one entry."""
+    if p.intent in ("promise", "promise_query", "promise_cancel"):
+        return _vaada_idle(sess, p, text, lang, customers)
     shop = _shop_idle(sess, p, text, lang, customers)
-    return shop if shop is not None else _idle(sess, p, text, lang, customers)
+    if shop is not None:
+        return shop
+    if p.intent in ("entry", "unknown"):
+        parts = multi.split(text, customers)
+        if parts:
+            return _multi_start(sess, parts, text, lang, customers, p)
+    return _idle(sess, p, text, lang, customers)

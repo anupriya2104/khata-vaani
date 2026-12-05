@@ -1,4 +1,4 @@
-"""Append-only udhaar ledger on SQLite.
+"""Append-only udhaar ledger on SQLite, or PostgreSQL when DATABASE_URL is set (see app/db.py).
 
 Rules (enforced in code AND by database triggers):
   * Confirmed entries are never updated or deleted.
@@ -11,10 +11,12 @@ from __future__ import annotations
 
 import contextvars
 import os
+import re
 import sqlite3
 import threading
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
+from . import db as dbmod
 from .textnorm import phonetic_key
 
 DB_PATH = os.environ.get("DB_PATH", os.path.join(os.path.dirname(__file__), "..", "data", "khatavaani.db"))
@@ -185,6 +187,39 @@ BEGIN SELECT RAISE(ABORT, 'bills are append-only'); END;
 CREATE TRIGGER IF NOT EXISTS voids_no_delete BEFORE DELETE ON bill_voids
 BEGIN SELECT RAISE(ABORT, 'bills are append-only'); END;
 """
+# Promises (vaade): "Ramesh 15 tareekh ko dega". Append-only like the ledger. Whether a promise was
+# kept is never written down: it is worked out from the payments in the ledger (app/vaada.py).
+PROMISE_SCHEMA = """
+CREATE TABLE IF NOT EXISTS promises (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    shop_id        INTEGER NOT NULL DEFAULT 1 REFERENCES shops(id),
+    customer_id    INTEGER NOT NULL REFERENCES customers(id),
+    amount_paise   INTEGER NOT NULL CHECK (amount_paise > 0),
+    due_date       TEXT NOT NULL,             -- YYYY-MM-DD, India time
+    balance_paise  INTEGER NOT NULL,          -- what the customer owed when promising
+    supersedes_id  INTEGER UNIQUE REFERENCES promises(id),   -- a new promise replaces the open one
+    language       TEXT,
+    transcript     TEXT,
+    source         TEXT,
+    created_at     TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_promises_customer ON promises(shop_id, customer_id);
+CREATE INDEX IF NOT EXISTS idx_promises_due ON promises(shop_id, due_date);
+CREATE TABLE IF NOT EXISTS promise_cancels (
+    promise_id     INTEGER PRIMARY KEY REFERENCES promises(id),
+    created_at     TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS promises_no_update BEFORE UPDATE ON promises
+BEGIN SELECT RAISE(ABORT, 'promises are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS promises_no_delete BEFORE DELETE ON promises
+BEGIN SELECT RAISE(ABORT, 'promises are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS pcancels_no_update BEFORE UPDATE ON promise_cancels
+BEGIN SELECT RAISE(ABORT, 'promises are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS pcancels_no_delete BEFORE DELETE ON promise_cancels
+BEGIN SELECT RAISE(ABORT, 'promises are append-only'); END;
+"""
+
+
 HISAAB_SCHEMA = """
 CREATE TABLE IF NOT EXISTS hisaab_links (
     token        TEXT PRIMARY KEY,           -- unguessable; the customer's only key to their page
@@ -221,29 +256,83 @@ BEGIN SELECT RAISE(ABORT, 'customer feedback is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS resolutions_no_delete BEFORE DELETE ON feedback_resolutions
 BEGIN SELECT RAISE(ABORT, 'customer feedback is append-only'); END;
 """
-SCHEMA = SCHEMA + STOCK_SCHEMA + HISAAB_SCHEMA
+SCHEMA = SCHEMA + STOCK_SCHEMA + HISAAB_SCHEMA + PROMISE_SCHEMA
 
 EFFECT_SIGN = {"credit_given": 1, "credit_received": -1, "sale": 0}
 
 
+IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def now_ist() -> datetime:
+    """Shop time is India time, also on a server that runs on UTC (Render): 'today' must
+    turn over at midnight in the shop, not at 5:30 am."""
+    return datetime.now(IST).replace(tzinfo=None)
+
+
 def _now() -> str:
-    return datetime.now().isoformat(timespec="seconds")
+    return now_ist().isoformat(timespec="seconds")
 
 
-def connect() -> sqlite3.Connection:
-    os.makedirs(os.path.dirname(os.path.abspath(DB_PATH)), exist_ok=True)
-    conn = sqlite3.connect(DB_PATH, check_same_thread=False)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON")
-    return conn
+def connect():
+    return dbmod.connect(DB_PATH)
 
 
-_conn: sqlite3.Connection | None = None
+_conn = None
+IntegrityError = dbmod.integrity_errors()      # what an append-only violation raises, on either database
 
 
-def _migrate(conn: sqlite3.Connection) -> None:
-    """Older databases: rows from before shop accounts belong to the demo shop,
-    and entries from before billing get an empty bill_id."""
+def _pg_schema() -> str:
+    # pay_links points at customers, so in PostgreSQL it is created after them
+    accounts = re.sub(r"CREATE TABLE IF NOT EXISTS pay_links \(.*?\);", "", ACCOUNTS_SCHEMA, flags=re.S)
+    pay_links = re.search(r"CREATE TABLE IF NOT EXISTS pay_links \(.*?\);", ACCOUNTS_SCHEMA, flags=re.S).group(0)
+    return dbmod.pg_schema(accounts, SCHEMA, pay_links)
+
+
+def _sync_ids(conn) -> None:
+    """PostgreSQL: after rows written with an explicit id (demo shop 1) or a demo reset, the id
+    counters continue after the highest id in each table."""
+    if not dbmod.is_postgres():
+        return
+    for t in sorted(dbmod.SERIAL_TABLES):
+        conn.execute(f"SELECT setval(pg_get_serial_sequence('{t}', 'id'), COALESCE(MAX(id), 0) + 1, false) FROM {t}")
+    conn.commit()
+
+
+def columns(table: str) -> list[str]:
+    """Column names of a table, on either database."""
+    if dbmod.is_postgres():
+        rows = _all("SELECT column_name FROM information_schema.columns WHERE table_name = ? ORDER BY ordinal_position",
+                    (table,))
+        return [r[0] for r in rows]
+    return [r[1] for r in _all(f"PRAGMA table_info({table})")]
+
+
+def force_delete(statements: list[str]) -> None:
+    """Delete rows from append-only tables, all in one transaction. Only the demo reset (and tests)
+    use this; the no-delete rules are lifted for these statements alone and are back right after."""
+    with _lock:
+        conn = db()
+        if dbmod.is_postgres():
+            try:
+                conn.execute("SET LOCAL kv.allow_delete = 'on'")
+                for st in statements:
+                    conn.execute(st)
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
+            return
+        drops = "".join(f"DROP TRIGGER IF EXISTS {name};\n" for name, op, _t, _m in dbmod._TRIGGER_RE.findall(SCHEMA)
+                        if op.upper() == "DELETE")
+        conn.executescript("BEGIN;\n" + drops + ";\n".join(statements) + ";\nCOMMIT;\n" + SCHEMA)
+
+
+def _migrate(conn) -> None:
+    """Older SQLite databases: rows from before shop accounts belong to the demo shop,
+    and entries from before billing get an empty bill_id. (A PostgreSQL database starts with the full schema.)"""
+    if dbmod.is_postgres():
+        return
     cols = [r[1] for r in conn.execute("PRAGMA table_info(entries)")]
     if cols and "bill_id" not in cols:
         conn.execute("ALTER TABLE entries ADD COLUMN bill_id INTEGER")
@@ -262,7 +351,7 @@ def _migrate(conn: sqlite3.Connection) -> None:
     conn.commit()
 
 
-def ensure_demo_shop(conn: sqlite3.Connection) -> None:
+def ensure_demo_shop(conn) -> None:
     """Shop 1 is the demo shop that judges can open without an OTP. Its UPI ID is a clearly fake one."""
     if conn.execute("SELECT 1 FROM shops WHERE id = ?", (DEMO_SHOP_ID,)).fetchone():
         return
@@ -273,15 +362,19 @@ def ensure_demo_shop(conn: sqlite3.Connection) -> None:
                   os.environ.get("SHOP_NAME", "").strip() or "Apna Kirana Store", "hi", None,
                   "demo.kirana@khatavaani", "Patna", now, now))
     conn.commit()
+    _sync_ids(conn)
 
 
-def db() -> sqlite3.Connection:
+def db():
     global _conn
     with _lock:
         if _conn is None:
             _conn = connect()
-            _conn.executescript(ACCOUNTS_SCHEMA)
-            _conn.executescript(SCHEMA)
+            if dbmod.is_postgres():
+                _conn.executescript(_pg_schema())
+            else:
+                _conn.executescript(ACCOUNTS_SCHEMA)
+                _conn.executescript(SCHEMA)
             _migrate(_conn)
             ensure_demo_shop(_conn)
             if _conn.execute("SELECT COUNT(*) FROM customers WHERE shop_id = ?", (DEMO_SHOP_ID,)).fetchone()[0] == 0:
@@ -321,38 +414,36 @@ def reset_demo(target_shop: int = DEMO_SHOP_ID) -> None:
         conn.execute("DELETE FROM hisaab_links WHERE shop_id = ?", (s,))
         conn.execute("DELETE FROM app_settings WHERE key LIKE ?", (f"shop:{s}:%",))
         conn.commit()
-        # Ledger, bills and stock are append-only. Only for the demo shop's own rows, inside one
-        # transaction, the no-delete triggers are lifted; SCHEMA below puts them straight back.
-        conn.executescript(f"""
-            BEGIN;
-            DROP TRIGGER IF EXISTS entries_no_delete;
-            DROP TRIGGER IF EXISTS moves_no_delete;
-            DROP TRIGGER IF EXISTS bills_no_delete;
-            DROP TRIGGER IF EXISTS lines_no_delete;
-            DROP TRIGGER IF EXISTS voids_no_delete;
-            DROP TRIGGER IF EXISTS feedback_no_delete;
-            DROP TRIGGER IF EXISTS resolutions_no_delete;
-            DELETE FROM feedback_resolutions WHERE shop_id = {s};
-            DELETE FROM entry_feedback WHERE shop_id = {s};
-            DELETE FROM stock_moves WHERE shop_id = {s};
-            DELETE FROM bill_voids WHERE bill_id IN (SELECT id FROM bills WHERE shop_id = {s});
-            DELETE FROM bill_lines WHERE bill_id IN (SELECT id FROM bills WHERE shop_id = {s});
-            DELETE FROM entries WHERE shop_id = {s};
-            DELETE FROM bills WHERE shop_id = {s};
-            DELETE FROM products WHERE shop_id = {s};
-            DELETE FROM customers WHERE shop_id = {s};
-            COMMIT;""" + SCHEMA)
+        # Ledger, bills, stock, promises and customer feedback are append-only: only the demo shop's own
+        # rows are deleted, in one transaction, with the no-delete rule lifted for these statements alone.
+        force_delete([
+            f"DELETE FROM feedback_resolutions WHERE shop_id = {s}",
+            f"DELETE FROM entry_feedback WHERE shop_id = {s}",
+            f"DELETE FROM promise_cancels WHERE promise_id IN (SELECT id FROM promises WHERE shop_id = {s})",
+            f"DELETE FROM promises WHERE shop_id = {s}",
+            f"DELETE FROM stock_moves WHERE shop_id = {s}",
+            f"DELETE FROM bill_voids WHERE bill_id IN (SELECT id FROM bills WHERE shop_id = {s})",
+            f"DELETE FROM bill_lines WHERE bill_id IN (SELECT id FROM bills WHERE shop_id = {s})",
+            f"DELETE FROM entries WHERE shop_id = {s}",
+            f"DELETE FROM bills WHERE shop_id = {s}",
+            f"DELETE FROM products WHERE shop_id = {s}",
+            f"DELETE FROM customers WHERE shop_id = {s}",
+        ])
         # with no other shop's data left, restart the id counters so demo ids stay 1..n
-        tables = ("customers", "entries", "products", "bills", "bill_lines", "stock_moves")
+        tables = ("customers", "entries", "products", "bills", "bill_lines", "stock_moves", "promises",
+                  "entry_feedback", "feedback_resolutions")
         if all(not conn.execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone() for t in tables):
-            conn.execute(f"DELETE FROM sqlite_sequence WHERE name IN ({','.join('?' * len(tables))})", tables)
-            conn.commit()
+            if dbmod.is_postgres():
+                _sync_ids(conn)
+            else:
+                conn.execute(f"DELETE FROM sqlite_sequence WHERE name IN ({','.join('?' * len(tables))})", tables)
+                conn.commit()
         seed_demo(conn, s)
         seed_catalogue(conn, s)
 
 
 # ----------------------------------------------------------------- customers
-def customer_row(c: sqlite3.Row | dict) -> dict:
+def customer_row(c) -> dict:
     d = dict(c)
     d["balance"] = balance(d["id"])
     d["label"] = label(d)
@@ -360,8 +451,9 @@ def customer_row(c: sqlite3.Row | dict) -> dict:
 
 
 def label(c: dict) -> str:
-    base = c["name"] + (f" ({c['nickname']})" if c.get("nickname") else "")
-    return base if c.get("verified", 1) else base + " (naya)"
+    # no language-specific word here: labels are spoken in every shop language.
+    # A customer added without phone or nickname is marked "new" by the screens, in the shop's language.
+    return c["name"] + (f" ({c['nickname']})" if c.get("nickname") else "")
 
 
 def list_customers() -> list[dict]:
@@ -430,7 +522,7 @@ def balance(cid: int) -> float:
 def summary() -> dict:
     custs = list_customers()
     owing = [c for c in custs if c["balance"] > 0]
-    today = datetime.now().date().isoformat()
+    today = now_ist().date().isoformat()
     rows = _all("""SELECT type, COALESCE(SUM(amount_paise),0) AS s, COUNT(*) AS n FROM entries
                            WHERE shop_id = ? AND substr(created_at,1,10) = ? AND id NOT IN
                              (SELECT reverses_id FROM entries WHERE reverses_id IS NOT NULL)
@@ -469,6 +561,49 @@ def add_entry(type_: str, amount: float, customer_id: int | None = None, item: s
              transcript, source, _now()))
         db().commit()
         return get_entry(cur.lastrowid)
+
+
+def add_batch(lines: list[dict], language: str | None = None, transcript: str | None = None,
+              source: str = "voice") -> list[dict]:
+    """Several entries said in one sentence, saved together: all of them or none.
+    Each line: {type, amount, customer_id | new_name}. A new name becomes an unverified customer
+    (the shopkeeper can add the phone later), exactly as a bill on a new name does."""
+    for ln in lines:
+        if ln["type"] not in EFFECT_SIGN or ln["type"] == "sale":
+            raise ValueError("batch lines are udhaar or jama")
+        if int(round(float(ln["amount"]) * 100)) <= 0:
+            raise ValueError("amount must be positive")
+        if ln.get("customer_id") is None and not (ln.get("new_name") or "").strip():
+            raise ValueError("every line needs a customer")
+        if ln.get("customer_id") is not None and not get_customer(ln["customer_id"]):
+            raise ValueError("no such customer in this shop")
+    ids = []
+    with _lock:
+        conn = db()
+        try:
+            new_ids: dict[str, int] = {}
+            for ln in lines:
+                cid = ln.get("customer_id")
+                if cid is None:
+                    key = ln["new_name"].strip().lower()
+                    if key not in new_ids:      # the same new name twice in one sentence is one customer
+                        cur = conn.execute("INSERT INTO customers(shop_id, name, nickname, phone, lang, verified, created_at) "
+                                           "VALUES (?,?,?,?,?,?,?)", (shop_id(), ln["new_name"].strip(), None, None,
+                                                                      language or "hi", 0, _now()))
+                        new_ids[key] = cur.lastrowid
+                    cid = new_ids[key]
+                paise = int(round(float(ln["amount"]) * 100))
+                cur = conn.execute(
+                    """INSERT INTO entries(shop_id, customer_id, type, amount_paise, effect_paise, item, quantity, unit,
+                       language, transcript, source, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    (shop_id(), cid, ln["type"], paise, EFFECT_SIGN[ln["type"]] * paise, ln.get("item"),
+                     ln.get("quantity"), ln.get("unit"), language, transcript, source, _now()))
+                ids.append(cur.lastrowid)
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+    return [get_entry(i) for i in ids]
 
 
 def get_entry(eid: int) -> dict | None:
@@ -533,9 +668,11 @@ LOOSE_UNITS = ("kg", "l")
 def _product_dict(r) -> dict:
     d = dict(r)
     d["stock"] = round(d.pop("stock_qty", 0) or 0, 3)
+    # a product from the starter list that was never counted has no known stock: no low-stock alarms for it
+    d["counted"] = bool(d.pop("move_count", 1))
     d["loose"] = d["unit"] in LOOSE_UNITS
     d["label"] = product_label(d)
-    d["low"] = d["stock"] <= d["low_stock"]
+    d["low"] = d["counted"] and d["stock"] <= d["low_stock"]
     return d
 
 
@@ -546,7 +683,8 @@ def product_label(p: dict) -> str:
     return p["name"] + (" (loose)" if p["unit"] in LOOSE_UNITS else "")
 
 
-_PRODUCT_Q = """SELECT p.*, COALESCE((SELECT SUM(m.qty) FROM stock_moves m WHERE m.product_id = p.id), 0) AS stock_qty
+_PRODUCT_Q = """SELECT p.*, COALESCE((SELECT SUM(m.qty) FROM stock_moves m WHERE m.product_id = p.id), 0) AS stock_qty,
+                (SELECT COUNT(*) FROM stock_moves m WHERE m.product_id = p.id AND m.kind IN ('purchase', 'adjust')) AS move_count
                 FROM products p WHERE p.shop_id = ?"""
 
 
@@ -756,7 +894,7 @@ def list_bills(limit: int = 50, today_only: bool = False) -> list[dict]:
     args: tuple = (shop_id(),)
     if today_only:
         q += " AND substr(created_at,1,10) = ?"
-        args += (datetime.now().date().isoformat(),)
+        args += (now_ist().date().isoformat(),)
     return [get_bill(r[0]) for r in _all(q + " ORDER BY id DESC LIMIT ?", args + (limit,))]
 
 
@@ -789,7 +927,7 @@ def void_bill(bid: int, transcript: str | None = None, language: str | None = No
 
 def sales_today() -> dict:
     """Today's takings split by how the money came: cash, UPI, udhaar (bills + plain cash sales)."""
-    today = datetime.now().date().isoformat()
+    today = now_ist().date().isoformat()
     rows = _all("""SELECT b.* FROM bills b WHERE b.shop_id = ? AND substr(b.created_at,1,10) = ?
                    AND NOT EXISTS (SELECT 1 FROM bill_voids v WHERE v.bill_id = b.id)""", (shop_id(), today))
     out = {"bills": len(rows), "cash": 0.0, "upi": 0.0, "udhaar": 0.0, "total": 0.0}
@@ -807,9 +945,9 @@ def sales_today() -> dict:
 
 
 # ----------------------------------------------------------------- demo data
-def seed_demo(conn: sqlite3.Connection, target_shop: int = DEMO_SHOP_ID) -> None:
+def seed_demo(conn, target_shop: int = DEMO_SHOP_ID) -> None:
     """Five customers incl. two people both called Anu and a similar name (Anup)."""
-    now = datetime.now()
+    now = now_ist()
     people = [
         ("Anu", "tailor", "9000000001", "hi"),
         ("Anu", "mandir gali", None, "hi"),
@@ -820,9 +958,16 @@ def seed_demo(conn: sqlite3.Connection, target_shop: int = DEMO_SHOP_ID) -> None
     ids = []
     for i, (name, nick, phone, lang) in enumerate(people):
         cur = conn.execute("INSERT INTO customers(shop_id,name,nickname,phone,lang,verified,created_at) VALUES (?,?,?,?,?,1,?)",
-                           (target_shop, name, nick, phone, lang, (now - timedelta(days=30 - i)).isoformat(timespec="seconds")))
+                           (target_shop, name, nick, phone, lang, (now - timedelta(days=60 - i)).isoformat(timespec="seconds")))
         ids.append(cur.lastrowid)
     history = [  # (customer index, type, rupees, item, qty, unit, days ago)
+        # older, fully paid udhaar: gives Ramesh a usual range for the unusual-amount guard
+        (3, "credit_given", 150, "doodh", 3, "l", 45),
+        (3, "credit_received", 150, None, None, None, 41),
+        (3, "credit_given", 250, "saaman", None, None, 36),
+        (3, "credit_received", 250, None, None, None, 31),
+        (3, "credit_given", 120, "biscuit", 4, "packet", 24),
+        (3, "credit_received", 120, None, None, None, 20),
         (0, "credit_given", 180, "chawal", 2, "kg", 9),
         (0, "credit_given", 50, "doodh", 1, "l", 4),
         (1, "credit_given", 120, "aata", 3, "kg", 6),
@@ -839,6 +984,19 @@ def seed_demo(conn: sqlite3.Connection, target_shop: int = DEMO_SHOP_ID) -> None
         conn.execute("""INSERT INTO entries(shop_id,customer_id,type,amount_paise,effect_paise,item,quantity,unit,
                         language,transcript,source,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
                      (target_shop, ids[ci] if ci is not None else None, t, paise, EFFECT_SIGN[t] * paise, item, qty, unit, "hi",
+                      None, "seed", (now - timedelta(days=ago)).isoformat(timespec="seconds")))
+    # promises (vaade): Ramesh kept two earlier ones and promised to clear his ₹900 today;
+    # Anup promised ₹450 by two days ago and has not paid
+    promises = [  # (customer index, rupees, due days from today, made days ago, balance then)
+        (3, 250, -31, 35, 250),
+        (3, 120, -20, 23, 120),
+        (2, 450, -2, 4, 450),
+        (3, 900, 0, 2, 900),
+    ]
+    for ci, rs, due, ago, bal in promises:
+        conn.execute("""INSERT INTO promises(shop_id, customer_id, amount_paise, due_date, balance_paise, language,
+                        transcript, source, created_at) VALUES (?,?,?,?,?,?,?,?,?)""",
+                     (target_shop, ids[ci], rs * 100, (now + timedelta(days=due)).date().isoformat(), bal * 100, "hi",
                       None, "seed", (now - timedelta(days=ago)).isoformat(timespec="seconds")))
     conn.commit()
 
@@ -861,9 +1019,25 @@ CATALOGUE = [
 ]
 
 
-def seed_catalogue(conn: sqlite3.Connection, target_shop: int = DEMO_SHOP_ID) -> None:
+def seed_starter(target_shop: int) -> int:
+    """A new shop starts with the common items of the demo list, so billing by voice works on day one.
+    No stock is recorded: the first 'aaya' or count sets it, and no low-stock alarms come before that."""
+    now = _now()
+    with _lock:
+        conn = db()
+        if conn.execute("SELECT 1 FROM products WHERE shop_id = ? LIMIT 1", (target_shop,)).fetchone():
+            return 0
+        for cat, brand, name, size, su, unit, _stock, low, aliases in CATALOGUE:
+            conn.execute("""INSERT INTO products(shop_id, category, brand, name, size, size_unit, unit, low_stock,
+                            aliases, active, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,1,?,?)""",
+                         (target_shop, cat, brand, name, size, su, unit, low, aliases or None, now, now))
+        conn.commit()
+    return len(CATALOGUE)
+
+
+def seed_catalogue(conn, target_shop: int = DEMO_SHOP_ID) -> None:
     """A small demo shop: branded packs (two brands of salt) and loose goods sold by the kilo."""
-    now = (datetime.now() - timedelta(days=20)).isoformat(timespec="seconds")
+    now = (now_ist() - timedelta(days=20)).isoformat(timespec="seconds")
     for cat, brand, name, size, su, unit, stock, low, aliases in CATALOGUE:
         cur = conn.execute("""INSERT INTO products(shop_id, category, brand, name, size, size_unit, unit, low_stock,
                               aliases, active, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,1,?,?)""",

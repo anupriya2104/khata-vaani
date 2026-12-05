@@ -10,7 +10,7 @@ import contextvars
 import os
 from urllib.parse import quote
 
-from . import accounts, ledger
+from . import accounts, dates, ledger, vaada
 from .replies import money
 
 # set per request by the web layer, so pay links point at the address the shop actually uses
@@ -32,6 +32,27 @@ PAY_LINE = {
 }
 
 
+# The customer's own promise, said back politely. Their promise record is never put in a message.
+PROMISE_LINE = {
+    "due_today": {
+        "hi": "आज {amount} देने की बात हुई थी।", "en": "As agreed, {amount} is due today.",
+        "ta": "இன்று {amount} தருவதாக சொன்னீர்கள்.", "mr": "आज {amount} देण्याचे ठरले होते.",
+        "bn": "আজ {amount} দেওয়ার কথা ছিল।",
+    },
+    "missed": {
+        "hi": "{date} तक {amount} देने की बात हुई थी, वह अभी बाकी है।", "en": "{amount} was due by {date} as agreed; it is still pending.",
+        "ta": "{date} க்குள் {amount} தருவதாக சொன்னீர்கள், இன்னும் வரவில்லை.",
+        "mr": "{date} पर्यंत {amount} देण्याचे ठरले होते, ते अजून बाकी आहे.",
+        "bn": "{date}-এর মধ্যে {amount} দেওয়ার কথা ছিল, এখনও বাকি আছে।",
+    },
+    "open": {
+        "hi": "जैसा तय हुआ, {date} तक {amount}।", "en": "As agreed: {amount} by {date}.",
+        "ta": "பேசியபடி {date} க்குள் {amount}.", "mr": "ठरल्याप्रमाणे {date} पर्यंत {amount}.",
+        "bn": "কথামতো {date}-এর মধ্যে {amount}।",
+    },
+}
+
+
 def current_shop() -> dict:
     return accounts.get_shop(ledger.shop_id()) or {}
 
@@ -49,6 +70,17 @@ def draft(c: dict) -> dict:
     shop = current_shop()
     msg = TEMPLATES[lang].format(name=c["name"], shop=shop.get("shop_name") or shop_name(),
                                  bal=money(c["balance"], lang))
+    promise = vaada.active(c["id"]) if c["balance"] > 0 else None
+    if promise:
+        due_left = min(promise["amount"] - promise["paid_total"], c["balance"])
+        if due_left > 0:
+            line = PROMISE_LINE[promise["status"] if promise["status"] in PROMISE_LINE else "open"][lang].format(
+                amount=money(due_left, lang), date=dates.show(promise["due_date"], lang))
+            lines = msg.split("\n")
+            lines.insert(2, line)          # after the balance, before the polite request
+            msg = "\n".join(lines)
+        else:
+            promise = None
     pay_url = None
     if shop.get("upi_id") and c["balance"] > 0:
         pay_url = accounts.pay_link(c, shop, base_url())
@@ -57,8 +89,15 @@ def draft(c: dict) -> dict:
     link = f"https://wa.me/91{phone}?text={quote(msg)}" if phone else f"https://wa.me/?text={quote(msg)}"
     return {"customer_id": c["id"], "label": c["label"], "balance": c["balance"], "lang": lang, "phone": phone,
             "message": msg, "whatsapp_url": link, "upi_id": shop.get("upi_id"), "pay_url": pay_url,
-            "qr_url": f"/api/customers/{c['id']}/qr.png" if pay_url else None}
+            "qr_url": f"/api/customers/{c['id']}/qr.png" if pay_url else None,
+            "promise": {"id": promise["id"], "amount": promise["amount"], "due": promise["due_date"],
+                        "status": promise["status"], "paid": promise["paid_total"]} if promise else None}
+
+
+PROMISE_ORDER = {"due_today": 0, "missed": 1, "open": 2}
 
 
 def all_drafts() -> list[dict]:
-    return [draft(c) for c in ledger.list_customers() if c["balance"] > 0]
+    """Promises due today come first, then missed promises, then everyone else by balance."""
+    out = [draft(c) for c in ledger.list_customers() if c["balance"] > 0]
+    return sorted(out, key=lambda d: (PROMISE_ORDER.get((d["promise"] or {}).get("status"), 3), -d["balance"]))

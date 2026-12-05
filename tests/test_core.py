@@ -42,9 +42,9 @@ def test_quantity_vs_amount():
 
 def test_ledger_is_append_only():
     e = ledger.add_entry("credit_given", 100, customer_id=1)
-    with pytest.raises(sqlite3.IntegrityError):
+    with pytest.raises(ledger.IntegrityError):
         ledger.db().execute("UPDATE entries SET amount_paise = 1 WHERE id = ?", (e["id"],))
-    with pytest.raises(sqlite3.IntegrityError):
+    with pytest.raises(ledger.IntegrityError):
         ledger.db().execute("DELETE FROM entries WHERE id = ?", (e["id"],))
 
 
@@ -100,7 +100,7 @@ def test_new_customer_in_one_step_then_number_by_voice():
     assert r["state"] == "confirm"                 # no phone question at the counter
     talk("haan")
     c = [c for c in ledger.list_customers() if c["name"] == "Kavya"][0]
-    assert c["phone"] is None and c["label"].endswith("(naya)")
+    assert c["verified"] == 0 and c["label"] == c["name"]          # "new" is shown by the screen, in the shop's language
     r = talk("nahi", "Kavya ka number 12345 67890")
     assert r["state"] == "idle" and "6" in r["reply"]["text"]     # invalid: must start 6-9
     r = talk("Kavya ka number 98765 43210")

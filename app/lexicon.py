@@ -195,7 +195,7 @@ SALE_WORDS = _n([
 ])
 
 # ----------------------------------------------------------------- dialogue cues
-YES_WORDS = _n([
+YES_WORDS = _n(["aamaam", "aamaa", "amam", "aamanga", "aamaanga", 
     "haan", "han", "ha", "haa", "haanji", "hanji", "ji", "jee", "theek", "thik", "thick", "sahi", "bilkul",
     "yes", "yeah", "yep", "yup", "ok", "okay", "okk", "correct", "right", "done", "save", "sure", "confirm",
     "हां", "हाँ", "हा", "जी", "ठीक", "सही", "बिल्कुल", "हांजी",
@@ -386,3 +386,15 @@ ENGLISH_MARKERS = _n(["the", "paid", "credit", "owes", "how", "much", "add", "to
                       "sold", "rupees", "gave", "account", "balance", "remind", "undo", "last", "entry",
                       "cash", "sugar", "rice", "milk", "oil", "kg", "of", "and", "please", "is", "what", "does",
                       "returned", "full", "settled", "wrong", "cancel", "delete", "who", "owe", "today"])
+
+
+# Known speech-recognition slips, seen in our own tests. Whole words only, applied before parsing.
+# "sau diye" (100 given) was heard by the browser as "सऊदी" (Saudi).
+STT_FIXES = {"सऊदी": "सौ दिए", "saudi": "sau diye", "सउदी": "सौ दिए"}
+
+
+def fix_stt(text: str) -> str:
+    import re as _re
+    for wrong, right in STT_FIXES.items():
+        text = _re.sub(rf"(?<!\w){_re.escape(wrong)}(?!\w)", right, text, flags=_re.I)
+    return text

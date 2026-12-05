@@ -146,8 +146,12 @@ def set_pin(shop: dict, sess_hash: str, new_pin: str, current_pin: str | None, s
         unlock(shop, sess_hash, current_pin or "")          # raises on a wrong PIN, counts the try
     salt = secrets.token_bytes(16)
     with ledger._lock:
-        ledger.db().execute("""INSERT OR REPLACE INTO pin_locks(scope, pin_hash, salt, fails, wait_until, updated_at)
-                               VALUES (?,?,?,0,0,?)""", (scope, _hash(new_pin, salt), salt.hex(), ledger._now()))
+        # ON CONFLICT ... DO UPDATE works on SQLite and PostgreSQL (INSERT OR REPLACE is SQLite-only)
+        ledger.db().execute("""INSERT INTO pin_locks(scope, pin_hash, salt, fails, wait_until, updated_at)
+                               VALUES (?,?,?,0,0,?)
+                               ON CONFLICT(scope) DO UPDATE SET pin_hash = excluded.pin_hash, salt = excluded.salt,
+                               fails = 0, wait_until = 0, updated_at = excluded.updated_at""",
+                            (scope, _hash(new_pin, salt), salt.hex(), ledger._now()))
         ledger.db().commit()
     mark_active(sess_hash)
     return {"ok": True, "has_pin": True}

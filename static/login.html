@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="hi">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#7a1f12">
-  <title>लॉग इन · Khata Vaani</title>
+  <title>Log in · Khata Vaani</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;700;800&family=Noto+Sans+Tamil:wght@400;600&family=Noto+Sans+Bengali:wght@400;600&display=swap" rel="stylesheet">
@@ -15,10 +15,7 @@
 <main class="auth">
   <header class="auth-top">
     <div class="brand"><span class="brand-mark">ख</span>
-      <div><h1>खाता वाणी</h1><p data-t="tagline">बोलकर उधार लिखें</p></div></div>
-    <div class="ui-lang" role="group" aria-label="Language">
-      <button type="button" data-ui="hi" class="on">हिंदी</button><button type="button" data-ui="en">English</button>
-    </div>
+      <div><h1>Khata Vaani</h1><p data-t="tagline">Write udhaar by speaking</p></div></div>
   </header>
 
   <ol class="steps" aria-label="Steps">
@@ -106,6 +103,9 @@
           <span data-t="upi_confirm">यह UPI ID मेरी है, और मैंने QR स्कैन करके जाँच लिया है।</span> *</label>
         <small class="err" data-err="upi_confirmed" role="alert"></small>
       </div>
+
+      <label class="check"><input type="checkbox" id="starter_items" checked>
+        <span data-t="starter">Start with a ready list of 20 common items (Tata Salt, Maggi, Parle-G, Cheeni…). You can change it later in Stock.</span></label>
 
       <label class="check"><input type="checkbox" id="accept_terms" required>
         <span data-t="terms">मुझे मंज़ूर है: ग्राहकों का हिसाब इस दुकान के खाते में सेव होगा, और रिमाइंडर कभी अपने-आप नहीं जाएँगे।</span> *</label>

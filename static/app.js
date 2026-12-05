@@ -15,7 +15,7 @@
     features: {}, lang: store.get("bk_lang", null), state: "idle", voices: [],
     listening: false, busy: false, speaking: false,
     rec: null, media: null, audio: null, customers: [],
-    handsFree: store.get("bk_handsfree", true), speakOn: store.get("bk_speak", true), showJson: store.get("bk_json", false),
+    handsFree: store.get("bk_handsfree", true), always: store.get("bk_always", true), loop: false, silent: 0, speakOn: store.get("bk_speak", true), showJson: store.get("bk_json", false),
   };
   store.set("bk_sid", S.sid);
 
@@ -30,6 +30,20 @@
     return v;
   };
   const typeLabel = (type) => t("type_" + (type || "unknown"));
+  // promise dates: "15 Dec, Tue" in the shop's language
+  const fmtDate = (iso) => {
+    try {
+      const L = (window.BK_LANGS || []).find((x) => x.code === S.lang);
+      return new Date(iso + "T00:00:00").toLocaleDateString((L && L.bcp) || "en-IN", { day: "numeric", month: "short", weekday: "short" });
+    } catch { return iso; }
+  };
+  const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  function vaadaTag(pr) {
+    if (!pr) return "";
+    const txt = pr.status === "due_today" ? `🤝 ${t("v_today")}` : pr.status === "missed" ? `⚠ ${t("v_missed")} · ${fmtDate(pr.due)}`
+      : `🤝 ${t("v_by", { date: fmtDate(pr.due) })}`;
+    return `<span class="vtag ${pr.status}">${esc(txt)}</span>`;
+  }
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 
   // ---------------------------------------------------------------- utils
@@ -115,6 +129,8 @@
     }
     if (p.kind === "stock") return renderStockCard(p);
     if (p.kind === "confirm_void") return renderVoidCard(p);
+    if (p.kind === "vaada") return renderVaadaCard(p);
+    if (p.kind === "multi") return renderMultiCard(p);
 
     if (p.kind === "choose") {
       card.innerHTML = `<div class="receipt"><header><span class="who">${t("which_one")}</span></header>
@@ -152,12 +168,16 @@
       ask_phone: t("ask_phone"), ask_nickname: t("ask_nick"), overpay: t("ask_overpay"), phone_dup: t("ask_dup"),
     };
     const asking = askMap[p.asking] || askMap[S.state];
+    const g = e.guard;
+    const gText = !g ? "" : g.scope === "default" ? t("g_big")
+      : t(g.scope === "shop" ? "g_range_shop" : "g_range", { range: `${inr(g.lo)}–${inr(g.hi)}` });
     const confirmBtns = S.state === "confirm" || S.state === "overpay" || S.state === "phone_dup";
     card.innerHTML = `<div class="receipt">
       <header><span class="who">${esc(who)}${nc ? `<span class="tag-new">${t("new_account")}</span>` : ""}</span>
         <span class="pill ${type}">${esc(typeLabel(type))}</span></header>
       <div class="body">
-        <div class="amount-big ${e.amount == null ? "missing" : ""}">${e.amount == null ? t("amount_q") : inr(e.amount)}</div>
+        <div class="amount-big ${e.amount == null ? "missing" : ""}${g ? " unusual" : ""}">${e.amount == null ? t("amount_q") : inr(e.amount)}</div>
+        ${gText ? `<div class="guard" role="alert">${esc(gText)}</div>` : ""}
         ${itemTxt ? `<div class="item-line">${esc(itemTxt)}</div>` : ""}
         ${e.customer_id || nc ? `<div class="bal-line">${t("balance")}: ${balHTML(e.old_balance)} <span class="arrow">→</span> ${balHTML(e.new_balance)}</div>` : ""}
         <div class="conf ${conf < 70 ? "low" : ""}"><i style="width:${conf}%"></i></div>
@@ -186,7 +206,8 @@
     return lines.map((l) => {
       const rate = qtyTxt(l.qty, l.unit);
       const warn = [l.need === "amount" ? `✎ ${t("say_price")}` : l.need === "qty" ? `✎ ${t("say_qty")}` : "",
-        l.short ? `⚠ ${t("stock_short")}` : ""].filter(Boolean).join(" · ");
+        l.short ? `⚠ ${t("stock_short")}` : "",
+        l.guard ? t("g_line", { p: `${inr(l.guard.usual_each)}/${UNIT_T(l.unit) || "1"}` }) : ""].filter(Boolean).join(" · ");
       return `<tr><td class="n">${l.n}</td><td><div>${esc(l.name)}</div>${rate ? `<div class="sub">${esc(rate)}</div>` : ""}
         ${warn ? `<div class="warn">${esc(warn)}</div>` : ""}</td><td class="r">${l.amount == null ? `<span class="warn">₹ ?</span>` : inr(l.amount)}</td></tr>`;
     }).join("");
@@ -256,6 +277,62 @@
       ${p.choice ? "" : `<div class="actions"><button class="yes" data-say="haan">${t("yes_ok")}</button><button class="no" data-say="cancel">${t("cancel")}</button></div>`}</div>`;
     bindSay($("#card")); scrollBottom();
   }
+  // several entries said in one sentence: one card, one "yes"
+  function renderMultiCard(p) {
+    const card = $("#card");
+    const rows = p.lines.map((l, i) => {
+      const sign = l.type === "credit_given" ? "+" : l.type === "credit_received" ? "−" : "";
+      const cls = l.type === "credit_given" ? "given" : l.type === "credit_received" ? "got" : "unknown";
+      const g = l.guard ? (l.guard.scope === "default" ? t("g_big")
+        : t("g_range", { range: `${inr(l.guard.lo)}–${inr(l.guard.hi)}` })) : "";
+      return `<li class="mline ${l.choosing ? "choosing" : ""}">
+        <span class="mnum">${i + 1}</span>
+        <span class="mname">${esc(l.label || "?")}${l.new ? ` <span class="tag-new">${esc(t("new_account"))}</span>` : ""}
+          <small>${l.type ? esc(typeLabel(l.type)) : `<b class="mq">${esc(t("m_type_q"))}</b>`}</small>
+          ${g ? `<small class="mguard">${esc(g)}</small>` : ""}</span>
+        <span class="mamt ${cls}">${sign}${inr(l.amount)}</span></li>`;
+    }).join("");
+    let actions;
+    if (p.stage === "multi_confirm") {
+      actions = `<button class="yes" data-say="haan">${t("yes_ok")}</button>
+        <button class="no" data-say="nahi">${t("no_edit")}</button><button data-say="cancel">${t("cancel")}</button>`;
+    } else if (p.stage === "multi_ask_type") {
+      actions = `<button class="yes" data-say="udhaar">${esc(typeLabel("credit_given"))}</button>
+        <button class="yes alt" data-say="jama">${esc(typeLabel("credit_received"))}</button><button data-say="cancel">${t("cancel")}</button>`;
+    } else {
+      actions = (p.options || []).map((o, i) => `<button data-say="${i + 1}">${i + 1}. ${esc(o.label)}</button>`).join("")
+        + `<button data-say="cancel">${t("cancel")}</button>`;
+    }
+    card.innerHTML = `<div class="receipt multi-card"><header><span class="who">🧾 ${esc(t("m_title", { n: p.lines.length }))}</span>
+        <span class="pill">${esc(t("m_one_yes"))}</span></header>
+      <ul class="mlist">${rows}</ul>
+      <div class="mtotal">${p.given ? `<span class="given">${esc(typeLabel("credit_given"))} +${inr(p.given)}</span>` : ""}
+        ${p.received ? `<span class="got">${esc(typeLabel("credit_received"))} −${inr(p.received)}</span>` : ""}</div>
+      <div class="actions">${actions}</div></div>`;
+    bindSay(card);
+    scrollBottom();
+  }
+  function renderVaadaCard(p) {
+    const card = $("#card");
+    const cancel = p.stage === "vaada_cancel" && p.cancel;
+    const amount = cancel ? p.cancel.amount : p.amount, due = cancel ? p.cancel.due : p.due;
+    const confirm = p.stage === "vaada_confirm" || cancel;
+    card.innerHTML = `<div class="receipt vaada-card"><header><span class="who">🤝 ${esc(p.customer_label || t("name_q"))}</span>
+        <span class="pill vaada">${esc(cancel ? t("v_remove_q") : t("v_title"))}</span></header>
+      <div class="body">
+        <div class="amount-big ${amount == null ? "missing" : ""}">${amount == null ? "—" : inr(amount)}</div>
+        <div class="item-line">${due ? esc(t("v_by", { date: fmtDate(due) })) : `<span class="asking">${esc(t("v_when_q"))}</span>`}</div>
+        ${p.balance != null && !cancel ? `<div class="bal-line">${t("balance")}: ${balHTML(p.balance)}</div>` : ""}
+        ${p.old && !cancel ? `<div class="sub">${esc(t("v_replaces"))}: ${esc(fmtDate(p.old.due))}, ${inr(p.old.amount)}</div>` : ""}
+        ${p.record && p.record.total ? `<div class="sub vrec">${esc(t("v_record", { kept: p.record.kept, total: p.record.total }))}</div>` : ""}
+      </div>
+      ${confirm ? `<div class="actions"><button class="yes" data-say="haan">${t("yes_ok")}</button>
+        <button class="no" data-say="nahi">${t("no_edit")}</button><button data-say="cancel">${t("cancel")}</button></div>`
+        : `<div class="actions"><button data-say="cancel">${t("cancel")}</button></div>`}
+    </div>`;
+    bindSay(card);
+    scrollBottom();
+  }
   function renderVoidCard(p) {
     const b = p.bill;
     $("#card").innerHTML = `<div class="receipt"><header><span class="who">${t("void_title")}</span><span class="pill bill">#${b.id}</span></header>
@@ -311,12 +388,35 @@
       S.busy = false;
       setMic("idle");
       await speak(res.reply);
+      if (S.loop && !opts.typed) {          // a short gap so the mic does not catch the end of the reply
+        S.silent = 0;
+        return setTimeout(() => { if (S.loop && !S.busy) startListening(); }, 250);
+      }
       if (S.handsFree && res.state !== "idle" && !opts.noAuto) startListening();
     } catch (e) {
-      S.busy = false; setMic("idle");
+      S.busy = false; pauseLoop(); setMic("idle");
       toast(t("err_server") + " " + e.message);
     }
   }
+  // ---------------------------------------------------------------- continuous listening
+  // One tap starts it: listen -> reply -> listen again. It pauses by itself after ~30 s of silence
+  // (4 quiet turns), when the mic is tapped, when the shopkeeper starts typing, or when the app is
+  // left; then one tap starts it again. Nothing is sent to the server for a quiet turn.
+  const QUIET_TURNS = 4;
+  function pauseLoop(note) {
+    if (!S.loop) return;
+    S.loop = false;
+    if (note) toast(t("loop_paused"));
+    setMic(S.listening ? "listening" : "idle");
+  }
+  function quietTurn() {
+    S.silent += 1;
+    if (S.silent >= QUIET_TURNS) { pauseLoop(true); return; }
+    setTimeout(() => { if (S.loop && !S.busy && !S.speaking) startListening(); }, 300);
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && S.loop) { pauseLoop(); stopListening(); }
+  });
   function pickParsed(p) {
     const keys = ["intent", "customer", "item", "quantity", "unit", "amount", "type", "language", "confidence", "source"];
     return Object.fromEntries(keys.map((k) => [k, p[k] ?? null]));
@@ -363,7 +463,11 @@
       u.lang = bcp; u.rate = 1.0;
       const v = findVoice(bcp);
       if (v) u.voice = v;
-      else warnNoVoice(reply.lang);
+      else if (S.voices.length) {
+        // no voice for this language on this device: stay silent rather than read it in another language
+        warnNoVoice(reply.lang);
+        return resolve();
+      }
       let finished = false;
       const fin = () => { if (!finished) { finished = true; resolve(); } };
       u.onend = fin; u.onerror = fin;
@@ -406,10 +510,12 @@
   function openLangPicker(firstRun) {
     $("#langGrid").innerHTML = LANGS.map((L) => `<button class="lang-card ${L.code === S.lang ? "selected" : ""}"
         data-code="${L.code}" ${L.ready ? "" : "disabled"} lang="${L.code}">
-        <span class="native">${esc(L.english)}</span>
-        ${L.ready ? `<span class="sample">${esc(L.example || L.sample)}</span>` : ""}
+        <span class="native">${esc(L.native)}</span><small class="eng">${esc(L.english)}</small>
+        ${L.ready ? `<span class="sample">${esc(L.sample || L.example)}</span>` : ""}
         ${L.beta ? `<span class="tag">beta</span>` : ""}
         ${L.ready ? "" : `<span class="tag">coming soon</span>`}</button>`).join("");
+    // each card speaks for itself; the note is in the shop's current language (Hindi + English on first run)
+    $("#langSheet .lang-sub").textContent = S.lang ? t("lang_sub") : `${I18N.hi.lang_sub} · ${I18N.en.lang_sub}`;
     $("#langGrid").querySelectorAll(".lang-card:not([disabled])").forEach((b) =>
       b.addEventListener("click", () => chooseLanguage(b.dataset.code)));
     $("#langClose").hidden = !!firstRun;
@@ -448,9 +554,10 @@
     const m = $("#mic");
     m.classList.remove("listening", "busy", "speaking");
     if (mode !== "idle") m.classList.add(mode);
-    $("#micHint").textContent = {
+    m.classList.toggle("looping", !!S.loop);
+    $("#micHint").textContent = (S.loop && mode === "listening") ? t("loop_on") : ({
       idle: t("mic_idle"), listening: t("mic_listening"), busy: t("mic_busy"), speaking: t("mic_speaking"),
-    }[mode] || "";
+    }[mode] || "");
   }
   function startListening() {
     if (S.listening || S.busy) return;
@@ -483,8 +590,10 @@
     };
     rec.onend = () => {
       S.listening = false; S.rec = null; setMic("idle"); $("#live").textContent = "";
-      if (errored) return;
-      send(finalText.trim(), { noAuto: !finalText.trim() });
+      if (errored) { pauseLoop(); return; }
+      const said = finalText.trim();
+      if (!said && S.loop) return quietTurn();       // nothing said: listen again quietly
+      send(said, { noAuto: !said });
     };
     try { rec.start(); } catch { S.listening = false; setMic("idle"); }
   }
@@ -518,7 +627,7 @@
     media.onstop = async () => {
       stream.getTracks().forEach((t) => t.stop()); ctx.close();
       S.listening = false; S.media = null; $("#live").textContent = "";
-      if (!spoke) { setMic("idle"); return send("", { noAuto: true }); }
+      if (!spoke) { setMic("idle"); return S.loop ? quietTurn() : send("", { noAuto: true }); }
       setMic("busy");
       const blob = new Blob(chunks, { type: media.mimeType || "audio/webm" });
       const fd = new FormData();
@@ -638,7 +747,7 @@
     const ul = $("#custList");
     if (!list.length) { ul.innerHTML = `<li class="empty">${t("no_customers")}</li>`; return; }
     ul.innerHTML = list.map((c) => `<li class="row clickable" data-cid="${c.id}">
-      <div><div class="name">${esc(c.name)}${c.nickname ? ` <span class="muted">(${esc(c.nickname)})</span>` : ""}${c.verified ? "" : ' <span class="tag-new">naya</span>'}</div>
+      <div><div class="name">${esc(c.name)}${c.nickname ? ` <span class="muted">(${esc(c.nickname)})</span>` : ""}${c.verified ? "" : ` <span class="tag-new">${esc(t("new_account"))}</span>`} ${vaadaTag(c.promise)}</div>
       <div class="sub">${c.phone ? "📱 " + esc(c.phone.slice(0, 5) + " " + c.phone.slice(5)) : `<button class="chip-add" data-addphone="${c.id}">${t("add_phone")}</button>`} · ${esc((LANGS.find((x) => x.code === c.lang) || {}).native || c.lang)}${c.last_at ? " · " + when(c.last_at) : ""}</div></div>
       ${balHTML(c.balance)}</li>`).join("");
     ul.querySelectorAll("[data-cid]").forEach((li) => li.addEventListener("click", (ev) => {
@@ -656,10 +765,17 @@
   }
   function renderReminders(list) {
     $("#remindCount").textContent = list.length || "";
+    const nToday = list.filter((r) => r.promise && r.promise.status === "due_today").length;
+    const nMissed = list.filter((r) => r.promise && r.promise.status === "missed").length;
+    const strip = $("#vaadaStrip");
+    strip.hidden = !(nToday || nMissed);
+    strip.textContent = [nToday ? `🤝 ${t("v_today")}: ${nToday}` : "", nMissed ? `⚠ ${t("v_missed")}: ${nMissed}` : ""]
+      .filter(Boolean).join("  ·  ");
     const ul = $("#remindList");
     if (!list.length) { ul.innerHTML = `<li class="empty">${t("nobody_owes")}</li>`; return; }
     ul.innerHTML = list.map((r) => `<li class="row remind-card" data-rid="${r.customer_id}">
       <div style="display:flex;justify-content:space-between"><span class="name">${esc(r.label)}</span>${balHTML(r.balance)}</div>
+      ${r.promise ? `<div>${vaadaTag(r.promise)}</div>` : ""}
       <div class="msgprev ${r.lang === "ta" ? "ta" : ""}">${esc(r.message)}</div>
       <div class="btns"><a class="wa" href="${esc(r.whatsapp_url)}" target="_blank" rel="noopener">${t("wa_send")}</a>
       ${r.qr_url ? `<button class="ghost" data-share="${r.customer_id}">${t("share_qr")}</button>` : ""}
@@ -724,7 +840,8 @@
     ul.innerHTML = shown.map((p) => `<li class="row clickable" data-pid="${p.id}">
       <div><div class="name">${esc(p.label)}${p.low ? `<span class="tag-low">${t("low")}</span>` : ""}</div>
       <div class="sub">${esc(p.category)}${p.brand ? " · " + esc(p.brand) : ""}</div></div>
-      <div style="display:flex;align-items:center"><div class="stock-qty ${p.low ? "low" : ""}"><b>${+(+p.stock).toFixed(3)}</b><small>${esc(UNIT_T(p.unit))}</small></div>
+      <div style="display:flex;align-items:center"><div class="stock-qty ${p.low ? "low" : ""}">${p.counted === false
+        ? `<small>${esc(t("not_counted"))}</small>` : `<b>${+(+p.stock).toFixed(3)}</b><small>${esc(UNIT_T(p.unit))}</small>`}</div>
       <button class="plus" data-plus="${p.id}" aria-label="${esc(t("p_stock_in"))}">+</button></div></li>`).join("");
     ul.querySelectorAll("[data-pid]").forEach((li) => li.addEventListener("click", (ev) => {
       const plus = ev.target.closest("[data-plus]");
@@ -818,6 +935,27 @@
       refreshAll(true);
     } catch (e) { toast(e.message); }
   });
+  // promise box in the customer sheet: current promise, record (shopkeeper only), add / remove
+  function vaadaBox(c, d) {
+    const a = d.promise, rec = d.promise_record || { kept: 0, total: 0 };
+    if (c.balance <= 0 && !a && !rec.total) return "";
+    const paid = a && a.paid_total > 0 ? ` · ${esc(t("v_paid", { p: inr(a.paid_total) }))}` : "";
+    const cur = !a ? `<div class="muted">${esc(t("v_none"))}</div>`
+      : `<div class="vcur">${vaadaTag({ status: a.status, due: a.due_date })} <b>${inr(a.amount)}</b>${paid}
+          <button class="ghost small" id="vCancel">${esc(t("v_cancel"))}</button></div>`;
+    const past = (d.promises || []).filter((p) => ["kept", "missed", "cancelled"].includes(p.status)).slice(-5).reverse()
+      .map((p) => `<span class="vpast ${p.status}">${esc(fmtDate(p.due_date))} ${inr(p.amount)} · ${esc(t(p.status === "kept" ? "v_kept" : p.status === "missed" ? "v_missed_s" : "v_cancelled_s"))}</span>`).join("");
+    return `<div class="vaada-box">
+      <div class="vb-head"><b>🤝 ${esc(t("v_title"))}</b>${rec.total ? `<span class="vrec">${esc(t("v_record", { kept: rec.kept, total: rec.total }))}</span>` : ""}</div>
+      ${cur}
+      ${c.balance > 0 ? `<form id="vForm" class="vform">
+        <label><span>${esc(t("v_when_q"))}</span><input type="date" id="vDue" min="${todayISO()}" required></label>
+        <label><span>${esc(t("v_amount_opt"))}</span><input type="number" id="vAmt" min="1" step="0.01" inputmode="decimal" max="${c.balance}"></label>
+        <button class="primary" type="submit">${esc(t("v_save"))}</button></form>
+        <div class="sub muted">${esc(t("v_hint", { name: c.name }))}</div>` : ""}
+      ${past ? `<div class="vpast-list">${past}</div>` : ""}
+    </div>`;
+  }
   async function openCustomer(cid, reminderFirst) {
     try {
       const d = await api(`/api/customers/${cid}`);
@@ -825,6 +963,7 @@
       $("#custBody").innerHTML = `<div class="cust-head"><h2>${esc(c.label)}</h2>${balHTML(c.balance)}
         <div class="sub muted">${c.phone ? "📱 " + esc(c.phone) : t("no_phone")}</div></div>
         ${c.balance > 0 ? `<div class="remind-card"><div class="msgprev ${r.lang === "ta" ? "ta" : ""}">${esc(r.message)}</div></div>` : ""}
+        ${vaadaBox(c, d)}
         <div class="cust-actions">
           ${c.balance > 0 ? `<a class="wa" href="${esc(r.whatsapp_url)}" target="_blank" rel="noopener">${t("wa_reminder")}</a>` : ""}
           ${c.balance > 0 && r.qr_url ? `<button class="ghost" id="custShare">${t("share_qr")}</button>` : ""}
@@ -846,6 +985,19 @@
         catch (e) { toast(e.message); }
       });
       $("#custShare")?.addEventListener("click", () => shareWithQr(r));
+      $("#vForm")?.addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const amt = $("#vAmt").value ? parseFloat($("#vAmt").value) : null;
+        try {
+          await api("/api/promises", { method: "POST", body: JSON.stringify({ customer_id: cid, due: $("#vDue").value, amount: amt }) });
+          toast(t("v_saved")); openCustomer(cid); refreshAll();
+        } catch (e) { toast(e.message); }
+      });
+      $("#vCancel")?.addEventListener("click", async () => {
+        if (!confirm(t("v_cancel_q"))) return;
+        try { await api(`/api/promises/${d.promise.id}/cancel`, { method: "POST" }); toast(t("v_removed")); openCustomer(cid); refreshAll(); }
+        catch (e) { toast(e.message); }
+      });
       const sendHisaab = async () => {
         const h = await api(`/api/customers/${cid}/hisaab`);
         const msg = t("hisaab_msg", { name: c.name.split(" ")[0], shop: (S.shop && S.shop.shop_name) || $("#shop").textContent, url: h.url });
@@ -879,6 +1031,7 @@
       S.customers.map((c) => `<option value="${c.id}">${esc(c.label)}</option>`).join("") + `<option value="new">${t("new_customer")}</option>`;
     $("#mNewBox").hidden = true;
     $("#manualForm").reset();
+    formGuard(null);
     if (prefill) {
       if (prefill.customer_id) sel.value = String(prefill.customer_id);
       else if (prefill.new_customer) { sel.value = "new"; $("#mNewBox").hidden = false; $("#mName").value = prefill.new_customer.name || ""; }
@@ -890,7 +1043,17 @@
     }
     $("#formSheet").showModal();
   }
-  $("#mCust").addEventListener("change", (e) => { $("#mNewBox").hidden = e.target.value !== "new"; });
+  $("#mCust").addEventListener("change", (e) => { $("#mNewBox").hidden = e.target.value !== "new"; formGuard(null); });
+  // unusual-amount guard: the server refuses once with the usual range; the second Save confirms
+  function formGuard(g) {
+    S.formUnusual = !!g;
+    const box = $("#mGuard"), btn = $("#manualForm button[type=submit]");
+    box.hidden = !g;
+    box.textContent = !g ? "" : g.scope === "default" ? t("g_form_big") : t("g_form", { range: `${inr(g.lo)}–${inr(g.hi)}` });
+    btn.textContent = g ? t("g_save") : t("f_save");
+    btn.classList.toggle("unusual", !!g);
+  }
+  ["#mAmount", "input[name=mType]"].forEach((sel) => $$(sel).forEach((el) => el.addEventListener("input", () => S.formUnusual && formGuard(null))));
   $("#manualForm").addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const cv = $("#mCust").value;
@@ -904,13 +1067,18 @@
       quantity: $("#mQty").value ? parseFloat($("#mQty").value) : null,
       unit: $("#mUnit").value || null,
       lang: S.lang || "hi",
+      confirm_unusual: !!S.formUnusual,
     };
     try {
       const r = await api("/api/entries", { method: "POST", body: JSON.stringify(body) });
+      formGuard(null);
       $("#formSheet").close();
       addMsg("sys", `${t("form_saved")} #${r.entry.id} ${inr(r.entry.amount)}`);
       refreshAll(true);
-    } catch (e) { toast(e.message); }
+    } catch (e) {
+      if (e.status === 409 && e.data && e.data.error === "unusual_amount") { formGuard(e.data.guard); $("#mAmount").focus(); return; }
+      toast(e.message);
+    }
   });
   $("#addManual").addEventListener("click", () => openForm(null));
   $("#closeDay").addEventListener("click", () => { showTab("talk"); send("dukaan band", { typed: true, button: true }); });
@@ -943,20 +1111,46 @@
   function renderProfile() {
     const p = S.shop;
     if (!p) return;
-    $("#profileBox").innerHTML = `<div class="profile-card">
-      <img src="/api/me/qr.png?v=${encodeURIComponent(p.upi_id)}" alt="UPI QR ${esc(p.upi_id)}" width="96" height="96">
-      <div><div class="name">${esc(p.shop_name)}${p.is_demo ? ` <span class="tag-new">${t("demo_tag")}</span>` : ""}</div>
-      <div class="sub">${esc(p.owner_name)} · +91 ${esc(p.mobile_masked)}</div>
-      <div class="sub">UPI: <b>${esc(p.upi_id)}</b></div>
-      ${p.city ? `<div class="sub">${esc(p.city)}</div>` : ""}${p.email ? `<div class="sub">${esc(p.email)}</div>` : ""}</div></div>`;
+    $("#avatarLetter").textContent = initials(p.owner_name || p.shop_name);
+    const L = LANGS.find((x) => x.code === S.lang);
+    $("#profileBox").innerHTML = `<div class="me-head">
+        <div class="me-avatar">${esc(initials(p.owner_name || p.shop_name))}</div>
+        <div><div class="me-shop">${esc(p.shop_name)}${p.is_demo ? ` <span class="tag-new">${t("demo_tag")}</span>` : ""}</div>
+        <div class="sub">${esc(p.owner_name)}</div></div></div>
+      <div class="me-qr"><img src="/api/me/qr.png?v=${encodeURIComponent(p.upi_id)}" alt="UPI QR ${esc(p.upi_id)}" width="168" height="168">
+        <div class="sub">UPI: <b>${esc(p.upi_id)}</b></div></div>
+      <dl class="me-list">
+        <dt>📱</dt><dd>+91 ${esc(p.mobile_masked)}</dd>
+        ${p.city ? `<dt>📍</dt><dd>${esc(p.city)}</dd>` : ""}
+        ${p.email ? `<dt>✉️</dt><dd>${esc(p.email)}</dd>` : ""}
+        <dt>🌐</dt><dd>${esc(L ? L.native : p.lang)}</dd>
+      </dl>`;
+    $("#meLang").textContent = `🌐 ${t("s_lang")}`;
     $("#editProfile").hidden = !!p.is_demo;
   }
+  function initials(name) {
+    const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+    const first = (w) => Array.from(w)[0] || "";
+    return ((parts.length > 1 ? first(parts[0]) + first(parts[parts.length - 1]) : first(parts[0] || "?"))).toUpperCase();
+  }
+  $("#profileBtn").addEventListener("click", () => { renderProfile(); $("#meSheet").showModal(); });
+  $("#meLang").addEventListener("click", () => { $("#meSheet").close(); openLangPicker(false); });
+  $("#shareMyQr").addEventListener("click", async () => {
+    const p = S.shop;
+    const text = `${p.shop_name}\nUPI: ${p.upi_id}`;
+    try {
+      const blob = await (await fetch("/api/me/qr.png")).blob();
+      const file = new File([blob], "upi-qr.png", { type: "image/png" });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text }); return; }
+    } catch { /* fall back */ }
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener");
+  });
   $("#editProfile").addEventListener("click", () => {
     const p = S.shop, f = $("#profileForm");
     ["owner_name", "shop_name", "city", "email", "upi_id"].forEach((k) => { f.elements[k].value = p[k] || ""; });
     f.elements.upi_ok.checked = true;
     $("#profileErr").textContent = "";
-    $("#settingsSheet").close();
+    $("#meSheet").close();
     $("#profileSheet").showModal();
   });
   $("#profileForm").elements.upi_id.addEventListener("input", () => { $("#profileForm").elements.upi_ok.checked = false; });
@@ -968,6 +1162,7 @@
     try {
       S.shop = await api("/api/me", { method: "PATCH", body: JSON.stringify(body) });
       $("#shop").textContent = S.shop.shop_name;
+      renderProfile();
       $("#profileSheet").close(); toast(t("profile_saved")); refreshAll();
     } catch (e) { $("#profileErr").textContent = e.message; }
   });
@@ -976,9 +1171,13 @@
     try { await fetch("/api/auth/logout", { method: "POST" }); } catch { /* */ }
     location.replace("/login");
   });
-  [["#handsFree", "handsFree", "bk_handsfree"], ["#speakOn", "speakOn", "bk_speak"], ["#showJson", "showJson", "bk_json"]].forEach(([sel, key, sk]) => {
+  [["#handsFree", "handsFree", "bk_handsfree"], ["#alwaysOn", "always", "bk_always"], ["#speakOn", "speakOn", "bk_speak"],
+   ["#showJson", "showJson", "bk_json"]].forEach(([sel, key, sk]) => {
     const el = $(sel); el.checked = S[key];
-    el.addEventListener("change", () => { S[key] = el.checked; store.set(sk, el.checked); $("#debugBox").hidden = !S.showJson; });
+    el.addEventListener("change", () => {
+      S[key] = el.checked; store.set(sk, el.checked); $("#debugBox").hidden = !S.showJson;
+      if (key === "always" && !el.checked) pauseLoop();
+    });
   });
   $("#askReceipt").addEventListener("change", async (ev) => {
     try { await api("/api/prefs", { method: "POST", body: JSON.stringify({ ask_receipt: ev.target.checked }) }); }
@@ -993,9 +1192,11 @@
   // ---------------------------------------------------------------- input wiring
   $("#mic").addEventListener("click", () => {
     if (S.speaking) { stopSpeaking(); return startListening(); }
-    if (S.listening) return stopListening();
+    if (S.listening) { pauseLoop(); return stopListening(); }     // a tap while listening pauses everything
+    if (S.always) { S.loop = true; S.silent = 0; }
     startListening();
   });
+  $("#typeIn").addEventListener("focus", () => { if (S.loop || S.listening) { pauseLoop(); stopListening(); } });
   $("#typeForm").addEventListener("submit", (ev) => {
     ev.preventDefault();
     const v = $("#typeIn").value.trim();
@@ -1176,8 +1377,10 @@
       S.features = h.features || {};
       S.shop = me;
       $("#shop").textContent = me.shop_name;
+      renderProfile();
       if (!h.demo_mode || !me.is_demo) $("#resetDemo").hidden = true;   // only the demo shop can be reset
-      if (!S.lang && me.lang) { S.lang = me.lang; store.set("bk_lang", me.lang); applyI18n(); }
+      // the shop's saved language decides: this phone may still hold another shop's choice
+      if (me.lang && me.lang !== S.lang) { S.lang = me.lang; store.set("bk_lang", me.lang); applyI18n(); }
     } catch (e) { if (e.message !== "login required") toast(t("no_connect")); }
     renderEngine();
     try { S.pin = await api("/api/pin/status"); } catch { /* */ }

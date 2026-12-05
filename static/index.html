@@ -29,6 +29,7 @@
     <div class="top-actions">
       <button class="lang-btn" id="langBtn" aria-label="Language">🌐 <span id="langBtnText">भाषा</span></button>
       <button class="icon-btn" id="settingsBtn" aria-label="Settings">⚙</button>
+      <button class="avatar-btn" id="profileBtn" aria-label="Profile"><span id="avatarLetter">●</span></button>
     </div>
   </header>
 
@@ -81,6 +82,7 @@
     <section class="tab" id="tab-remind">
       <div class="section-head"><h2 data-i18n="h_remind">याद दिलाओ</h2></div>
       <p class="note" data-i18n="remind_note"></p>
+      <div id="vaadaStrip" class="vaada-strip" hidden></div>
       <ul class="list" id="remindList"></ul>
     </section>
 
@@ -140,6 +142,7 @@
         <select id="mUnit"><option value="">—</option><option>kg</option><option>g</option><option>l</option><option>packet</option><option>dozen</option><option>piece</option><option>bottle</option></select>
       </label>
     </div>
+    <p id="mGuard" class="guard" role="alert" hidden></p>
     <button class="primary" type="submit" data-i18n="f_save">सेव करें</button>
     <p class="note" data-i18n="f_note"></p>
   </form>
@@ -186,6 +189,7 @@
   <form method="dialog" class="sheet-close"><button aria-label="Close">✕</button></form>
   <h2 data-i18n="settings">सेटिंग</h2>
   <button class="ghost wide" id="settingsLang" data-i18n="s_lang">भाषा बदलें</button>
+  <label class="toggle"><input type="checkbox" id="alwaysOn" checked> <span data-i18n="s_always"></span></label>
   <label class="toggle"><input type="checkbox" id="handsFree" checked> <span data-i18n="s_hands"></span></label>
   <label class="toggle"><input type="checkbox" id="speakOn" checked> <span data-i18n="s_speak"></span></label>
   <label class="toggle"><input type="checkbox" id="showJson"> <span data-i18n="s_json"></span></label>
@@ -202,11 +206,17 @@
   <h3 class="sheet-sub" data-i18n="install_h">📲 ऐप की तरह इस्तेमाल करें</h3>
   <button class="ghost wide" id="installBtn" hidden data-i18n="install_btn">होम स्क्रीन पर जोड़ें</button>
   <div class="sub" id="installNote"></div>
-  <h3 class="sheet-sub" data-i18n="profile">दुकान प्रोफ़ाइल</h3>
+  <button class="ghost danger" id="resetDemo" data-i18n="s_reset">डेमो डेटा रीसेट करें</button>
+</dialog>
+
+<dialog id="meSheet" class="sheet">
+  <form method="dialog" class="sheet-close"><button aria-label="Close">✕</button></form>
+  <h2 data-i18n="profile">दुकान प्रोफ़ाइल</h2>
   <div id="profileBox"></div>
   <button class="ghost wide" id="editProfile" data-i18n="edit_profile">प्रोफ़ाइल बदलें</button>
-  <button class="ghost danger" id="resetDemo" data-i18n="s_reset">डेमो डेटा रीसेट करें</button>
-  <button class="ghost wide" id="logoutBtn" data-i18n="logout">लॉग आउट</button>
+  <button class="ghost wide" id="shareMyQr" data-i18n="share_my_qr">मेरा UPI QR भेजें</button>
+  <button class="ghost wide" id="meLang"></button>
+  <button class="ghost wide danger" id="logoutBtn" data-i18n="logout">लॉग आउट</button>
 </dialog>
 
 <dialog id="profileSheet" class="sheet">
@@ -226,8 +236,8 @@
 
 <dialog id="langSheet" class="sheet lang-sheet">
   <form method="dialog" class="sheet-close" id="langClose"><button aria-label="Close">✕</button></form>
-  <h2 class="lang-title">Choose your language</h2>
-  <p class="note lang-sub">The app will listen and speak in the language you pick. You can change it later with the 🌐 button.</p>
+  <h2 class="lang-title">भाषा चुनें · Choose language · மொழி · भाषा निवडा · ভাষা</h2>
+  <p class="note lang-sub"></p>
   <div class="lang-grid" id="langGrid"></div>
 </dialog>
 
