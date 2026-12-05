@@ -450,13 +450,60 @@
     if (S.audio) { S.audio.pause(); S.audio = null; }
     if (S.speaking) { S.speaking = false; setMic("idle"); }
   }
+  // ---------------------------------------------------------------- numbers for the voice
+  // An Indian voice reads "14" as "fourteen" and "10" as "ek shunya": every number is spoken as a word.
+  const NUM_WORDS = {
+    hi: { u: ("शून्य एक दो तीन चार पाँच छह सात आठ नौ दस ग्यारह बारह तेरह चौदह पंद्रह सोलह सत्रह अठारह उन्नीस " +
+      "बीस इक्कीस बाईस तेईस चौबीस पच्चीस छब्बीस सत्ताईस अट्ठाईस उनतीस तीस इकतीस बत्तीस तैंतीस चौंतीस पैंतीस छत्तीस सैंतीस अड़तीस उनतालीस " +
+      "चालीस इकतालीस बयालीस तैंतालीस चवालीस पैंतालीस छियालीस सैंतालीस अड़तालीस उनचास पचास इक्यावन बावन तिरपन चौवन पचपन छप्पन सत्तावन अट्ठावन उनसठ " +
+      "साठ इकसठ बासठ तिरसठ चौंसठ पैंसठ छियासठ सड़सठ अड़सठ उनहत्तर सत्तर इकहत्तर बहत्तर तिहत्तर चौहत्तर पचहत्तर छिहत्तर सतहत्तर अठहत्तर उन्यासी " +
+      "अस्सी इक्यासी बयासी तिरासी चौरासी पचासी छियासी सत्तासी अट्ठासी नवासी नब्बे इक्यानवे बानवे तिरानवे चौरानवे पंचानवे छियानवे सत्तानवे अट्ठानवे निन्यानवे").split(" "),
+      hundred: (k, w) => `${w} सौ`, thousand: "हज़ार", lakh: "लाख", crore: "करोड़", point: "दशमलव",
+      half: { 0.5: "आधा", 1.5: "डेढ़", 2.5: "ढाई" },
+      unit: { g: "ग्राम", gm: "ग्राम", ml: "मिलीलीटर", kg: "किलो", l: "लीटर", L: "लीटर" } },
+    mr: { u: ("शून्य एक दोन तीन चार पाच सहा सात आठ नऊ दहा अकरा बारा तेरा चौदा पंधरा सोळा सतरा अठरा एकोणीस " +
+      "वीस एकवीस बावीस तेवीस चोवीस पंचवीस सव्वीस सत्तावीस अठ्ठावीस एकोणतीस तीस एकतीस बत्तीस तेहतीस चौतीस पस्तीस छत्तीस सदतीस अडतीस एकोणचाळीस " +
+      "चाळीस एक्केचाळीस बेचाळीस त्रेचाळीस चव्वेचाळीस पंचेचाळीस सेहेचाळीस सत्तेचाळीस अठ्ठेचाळीस एकोणपन्नास पन्नास एक्कावन्न बावन्न त्रेपन्न चोपन्न पंचावन्न छप्पन्न सत्तावन्न अठ्ठावन्न एकोणसाठ " +
+      "साठ एकसष्ठ बासष्ठ त्रेसष्ठ चौसष्ठ पासष्ठ सहासष्ठ सदुसष्ठ अडुसष्ठ एकोणसत्तर सत्तर एक्काहत्तर बाहत्तर त्र्याहत्तर चौऱ्याहत्तर पंच्याहत्तर शहात्तर सत्याहत्तर अठ्ठ्याहत्तर एकोणऐंशी " +
+      "ऐंशी एक्क्याऐंशी ब्याऐंशी त्र्याऐंशी चौऱ्याऐंशी पंच्याऐंशी शहाऐंशी सत्याऐंशी अठ्ठ्याऐंशी एकोणनव्वद नव्वद एक्क्याण्णव ब्याण्णव त्र्याण्णव चौऱ्याण्णव पंचाण्णव शहाण्णव सत्त्याण्णव अठ्ठ्याण्णव नव्व्याण्णव").split(" "),
+      hundred: (k, w, rest) => (k === 1 && !rest ? "शंभर" : `${w}शे`), thousand: "हजार", lakh: "लाख", crore: "कोटी", point: "दशांश",
+      half: { 0.5: "अर्धा", 1.5: "दीड", 2.5: "अडीच" },
+      unit: { g: "ग्रॅम", gm: "ग्रॅम", ml: "मिलि", kg: "किलो", l: "लिटर", L: "लिटर" } },
+  };
+  function numWords(n, W) {
+    if (n < 100) return W.u[n];
+    const parts = [];
+    for (const [size, word] of [[1e7, W.crore], [1e5, W.lakh], [1e3, W.thousand]]) {
+      if (n >= size) { parts.push(`${numWords(Math.floor(n / size), W)} ${word}`); n %= size; }
+    }
+    if (n >= 100) { const k = Math.floor(n / 100); n %= 100; parts.push(W.hundred(k, W.u[k], n)); }
+    if (n) parts.push(W.u[n]);
+    return parts.join(" ");
+  }
+  function sayNumbers(txt, lang) {
+    const W = NUM_WORDS[lang];
+    if (!W) return txt;
+    return txt.replace(/(\d[\d,]*(?:\.\d+)?)(\s?(?:kg|gm|g|ml|l|L)\b)?/g, (m, num, unit) => {
+      const plain = num.replace(/,/g, "");
+      let words;
+      if (!num.includes(",") && /^(91)?[6-9]\d{9}$/.test(plain)) words = plain.split("").map((d) => W.u[+d]).join(" ");   // phone numbers: digit by digit
+      else {
+        const v = parseFloat(plain);
+        if (W.half[v]) words = W.half[v];
+        else if (Number.isInteger(v)) words = numWords(v, W);
+        else { const [a, b] = plain.split("."); words = `${numWords(+a, W)} ${W.point} ${b.length <= 2 && b[0] !== "0" ? numWords(+b, W) : b.split("").map((d) => W.u[+d]).join(" ")}`; }
+      }
+      return words + (unit ? " " + (W.unit[unit.trim()] || unit.trim()) : "");
+    });
+  }
   // emoji and marks are for the eye only: a voice would read 🙏 as "folded hands" and ✓ as "check mark"
   // and "UPI" in Latin letters comes out letter by letter in an Indian voice: give it the spoken word
   const UPI_SAY = { hi: "यूपीआई", mr: "यूपीआय", ta: "யூபிஐ", bn: "ইউপিআই", en: "U P I" };
   const forVoice = (txt, lang) => String(txt || "").replace(/\bupi\b/gi, UPI_SAY[lang] || UPI_SAY.hi).replace(/[\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\u200D\uFE0F\u2713\u2717\u2714\u2718]/gu, "")
     .replace(/\s+([।.,!?])/g, "$1").replace(/\s{2,}/g, " ").trim();
+  const voiceText = (txt, lang) => sayNumbers(forVoice(txt, lang), lang);
   function speak(reply) {
-    if (reply && reply.speak) reply = { ...reply, speak: forVoice(reply.speak, reply.lang) };
+    if (reply && reply.speak) reply = { ...reply, speak: voiceText(reply.speak, reply.lang) };
     if (!S.speakOn || !reply || !reply.speak) return Promise.resolve();
     S.speaking = true; setMic("speaking");
     const done = () => { if (S.speaking) { S.speaking = false; setMic("idle"); } };
