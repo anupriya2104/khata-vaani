@@ -128,7 +128,7 @@ def stock_day(day: str | None = None) -> dict:
     unlinked = ledger._all("""SELECT l.name, l.line_paise FROM bill_lines l JOIN bills b ON b.id = l.bill_id
                               WHERE b.shop_id = ? AND substr(b.created_at,1,10) = ? AND l.product_id IS NULL
                               AND NOT EXISTS (SELECT 1 FROM bill_voids v WHERE v.bill_id = b.id)""", (sid, day))
-    loose = ledger._one("""SELECT COUNT(*) FROM entries e WHERE shop_id = ? AND type IN ('sale','credit_given')
+    loose = ledger._one("""SELECT COUNT(*) FROM entries e WHERE shop_id = ? AND type = 'sale'
                            AND bill_id IS NULL AND substr(created_at,1,10) = ?
                            AND NOT EXISTS (SELECT 1 FROM entries r WHERE r.reverses_id = e.id)
                            AND NOT EXISTS (SELECT 1 FROM stock_moves m WHERE m.entry_id = e.id)""", (sid, day))[0]
