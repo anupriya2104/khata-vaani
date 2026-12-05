@@ -104,9 +104,13 @@ def test_dukaan_band_okay_locks_with_pin_or_logs_out_without():
     assert c.post("/api/shop/close").json()["result"] == "locked"
     assert c.get("/api/customers").status_code == 423
     assert c.post("/api/pin/unlock", json={"pin": "4826"}).status_code == 200
-    d = demo()                                                   # no PIN: closing logs this phone out
-    assert d.post("/api/shop/close").json()["result"] == "logged_out"
-    assert d.get("/api/customers").status_code == 401
+    d = demo()                                                   # demo shop, no PIN: closes on screen, stays logged in
+    assert d.post("/api/shop/close").json()["result"] == "closed_demo"
+    assert d.get("/api/customers").status_code == 200
+    real = client()                                              # a real shop with no PIN: this phone is logged out
+    assert sign_up(real, "9876500088").status_code == 200
+    assert real.post("/api/shop/close").json()["result"] == "logged_out"
+    assert real.get("/api/customers").status_code == 401
 
 
 def test_wrong_pins_wait_then_logout():

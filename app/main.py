@@ -343,6 +343,10 @@ def shop_close(request: Request):
     if pinlock.has_pin(shop, info["hash"]):
         pinlock.lock_now(info["hash"])
         return {"result": "locked", "closing": rec}
+    if shop.get("is_demo"):
+        # the shared demo shop is shown on stage: a logout here would end the demo. It closes for the day on screen
+        # and opens again with one tap; a real shop without a PIN is logged out (opened again with the OTP).
+        return {"result": "closed_demo", "closing": rec}
     accounts.end_session(request.cookies.get(accounts.COOKIE))
     resp = JSONResponse({"result": "logged_out", "closing": rec})
     resp.delete_cookie(accounts.COOKIE, path="/")
