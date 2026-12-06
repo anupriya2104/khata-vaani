@@ -671,7 +671,7 @@ T.update({
         "mr": "ठीक आहे, दुकान उघडे आहे.", "bn": "ঠিক আছে, দোকান খোলা আছে।",
     },
     "remind_then_close": {
-        "hi": " भेजने के बाद 'दुकान बंद' बोलिए।", "en": " After sending them, say 'dukaan band'.",
+        "hi": " भेजने के बाद 'दुकान बंद' बोलिए।", "en": " After sending them, say 'close the shop'.",
         "ta": " அனுப்பிய பிறகு 'கடை மூடு' சொல்லுங்கள்.", "mr": " पाठवल्यानंतर 'दुकान बंद' म्हणा.",
         "bn": " পাঠানোর পর 'দোকান বন্ধ' বলুন।",
     },
@@ -718,10 +718,63 @@ T.update({
     },
     "phone_which": {
         "hi": "इस नाम के {n} खाते हैं। पहचान के साथ बोलिए, जैसे '{example} का नंबर…'।",
-        "en": "There are {n} accounts with this name. Say it with the landmark, like '{example} ka number…'.",
+        "en": "There are {n} accounts with this name. Say it with the landmark, like '{example}'s number…'.",
         "ta": "இந்தப் பெயரில் {n} கணக்குகள் உள்ளன. அடையாளத்துடன் சொல்லுங்கள், உதா: '{example} எண்…'.",
         "mr": "या नावाची {n} खाती आहेत. ओळखीसह सांगा, जसे '{example} चा नंबर…'.",
         "bn": "এই নামে {n}টি খাতা আছে। পরিচয় সহ বলুন, যেমন '{example}-এর নম্বর…'।",
+    },
+})
+# Damaged / expired goods taken out of stock ("2 doodh kharab ho gaye")
+T.update({
+    "damage_confirm": {
+        "hi": "खराब माल: {lines}। स्टॉक से हटा दूँ? 'हाँ' बोलिए।", "en": "Damaged goods: {lines}. Take them out of stock? Say 'yes'.",
+        "ta": "சேதமான பொருள்: {lines}. ஸ்டாக்கிலிருந்து நீக்கட்டுமா? 'ஆமாம்' சொல்லுங்க.",
+        "mr": "खराब माल: {lines}. स्टॉकमधून काढू? 'हो' म्हणा.", "bn": "নষ্ট মাল: {lines}। স্টক থেকে বাদ দেব? 'হ্যাঁ' বলুন।",
+    },
+    "damage_saved": {
+        "hi": "स्टॉक से हटा दिया। {lines}।", "en": "Taken out of stock. {lines}.", "ta": "ஸ்டாக்கிலிருந்து நீக்கினேன். {lines}.",
+        "mr": "स्टॉकमधून काढले. {lines}.", "bn": "স্টক থেকে বাদ দিলাম। {lines}।",
+    },
+    "damage_need_qty": {
+        "hi": "{name} कितने खराब हुए? जैसे '{name} 2 पैकेट खराब'।", "en": "How many {name} were damaged? Like '{name} 2 packets damaged'.",
+        "ta": "{name} எத்தனை சேதம்? '{name} 2 பாக்கெட் கெட்டுப்போச்சு' போல.", "mr": "{name} किती खराब झाले? जसे '{name} 2 पाकीट खराब'.",
+        "bn": "{name} কতগুলো নষ্ট হল? যেমন '{name} 2 প্যাকেট নষ্ট'।",
+    },
+    "damage_only": {
+        "hi": " (स्टॉक में सिर्फ़ {left} था, उतना ही हटेगा)", "en": " (only {left} was in stock, so only that is removed)",
+        "ta": " (ஸ்டாக்கில் {left} மட்டுமே இருந்தது)", "mr": " (स्टॉकमध्ये फक्त {left} होते)", "bn": " (স্টকে মাত্র {left} ছিল)",
+    },
+    "dmg_spoiled": {"hi": "खराब", "en": "spoiled", "ta": "கெட்டுப்போனது", "mr": "खराब", "bn": "নষ্ট"},
+    "dmg_expired": {"hi": "एक्सपायर", "en": "expired", "ta": "காலாவதி", "mr": "एक्सपायर", "bn": "মেয়াদ শেষ"},
+    "dmg_broken": {"hi": "टूटा/फूटा", "en": "broken", "ta": "உடைந்தது", "mr": "फुटले", "bn": "ভাঙা"},
+    "dmg_rats": {"hi": "चूहों ने काटा", "en": "eaten by rats", "ta": "எலி கடித்தது", "mr": "उंदराने कुरतडले", "bn": "ইঁদুরে কেটেছে"},
+})
+# "kal kya lana hai?": the shopping list from the last 7 days of sales (kharid.py)
+T.update({
+    "buy_title": {"hi": "कल लाना है", "en": "To buy", "mr": "उद्या आणायचं", "ta": "வாங்க வேண்டியது", "bn": "আনতে হবে"},
+    "buy_list": {
+        "hi": "कल लाना है: {lines}। लिस्ट स्टॉक टैब में है, वहाँ बदल सकते हैं।",
+        "en": "To buy: {lines}. The list is in the Stock tab, you can change it there.",
+        "mr": "उद्या आणायचं: {lines}. यादी स्टॉक टॅबमध्ये आहे, तिथे बदलू शकता.",
+        "ta": "வாங்க வேண்டியது: {lines}. பட்டியல் ஸ்டாக் பகுதியில் உள்ளது, அங்கே மாற்றலாம்.",
+        "bn": "আনতে হবে: {lines}। তালিকা স্টক ট্যাবে আছে, সেখানে বদলাতে পারেন।",
+    },
+    "buy_none": {
+        "hi": "अभी कुछ लाने की ज़रूरत नहीं, स्टॉक पूरा है।", "en": "Nothing to buy right now, stock is enough.",
+        "mr": "आत्ता काही आणायची गरज नाही, स्टॉक पुरेसा आहे.", "ta": "இப்போது எதுவும் வாங்க வேண்டாம், ஸ்டாக் போதும்.",
+        "bn": "এখন কিছু আনার দরকার নেই, স্টক যথেষ্ট।",
+    },
+    "buy_item": {
+        "hi": "{name}: {qty} लाना है। पिछले {days} दिन में {sold} बिका, अभी {left} बचा है।",
+        "en": "{name}: buy {qty}. {sold} sold in the last {days} days, {left} left now.",
+        "mr": "{name}: {qty} आणायचं. मागच्या {days} दिवसांत {sold} विकलं, आत्ता {left} उरलं आहे.",
+        "ta": "{name}: {qty} வாங்க வேண்டும். கடந்த {days} நாளில் {sold} விற்றது, இப்போது {left} உள்ளது.",
+        "bn": "{name}: {qty} আনতে হবে। গত {days} দিনে {sold} বিক্রি হয়েছে, এখন {left} আছে।",
+    },
+    "buy_item_none": {
+        "hi": "{name} अभी लाने की ज़रूरत नहीं, {left} बचा है।", "en": "No need to buy {name} now, {left} left.",
+        "mr": "{name} आत्ता आणायची गरज नाही, {left} उरलं आहे.", "ta": "{name} இப்போது வாங்க வேண்டாம், {left} உள்ளது.",
+        "bn": "{name} এখন আনার দরকার নেই, {left} আছে।",
     },
 })
 T.update({

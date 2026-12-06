@@ -846,7 +846,33 @@ def add_stock(pid: int, qty: float, cost: float | None = None, note: str | None 
     with _lock:
         mid = _insert_move(pid, float(qty), kind, cost_paise=_paise(cost), note=note)
         db().commit()
+    if kind == "purchase":
+        from . import kharid
+        kharid.arrived(pid)                 # goods came in: ticked on the shopping list
     return {"move_id": mid, "product": get_product(pid)}
+
+
+DAMAGE_REASONS = ("spoiled", "expired", "broken", "rats")
+
+
+def record_damage(pid: int, qty: float, reason: str = "spoiled", said: str | None = None) -> dict:
+    """Goods lost (spoiled, expired, broken, eaten by rats): a stock correction with the reason kept in the note
+    as 'damage:<reason>|<what was said>'. It is not a sale and not an expense."""
+    if reason not in DAMAGE_REASONS:
+        reason = "spoiled"
+    if not qty or qty <= 0:
+        raise ValueError("quantity must be positive")
+    return add_stock(pid, -abs(float(qty)), kind="adjust", note=f"damage:{reason}|{(said or '')[:180]}")
+
+
+def move_reason(note: str | None) -> str | None:
+    """'damage:expired|...' -> 'expired'; 'count' -> 'count'; anything else -> None"""
+    if not note:
+        return None
+    if note.startswith("damage:"):
+        r = note[7:].split("|", 1)[0]
+        return r if r in DAMAGE_REASONS else "spoiled"
+    return "count" if note == "count" else None
 
 
 def sell_for_entry(pid: int, qty: float, entry_id: int) -> None:
@@ -859,13 +885,25 @@ def sell_for_entry(pid: int, qty: float, entry_id: int) -> None:
 
 
 def stock_moves(pid: int | None = None, limit: int = 100) -> list[dict]:
-    q = ("SELECT m.*, p.name AS product_name FROM stock_moves m JOIN products p ON p.id = m.product_id"
-         " WHERE m.shop_id = ?")
+    """Newest first. For one product each move also carries 'after' (stock right after it), 'reason' (for a
+    correction: spoiled / expired / broken / rats / count) and 'undone' (a later move reversed it)."""
+    q = ("SELECT m.*, p.name AS product_name, (SELECT r.id FROM stock_moves r WHERE r.reverses_id = m.id) AS undone_by"
+         " FROM stock_moves m JOIN products p ON p.id = m.product_id WHERE m.shop_id = ?")
     args: tuple = (shop_id(),)
     if pid is not None:
         q += " AND m.product_id = ?"
         args += (pid,)
-    return [dict(r) for r in _all(q + " ORDER BY m.id DESC LIMIT ?", args + (limit,))]
+    rows = [dict(r) for r in _all(q + " ORDER BY m.id DESC LIMIT ?", args + (limit,))]
+    if pid is not None:
+        running = stock_of(pid)
+        for r in rows:                      # walk back from today's stock
+            r["after"] = round(running, 3)
+            running -= r["qty"]
+    for r in rows:
+        r["reason"] = move_reason(r.get("note"))
+        r["cost"] = r["cost_paise"] / 100 if r.get("cost_paise") else None
+        r["undone"] = bool(r.pop("undone_by", None))
+    return rows
 
 
 # ----------------------------------------------------------------- bills
@@ -1100,10 +1138,44 @@ def seed_starter(target_shop: int) -> int:
 def seed_catalogue(conn, target_shop: int = DEMO_SHOP_ID) -> None:
     """A small demo shop: branded packs (two brands of salt) and loose goods sold by the kilo."""
     now = (now_ist() - timedelta(days=20)).isoformat(timespec="seconds")
+    pids = {}
     for cat, brand, name, size, su, unit, stock, low, aliases in CATALOGUE:
         cur = conn.execute("""INSERT INTO products(shop_id, category, brand, name, size, size_unit, unit, low_stock,
                               aliases, active, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,1,?,?)""",
                            (target_shop, cat, brand, name, size, su, unit, low, aliases or None, now, now))
+        pids[name] = cur.lastrowid
+        # opening stock 20 days ago covers last week's sales, so today's stock is the CATALOGUE figure
+        week = sum(DEMO_WEEK.get(name, (0, ()))[1])
         conn.execute("""INSERT INTO stock_moves(shop_id, product_id, qty, kind, cost_paise, note, created_at)
-                        VALUES (?,?,?,?,?,?,?)""", (target_shop, cur.lastrowid, stock, "purchase", None, "opening stock", now))
+                        VALUES (?,?,?,?,?,?,?)""", (target_shop, cur.lastrowid, stock + week, "purchase", None,
+                                                    "opening stock", now))
+    # last week's cash sales, one bill a day: they feed "kal kya lana hai?" and "is hafte kya bika?"
+    for ago in range(7, 0, -1):
+        when = (now_ist() - timedelta(days=ago)).replace(hour=18, minute=30, second=0).isoformat(timespec="seconds")
+        lines = [(name, price, qtys[7 - ago]) for name, (price, qtys) in DEMO_WEEK.items() if qtys[7 - ago]]
+        total = sum(price * q for _n, price, q in lines) * 100
+        bid = conn.execute("""INSERT INTO bills(shop_id, customer_id, total_paise, paid_paise, method, mode, language,
+                              transcript, source, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                           (target_shop, None, total, total, "cash", "cash", "hi", None, "seed", when)).lastrowid
+        for name, price, q in lines:
+            unit = next(c[5] for c in CATALOGUE if c[2] == name)
+            conn.execute("""INSERT INTO bill_lines(bill_id, product_id, name, qty, unit, line_paise)
+                            VALUES (?,?,?,?,?,?)""", (bid, pids[name], name, q, unit, price * q * 100))
+            conn.execute("""INSERT INTO stock_moves(shop_id, product_id, qty, kind, bill_id, note, created_at)
+                            VALUES (?,?,?,?,?,?,?)""", (target_shop, pids[name], -q, "sale", bid, None, when))
+        conn.execute("""INSERT INTO entries(shop_id, customer_id, type, amount_paise, effect_paise, item, language,
+                        transcript, source, created_at, bill_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+                     (target_shop, None, "sale", total, 0, f"Bill #{bid} · {len(lines)} items", "hi", None, "bill", when, bid))
     conn.commit()
+
+
+# the demo shop's last 7 days of sales: price a unit, and how many each day (oldest first)
+DEMO_WEEK = {
+    "Maggi Noodles": (14, (2, 3, 2, 3, 2, 3, 3)),
+    "Amul Taaza": (27, (4, 4, 4, 4, 4, 4, 4)),
+    "Fortune Sunflower Oil": (165, (2, 2, 2, 2, 2, 2, 2)),
+    "Toor Dal": (160, (3, 3, 3, 3, 3, 3, 3)),
+    "Parle-G": (10, (3, 3, 3, 3, 3, 3, 3)),
+    "Tata Salt": (28, (1, 1, 1, 1, 1, 1, 1)),
+    "Cheeni": (45, (3, 3, 3, 3, 3, 3, 3)),
+}

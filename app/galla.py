@@ -22,15 +22,19 @@ from .textnorm import normalize
 
 GALLA_WORDS = L._n(["galla", "galle", "gala", "galaa", "galley", "gale", "galay", "galle", "gallay", "gallaa", "गले", "गल्लें",
                     "गल्ल्यात", "गल्ल्यात", "गल्ला", "गल्ला", "गल्ले", "गल्ले", "गला", "drawer", "kallaa",
-                    "kalla", "கல்லா", "ক্যাশবাক্স", "ক্যাশবাক্সে", "গল্লা", "cashbox"])
+                    "kalla", "கல்லா", "கல்லாவில்", "கல்லாப்பெட்டி", "கல்லாப்பெட்டியில்", "ক্যাশবাক্স", "ক্যাশবাক্সে", "গল্লা",
+                    "cashbox", "till", "counter"])
+# English: "opening cash 2000", "cash in drawer 1600"
+EN_OPEN_PHRASES = ("opening cash", "opening balance", "started the day with", "start the day with", "morning cash")
 OPEN_WORDS = L._n(["shuru", "start", "opening", "subah", "sawere", "savere", "khola", "kholte", "शुरू", "सुबह", "सवेरे",
-                   "सकाळी", "सुरुवात", "காலை", "ஆரம்பம்", "সকালে", "শুরু"])
+                   "सकाळी", "सुरुवात", "காலை", "ஆரம்பம்", "தொடக்கம்", "துவக்கம்", "সকালে", "শুরু"])
 EXPENSE_WORDS = L._n(["kharcha", "kharch", "kharche", "kharchaa", "kharchi", "expense", "expenses", "खर्च", "खर्चा",
                       "खर्चे", "செலவு", "খরচ", "খরচা"])
 CATEGORIES = {
     "bijli": ["bijli", "light", "electricity", "बिजली", "लाइट", "वीज", "மின்சாரம்", "கரண்ட்", "বিদ্যুৎ", "কারেন্ট"],
     "kiraya": ["kiraya", "kiraaya", "rent", "bhada", "bhaada", "किराया", "भाड़ा", "भाडे", "வாடகை", "ভাড়া"],
-    "chai-nashta": ["chai", "nashta", "naashta", "khana", "tea", "चाय", "नाश्ता", "खाना", "चहा", "டீ", "চা"],
+    "chai-nashta": ["chai", "nashta", "naashta", "khana", "tea", "चाय", "नाश्ता", "खाना", "चहा", "चहाचा", "चहाचे", "नाश्त्याचा",
+                    "டீ", "காபி", "চা", "চায়ের", "চায়ের", "চাযের", "জলখাবার"],
     "tankhwah": ["salary", "tankhwah", "tankha", "pagaar", "pagar", "majduri", "mazdoori", "तनख्वाह", "पगार", "मजदूरी",
                  "சம்பளம்", "বেতন"],
     "aana-jaana": ["auto", "rickshaw", "petrol", "diesel", "transport", "gaadi", "ऑटो", "पेट्रोल", "भाड़ा-गाड़ी",
@@ -58,6 +62,9 @@ def parse(text: str) -> dict | None:
     toks = normalize(text).split()
     s = set(toks)
     amt = _amount(toks)
+    low = " ".join(str(text or "").lower().split())
+    if any(ph in low for ph in EN_OPEN_PHRASES) and not s & EXPENSE_WORDS:
+        return {"kind": "open", "amount": amt}                  # "opening cash 2000"
     if s & GALLA_WORDS:
         if s & EXPENSE_WORDS:
             pass  # "galle se 150 kharcha": an expense
@@ -201,17 +208,17 @@ TEXT = {
                exp_undo="पिछला खर्चा: {cat} {amt}। हटा दूँ? (उलटी एंट्री लिखी जाएगी)",
                exp_undone="खर्चा हटाया: {cat} {amt}।", cash="नकद", upi="UPI",
                rematch=" अब गल्ला मिलान: "),
-    "en": dict(open_saved="Morning cash {amt} noted. In the evening count the drawer and say it, like 'galle mein 4350 hai', to match. You can also ask how much it should have.",
-               need_open="No opening cash today. First say, for example, 'galle mein 2000 se shuru'.",
-               need_amount="How much is in the drawer? For example 'galle mein 4350 hai'.",
+    "en": dict(open_saved="Morning cash {amt} noted. In the evening count the drawer and say it, like 'drawer has 4350', to match. You can also ask how much it should have.",
+               need_open="No opening cash today. First say, for example, 'opening cash 2000'.",
+               need_amount="How much is in the drawer? For example 'drawer has 4350'.",
                match="Drawer matches ✓ Should be {amt}, and it is {amt}.",
                short="Should be {exp}, the drawer has {cnt} — {d} short.",
                extra="Should be {exp}, the drawer has {cnt} — {d} extra.",
                expect="The drawer should have {exp} now.", parts="(morning {o} + cash sales {s} + udhaar paid in cash {r} − cash expenses {x})",
-               hint=" Any expense not written down? Say e.g. 'chai ka kharcha 150'. Money that came by UPI is not in the drawer.",
+               hint=" Any expense not written down? Say e.g. 'tea expense 150'. Money that came by UPI is not in the drawer.",
                exp_confirm="Expense: {cat}{note}, {amt} ({method}). Save it?",
                exp_saved="Expense saved: {cat} {amt}. Total spent today {total}.",
-               exp_need="How much was the expense? For example 'chai ka kharcha 150'.",
+               exp_need="How much was the expense? For example 'tea expense 150'.",
                exp_undo="Last expense: {cat} {amt}. Remove it? (a reversal is written)",
                exp_undone="Expense removed: {cat} {amt}.", cash="cash", upi="UPI", rematch=" Drawer check now: "),
     "ta": dict(open_saved="காலை கல்லா {amt} எழுதப்பட்டது. மாலை கல்லாவை எண்ணிச் சொல்லுங்கள், 'கல்லாவில் 4350 இருக்கு' போல — சரிபார்க்கிறேன்.",

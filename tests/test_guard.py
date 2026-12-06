@@ -162,5 +162,5 @@ def test_bill_price_far_from_usual_is_questioned():
 
 
 def test_bill_price_without_history_is_not_questioned():
-    r = talk("maggi 1 packet 140", sid="bill2")
+    r = talk("lux 1 sabun 140", sid="bill2")        # the demo week sold no Lux, so there is no usual price
     assert "ध्यान दें" not in r["reply"]["text"]

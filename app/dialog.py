@@ -207,6 +207,20 @@ def _same_name(a: str, b: str) -> bool:
     return ka == kb or (min(len(ka), len(kb)) >= 4 and SequenceMatcher(None, ka, kb).ratio() >= 0.85)
 
 
+_CASE_ENDS = tuple(normalize(x) for x in ("ला", "ना", "কে", "வுக்கு", "ுக்கு", "க்கு"))
+
+
+def _strip_case_end(w: str) -> str:
+    """Marathi 'ला', Bengali 'কে', Tamil 'க்கு' at the end of a name or place word"""
+    for suf in _CASE_ENDS:
+        if w.endswith(suf) and len(w) - len(suf) >= 2 and not w.isascii():
+            w = w[: -len(suf)]
+            if suf == normalize("ுக்கு"):
+                w += "்"            # ரமேஷுக்கு -> ரமேஷ்
+            return w
+    return w
+
+
 def _name_with_landmark(p: Parsed, text: str, customers: list[dict]):
     """'Kavya mandir gali ko 300' -> ('new', 'Kavya', 'mandir gali') when no Kavya exists,
     ('ok', customer) when the landmark matches one, ('same', [Kavyas], 'Kavya', 'mandir gali') when Kavya exists
@@ -221,6 +235,9 @@ def _name_with_landmark(p: Parsed, text: str, customers: list[dict]):
     name = zone[0]
     if not land or name in L.STOPWORDS:
         return None
+    # a case ending glued to the last word belongs to the sentence, not the place: "मंदिरवालीला" -> "मंदिरवाली"
+    land[-1] = _strip_case_end(land[-1])
+    name = _strip_case_end(name)
     landmark = " ".join(land)[:30]
     same = [c for c in customers if _same_name(c["name"].split(" ")[0], name)]
     display = name.title() if name.isascii() else name
@@ -1059,6 +1076,8 @@ def _shop_idle(sess: Session, p: Parsed, text: str, lang: str, customers: list[d
         cue = set(toks) & (L.PARTICLES | L.GIVEN_WORDS | L.PURCHASE_VERBS | L.RECEIVED_VERBS | {"to", "for", "from"})
         if cue and not name_toks & {toks[i] for i in used} and not name_toks & (billing.DONE_WORDS | billing.BILL_WORDS):
             known = True      # a real name with a case word ('ne', 'ko', 'liya'); a lone word like 'dhaniya' is an item
+    if known and set(normalize(p.customer or "").split()) <= billing.DAMAGE_WORDS:
+        known = False          # "chuhe ne Parle-G kaat diya": the rats did it, not a customer called "Chuhe"
     kind = billing.classify(text, known, p.amount is not None, products)
     if kind is None:
         if known and billing.classify(text, False, p.amount is not None, products) == "bill" \
@@ -1085,6 +1104,8 @@ def _shop_idle(sess: Session, p: Parsed, text: str, lang: str, customers: list[d
         return _resp(sess, _join_r(*parts), {"type": "show_tab", "tab": "stock"}, parsed=p)
     if kind == "stock_in":
         return _stock_in(sess, p, text, lang, products)
+    if kind == "stock_damage":
+        return _stock_damage(sess, p, text, lang, products)
     # a bill
     sess.bill = {"lines": [], "choices": [], "pay": None, "transcripts": []}
     if known and not p.new_name:
@@ -1092,6 +1113,24 @@ def _shop_idle(sess: Session, p: Parsed, text: str, lang: str, customers: list[d
         if kind_c == "ok":
             sess.bill["pay"] = {"customer_id": val["id"], "customer_label": val["label"], "paid": None, "method": None}
     return _bill_items(sess, p, text, lang, products, fresh=True)
+
+
+# ----------------------------------------------------------------- damaged / expired goods
+def _stock_damage(sess, p, text, lang, products) -> dict:
+    r = billing.parse_damage(text, products)
+    if not r["lines"] and not r["choices"]:
+        seg = r["unknown"][0] if r["unknown"] else text
+        return _resp(sess, _r("stock_unknown", lang, seg=seg), {"type": "show_tab", "tab": "stock"}, parsed=p)
+    sess.stock = {"lines": r["lines"], "choices": r["choices"], "transcript": text, "damage": True}
+    return _stock_next(sess, p, lang)
+
+
+def _damage_text(l: dict, lang: str) -> str:
+    """'Amul Taaza 500 ml 2 पैकेट (खराब), स्टॉक 10 → 8' — never below zero for a counted item"""
+    reason = _r("dmg_" + l.get("reason", "spoiled"), lang)["text"]
+    after = l["stock_before"] - l["qty"]
+    return f"{l['name']} {_qty(l['qty'], l['unit'], lang)} ({reason}), {_qty(l['stock_before'], l['unit'], lang)} → " \
+           f"{_qty(max(after, 0), l['unit'], lang)}" + (l.get("only") or "")
 
 
 # ----------------------------------------------------------------- stock arriving
@@ -1114,8 +1153,22 @@ def _stock_next(sess, p, lang) -> dict:
         st["lines"] = [l for l in st["lines"] if l.get("qty")]
         if not st["lines"]:
             sess.stock, sess.state = None, "idle"
-            return _resp(sess, _r("stock_need_qty", lang, name=missing[0]["name"]), parsed=p)
+            return _resp(sess, _r("damage_need_qty" if st.get("damage") else "stock_need_qty", lang,
+                                  name=missing[0]["name"]), parsed=p)
     sess.state = "stock_confirm"
+    if st.get("damage"):
+        for l in st["lines"]:
+            prod = ledger.get_product(l["product_id"])
+            if prod and prod.get("counted") and l["qty"] > max(prod["stock"], 0):
+                # more lost than the book shows: only what is there can go (stock never below zero)
+                l["only"] = _r("damage_only", lang, left=_qty(max(prod["stock"], 0), l["unit"], lang))["text"]
+                l["qty"] = max(prod["stock"], 0)
+        st["lines"] = [l for l in st["lines"] if l["qty"] > 0] or st["lines"]
+        txt = "; ".join(_damage_text(l, lang) for l in st["lines"])
+        r = _r("damage_confirm", lang, lines=txt)
+        to = {"hi": " से ", "mr": " वरून ", "en": " to ", "ta": " இருந்து ", "bn": " থেকে "}.get(_sl(lang), ", ")
+        r["speak"] = _r("damage_confirm", lang, lines=txt.replace(" → ", to).replace(" (", ", ").replace(")", ""))["speak"]
+        return _resp(sess, r, parsed=p)
     txt = "; ".join(f"{l['name']} +{_qty(l['qty'], l['unit'], lang)} → {_qty(l['stock_before'] + l['qty'], l['unit'], lang)}"
                     + (f" ({money(l['cost'], _sl(lang))})" if l.get("cost") else "") for l in st["lines"])
     # the screen shows "+10 पैकेट → 16 पैकेट"; a voice would read "+" as "jod" and skip the arrow
@@ -1444,11 +1497,24 @@ def _shop_state(sess: Session, p: Parsed, text: str, lang: str, customers: list[
         if not prod:
             return _resp(sess, _choice_reply(sess.stock, lang), parsed=p)
         c = sess.stock["choices"].pop(0)
-        sess.stock["lines"].append(billing.stock_line(prod, c["toks"]))
+        line = billing.stock_line(prod, c["toks"])
+        if sess.stock.get("damage"):
+            line["reason"], line["cost"] = c.get("reason", "spoiled"), None
+        sess.stock["lines"].append(line)
         return _stock_next(sess, p, lang)
     if st == "stock_confirm":
         if p.yes and not p.no:
             done = []
+            if sess.stock.get("damage"):
+                for l in sess.stock["lines"]:
+                    if l["qty"] <= 0:
+                        continue
+                    pr = ledger.record_damage(l["product_id"], l["qty"], l.get("reason", "spoiled"),
+                                              sess.stock["transcript"][:180])["product"]
+                    done.append(f"{pr['label']}: {_qty(max(pr['stock'], 0), pr['unit'], lang)}")
+                _clear(sess)
+                return _resp(sess, _r("damage_saved", lang, lines="; ".join(done)), {"type": "stock_saved"},
+                             changed=True, parsed=p)
             for l in sess.stock["lines"]:
                 res = ledger.add_stock(l["product_id"], l["qty"], cost=l.get("cost"), note=sess.stock["transcript"][:200])
                 pr = res["product"]

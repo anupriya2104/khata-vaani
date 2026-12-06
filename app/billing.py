@@ -56,6 +56,62 @@ STOCK_ADD = L._n(["add", "jodo", "जोड़ो", "daalo", "dalo", "badhao", "
 LEFT_WORDS = L._n(["bacha", "bache", "bachi", "bachaa", "बचा", "बचे", "बची", "left", "remaining", "baaki", "बाकी",
                    "kitna", "kitne", "kitni", "कितना", "कितने", "कितनी", "how", "many", "much", "மீதி", "எவ்வளவு",
                    "எத்தனை", "किती", "उरले", "उरला", "उरली", "কত", "কতটা", "বাকি", "আছে"])
+# goods lost: "2 doodh kharab ho gaye", "1 bread expire ho gaya", "3 ande toot gaye", "chuhe ne 1 packet kaat diya"
+DAMAGE_REASONS = {
+    "expired": L._n(["expire", "expired", "expiry", "expair", "एक्सपायर", "एक्सपायरी", "एक्स्पायर", "date", "डेट", "कालबाह्य",
+                     "காலாவதி", "மேயாத", "মেয়াদ", "মেয়াদোত্তীর্ণ"]),
+    "broken": L._n(["toot", "toota", "toote", "tooti", "tut", "tuta", "tute", "टूट", "टूटा", "टूटे", "टूटी", "फूट", "फूटा", "फूटे",
+                    "phoot", "phat", "fat", "फट", "फटा", "फटे", "broken", "broke", "leak", "लीक", "फुटले", "फुटली", "உடைந்து",
+                    "உடைஞ்சு", "ভেঙে", "ভাঙা", "ফেটে"]),
+    "rats": L._n(["chuha", "chuhe", "chuhon", "चूहा", "चूहे", "चूहों", "उंदीर", "उंदराने", "எலி", "ইঁদুর", "rat", "rats",
+                  "kaat", "kaata", "kaate", "kutar", "kutra", "काट", "काटा", "काटे", "काटी", "कुतर", "कुतरा", "कुतरे",
+                  "कुरतडले", "கடித்தது", "কেটেছে", "কেটে"]),
+    "spoiled": L._n(["kharab", "kharaab", "khraab", "khrab", "kharap", "खराब", "ख़राब", "sad", "sada", "sade", "sadi", "सड़",
+                     "सड़ा", "सड़े", "सड़ी", "सड", "सडा", "सडे", "बेकार", "bekaar",
+                     "spoil", "spoiled", "spoilt", "rotten", "damaged", "damage", "waste", "wasted", "nuksan", "नुकसान",
+                     "phenk", "phenka", "फेंक", "फेंका", "सडले", "सडलं", "கெட்டு", "கெட்டுப்போச்சு", "அழுகி", "নষ্ট", "পচে", "পচা"]),
+}
+DAMAGE_WORDS = frozenset().union(*DAMAGE_REASONS.values())
+CUT_WORDS = L._n(["kaat", "kaata", "kaate", "काट", "काटा", "काटे", "काटी"])
+
+
+def damage_reason(toks) -> str:
+    s = set(toks)
+    for reason in ("expired", "broken", "rats", "spoiled"):
+        if s & DAMAGE_REASONS[reason]:
+            return reason
+    return "spoiled"
+
+
+def parse_damage(text: str, products: list[dict] | None = None) -> dict:
+    """'2 doodh kharab ho gaye, 1 bread expire' -> lines like stock arriving, with a reason; qty is what was lost"""
+    products = products if products is not None else ledger.list_products()
+    out = {"lines": [], "choices": [], "unknown": []}
+    for toks in segments(text):
+        reason = damage_reason(toks)
+        body = [t for t in toks if t not in DAMAGE_WORDS | STOCK_WORDS]
+        if not body:
+            continue
+        cands, used, cat = match(body, products)
+        cands = narrow_by_size(cands, body)
+        if len(cands) != 1:
+            if cands:
+                out["choices"].append({"toks": body, "used": sorted(used), "options": [c["id"] for c in cands],
+                                       "category": cat, "reason": reason})
+            else:
+                out["unknown"].append(" ".join(body))
+            continue
+        line = stock_line(cands[0], body)
+        if not line.get("qty"):
+            # "दो मैगी खराब": with goods, दो/do is 2 (it can't mean "give" here)
+            two = L._n(["do", "दो", "dho"])
+            if any(t in two for t in body):
+                line["qty"] = 2 * (1 if not cands[0]["loose"] else 1)
+        line["reason"], line["cost"] = reason, None
+        out["lines"].append(line)
+    return out
+
+
 LOW_WORDS = L._n(["khatam", "khatm", "khtm", "kam", "low", "finish", "finished", "खतम", "खत्म", "कम", "shortage",
                   "मंगाना", "mangana", "order", "தீர்ந்து", "தீர்ந்தது", "குறைவு", "कमी", "संपले", "संपत", "শেষ", "কম",
                   "ফুরিয়ে"])
@@ -65,7 +121,7 @@ SALES_WORDS = L._n(["bikri", "bikree", "becha", "bechi", "beche", "sale", "sales
 CASH_WORDS = L._n(["nakad", "naqad", "nagad", "cash", "rokda", "rokra", "rokada", "नकद", "नगद", "कैश", "रोकड़ा",
                    "rokkam", "ரொக்கம்", "रोख", "নগদ", "ক্যাশ"])
 UPI_WORDS = L._n(["upi", "gpay", "googlepay", "google", "phonepe", "paytm", "online", "scan", "qr", "bhim",
-                  "यूपीआई", "ऑनलाइन", "पेटीएम", "फोनपे", "gpay"])
+                  "यूपीआई", "यूपीआय", "युपीआय", "यू पी आय", "ऑनलाइन", "पेटीएम", "फोनपे", "gpay", "யூபிஐ", "ইউপিআই", "অনলাইন"])
 UDHAAR_WORDS = L.GIVEN_WORDS
 DONE_WORDS = L._n(["bas", "बस", "total", "टोटल", "kul", "कुल", "hogaya", "itna", "itnaa", "इतना", "bill", "बिल",
                    "finish", "done", "that's", "thats", "bus", "पूरा", "poora", "pura", "போதும்", "pothum", "podhum",
@@ -114,9 +170,19 @@ def _same_size(p: dict, size: tuple[str, float] | None) -> bool:
     return base == size[0] and abs(p["size"] * mul - size[1]) < 1e-6
 
 
+# Words that are never goods, however they sound: khata words and the places in a nickname. Without this,
+# Marathi "उधार" and Tamil "தெரு" (street) sounded like "तूर" and started a Toor Dal bill.
+PLACE_WORDS = L._n(["gali", "galli", "gully", "mohalla", "mohalle", "street", "road", "chowk", "mandir", "masjid", "school",
+                    "गली", "गल्ली", "मोहल्ला", "चौक", "रोड", "मंदिर", "मंदिरवाली", "मंदिरवाला", "मस्जिद", "स्कूल", "शाळा",
+                    "तेरु", "தெரு", "கோவில்", "கோயில்", "பள்ளி", "ரோடு", "மந்திர்", "মন্দির", "পাড়া", "পাডা", "গলি",
+                    "রাস্তা", "স্কুল", "para", "teru"])
+NOT_GOODS = L.GIVEN_WORDS | L.RECEIVED_VERBS | L.NEW_CUSTOMER_WORDS | PLACE_WORDS | L._n(
+    ["wala", "wali", "wale", "vala", "vali", "वाला", "वाली", "वाले", "கடன்", "kadan", "ধার", "धार", "बाकी", "baaki"])
+
+
 def match(toks: list[str], products: list[dict]) -> tuple[list[dict], set[int], str | None]:
     """Products this text names -> (candidates, token positions used, category)."""
-    keys = [phonetic_key(t) if not t.isdigit() else "" for t in toks]
+    keys = [phonetic_key(t) if not t.isdigit() and t not in NOT_GOODS else "" for t in toks]
     used: set[int] = set()
     cats = set()
     for i, k in enumerate(keys):
@@ -350,6 +416,11 @@ def stock_line(p: dict, toks: list[str]) -> dict:
 
 
 # ----------------------------------------------------------------- what kind of shop talk is this?
+def has_amount_word(s: set) -> bool:
+    """'rupaye / ka / ke' next to goods: a sale or a price, not goods being thrown away"""
+    return bool(s & L._n(["rupaye", "rupay", "rupees", "rs", "₹", "रुपये", "रुपए", "रुपया"]))
+
+
 def classify(text: str, has_known_customer: bool, has_amount: bool, products: list[dict]) -> str | None:
     """'bill' | 'stock_in' | 'stock_query' | 'low_stock' | 'sales_today' | None (leave it to the khata flow)."""
     toks = normalize(text).split()
@@ -359,6 +430,10 @@ def classify(text: str, has_known_customer: bool, has_amount: bool, products: li
         return "sales_today"
     if has_known_customer or s & L.REMOVE_WORDS or s & L.UNDO_WORDS:
         return None
+    # "kaat" (cut) is damage only next to goods: "50 kaat do" is a deduction
+    if s & DAMAGE_WORDS and not has_amount_word(s) and (named or (any(t.isdigit() for t in toks)
+                                                              and s & (DAMAGE_WORDS - CUT_WORDS))):
+        return "stock_damage"          # also for goods not in the catalogue: the reply says so
     if named and s & STOCK_IN_WORDS and not (s & LEFT_WORDS - {"baaki", "बाकी"}):
         return "stock_in"
     if named and s & STOCK_WORDS and s & STOCK_ADD:

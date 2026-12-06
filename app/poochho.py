@@ -67,6 +67,12 @@ EXPENSE = _n(["kharcha", "kharch", "kharche", "kharchaa", "expense", "expenses",
 GALLA = _n(["galla", "galle", "gala", "गल्ला", "गल्ले", "drawer", "cashbox", "கல்லா", "ক্যাশবাক্স"])
 CUSTOMERS = _n(["grahak", "ग्राहक", "customers", "customer", "khate", "खाते", "ग्राहकांचे", "খদ্দের", "কাস্টমার",
                 "வாடிக்கையாளர்", "வாடிக்கையாளர்கள்", "log", "लोग"])
+# "kal kya lana hai?", "what should I buy?": the shopping list (kharid.py)
+BUY = _n(["lana", "laana", "lani", "laani", "lane", "laane", "लाना", "लानी", "लाने", "kharidna", "kharidni", "kharidne",
+          "khareedna", "khareedni", "खरीदना", "खरीदनी", "खरीदने", "mangana", "mangaana", "mangani", "mangwana", "mangwani",
+          "मँगाना", "मंगाना", "मँगानी", "मंगानी", "मंगवाना", "मँगवाना", "मंगवानी", "buy", "bring", "purchase", "restock",
+          "shopping", "आणायचं", "आणायचे", "आणायची", "आणायला", "आणावे", "आणावं", "खरेदी", "मागवायचं", "मागवायचे",
+          "வாங்கணும்", "வாங்கனும்", "வாங்க", "வாங்கவேண்டும்", "vaanganum", "vanganum", "আনতে", "কিনতে", "আনব", "কিনব"])
 NE, KO = _n(["ne", "ने", "नी", "यांनी"]), _n(["ko", "को", "ला", "কে"])
 # words never taken as an item name
 _GRAMMAR = QUESTION | TOP | TODAY | YESTERDAY | THIS | LAST | WEEK | MONTH | DAYS | GIVEN | RECEIVED | GAVE | SALES \
@@ -77,7 +83,7 @@ _GRAMMAR = QUESTION | TOP | TODAY | YESTERDAY | THIS | LAST | WEEK | MONTH | DAY
 
 @dataclass
 class Spec:
-    metric: str                          # given | received | sales | item | balance | customers | expenses
+    metric: str                          # given | received | sales | item | balance | customers | expenses | buy
     period: str = "all"                  # today | yesterday | week | last_week | month | last_month | days | all
     days: int = 0
     customer_ids: list[int] = field(default_factory=list)
@@ -136,6 +142,11 @@ def understand(text: str, customers: list[dict], products: list[dict]) -> Spec |
         return None
     if s & GALLA:
         return None                           # "galle mein kitna hona chahiye?" is the galla match's question
+    if s & BUY:                               # "kal kya lana hai?", "maggi kitni laani hai?"
+        products = products or []
+        left = [t for t in toks if t not in BUY]
+        prods = billing.match(left, products)[0] if products else []
+        return Spec(metric="buy", products=prods)
     period, days = _period(s, toks)
     # any other number ("kisne 500 se zyada liya") is a question these rules do not answer
     nums = [sp for sp in parse_numbers(toks) if not (period == "days" and sp.value == days)]
@@ -347,6 +358,11 @@ def answer(spec: Spec, lang: str, products: list[dict]) -> tuple[dict, dict]:
     a, b = (d.isoformat() for d in _range(spec.period, spec.days, dates.today_ist()))
     p = _p(spec, lang)
     title = render("q_title", lang, p=p)["text"]
+
+    if spec.metric == "buy":
+        from . import kharid
+        reply, table = kharid.answer(lang, spec.products)
+        return reply, {**table, "buy": True}           # the screen reloads the list
 
     if spec.metric == "customers":
         custs = ledger.list_customers()

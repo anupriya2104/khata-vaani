@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import accounts, db, dialog, guard, hisaab, ledger, llm, pinlock, reminders, speech, vaada
+from . import accounts, db, dialog, guard, hisaab, kharid, ledger, llm, pinlock, reminders, speech, vaada
 from .numbers import valid_phone
 from .replies import money
 
@@ -518,9 +518,72 @@ def product_stock(pid: int, body: StockIn) -> dict:
         raise HTTPException(404 if "no such" in str(e) else 422, str(e))
 
 
+class DamageIn(BaseModel):
+    qty: float = Field(gt=0, lt=1_000_000)
+    reason: str = Field(default="spoiled", max_length=20)
+
+
+@app.post("/api/products/{pid}/damage")
+def product_damage(pid: int, body: DamageIn) -> dict:
+    """Spoiled / expired / broken / eaten by rats: out of stock, reason kept (not a sale, not an expense)."""
+    prod = ledger.get_product(pid)
+    if not prod:
+        raise HTTPException(404, "product not found")
+    qty = min(body.qty, max(prod["stock"], 0)) if prod.get("counted") else body.qty
+    if qty <= 0:
+        raise HTTPException(422, "nothing in stock")
+    return ledger.record_damage(pid, qty, body.reason, "form")
+
+
 @app.get("/api/products/{pid}/moves")
 def product_moves(pid: int) -> list[dict]:
     return ledger.stock_moves(pid, 100)
+
+
+# ----------------------------------------------------------------- kal kya lana hai: the shopping list
+class BuyAdd(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    qty: float | None = Field(default=None, gt=0, lt=100_000)
+    unit: str | None = Field(default=None, max_length=10)
+
+
+class BuyPatch(BaseModel):
+    qty: float | None = Field(default=None, ge=0, lt=100_000)
+    bought: bool | None = None
+
+
+@app.get("/api/buylist")
+def buy_list() -> dict:
+    return {"items": kharid.get_list(), "days": kharid.DAYS}
+
+
+@app.post("/api/buylist/items")
+def buy_add(body: BuyAdd) -> dict:
+    try:
+        return {"items": kharid.add(body.name, body.qty, body.unit), "days": kharid.DAYS}
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+
+
+@app.patch("/api/buylist/items/{iid}")
+def buy_edit(iid: int, body: BuyPatch) -> dict:
+    try:
+        items = None
+        if body.qty is not None:
+            items = kharid.set_qty(iid, body.qty)
+        if body.bought is not None:
+            items = kharid.mark_bought(iid, body.bought)
+        return {"items": items if items is not None else kharid.get_list(), "days": kharid.DAYS}
+    except KeyError:
+        raise HTTPException(404, "item not on the list")
+
+
+@app.delete("/api/buylist/items/{iid}")
+def buy_remove(iid: int) -> dict:
+    try:
+        return {"items": kharid.remove(iid), "days": kharid.DAYS}
+    except KeyError:
+        raise HTTPException(404, "item not on the list")
 
 
 @app.get("/api/bills")
