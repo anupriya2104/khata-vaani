@@ -426,10 +426,10 @@
   // without the name, only a real answer to the app's question is taken: a customer's "bhaiya ek Maggi dena"
   // while the app waits for "सही है?" must not change the entry
   const ANSWER_RE = new RegExp("^\\s*(?:" + [
-    "haa?n?|haan+|ha+|han|ji+|jee|yes|yeah|ok(?:ay)?|theek|thik|sahi|sab\\s*sahi|nahi+n?|nai|na+|no|mat|galat|badlo|badal|change|cancel|radd?|ruko|bas|done|upi|cash|nakad|naqad|udhaa?r|jama|haanji",
-    "हाँ|हां|हा|जी|ओके|ठीक|सही|सब\\s*सही|नहीं|नही|ना|मत|गलत|ग़लत|बदलो|बदल|रद्द|रुको|बस|नकद|उधार|जमा|यूपीआई|हो|होय|नको|बरोबर|बरं",
-    "ஆமா|ஆம்|சரி|இல்லை|வேண்டாம்|ரத்து|போதும்|ரொக்கம்|கடன்",
-    "হ্যাঁ|হাঁ|হ্যা|না|ঠিক|বাতিল|ব্যস|নগদ|ধার",
+    "haa?n?|haan+|ha+|han|ji+|jee|yes|yeah|ok(?:ay)?|theek|thik|sahi|sab\\s*sahi|nahi+n?|nai|na+|no|mat|galat|badlo|badal|change|cancel|radd?|ruko|bas|done|upi|cash|nakad|naqad|udhaa?r|jama|haanji|likh\\w*|save|don'?t|dont|never|leave|chhod\\w*|rehne|jaane|wrong|correct|right|all\\s*good|not",
+    "हाँ|हां|हा|जी|ओके|ठीक|सही|सब\\s*सही|नहीं|नही|ना|मत|गलत|ग़लत|बदलो|बदल|रद्द|रुको|बस|नकद|उधार|जमा|यूपीआई|हो|होय|नको|बरोबर|बरं|लिख\\S*|छोड़\\S*|छोड\\S*|रहने|जाने|हटा\\S*|सब\\s*ठीक|लिहा|राहू|सोडा",
+    "ஆமா|ஆம்|சரி|இல்லை|வேண்டாம்|ரத்து|போதும்|ரொக்கம்|கடன்|எழுது\\S*|விடு\\S*",
+    "হ্যাঁ|হাঁ|হ্যা|না|ঠিক|বাতিল|ব্যস|নগদ|ধার|লিখ\\S*|ছেড়ে|থাক",
   ].join("|") + ")(?=$|[\\s,.!।?])", "i");
   const WAKE_SLEEP_MS = 120000, ANSWER_WINDOW = 1;
   // an answer is: yes/no/change words; or, when the card offers choices ("Anup या Anu?"), a short reply such as
