@@ -59,6 +59,8 @@ GAVE = _n(["diya", "diye", "दिया", "दिए", "दिये", "gave", 
 SALES = _n(["bikri", "बिक्री", "bika", "biki", "bike", "बिका", "बिकी", "बिके", "sale", "sales", "sold", "becha", "bechi",
             "बेचा", "बेची", "dhandha", "धंधा", "विक्री", "विकले", "विकली", "বিক্রি", "বিকল", "বিক্রি", "விற்பனை", "விற்றது",
             "vitrathu", "virpanai"])
+# "बिक्री" (sales, a noun) asks for the total; "बिकी / sold" with a word asks about an item
+SALES_NOUN = _n(["bikri", "बिक्री", "sale", "sales", "dhandha", "धंधा", "विक्री", "বিক্রি", "விற்பனை", "virpanai"])
 BALANCE = L.BALANCE_WORDS
 EXPENSE = _n(["kharcha", "kharch", "kharche", "kharchaa", "expense", "expenses", "spent", "खर्च", "खर्चा", "खर्चे",
               "செலவு", "খরচ", "খরচা"])
@@ -158,7 +160,7 @@ def understand(text: str, customers: list[dict], products: list[dict]) -> Spec |
             words = raw if len(raw) == len(toks) else toks
             said = [words[keep[j]].strip("?,.।!") for j in sorted(hit)]
             item_word = " ".join(said) or None
-        if not prods:
+        if not prods and not (s & SALES_NOUN):
             rest = [t for t in left if t not in _GRAMMAR and not t.isdigit() and len(t) >= 2]
             item_word = rest[0] if len(rest) == 1 else None
 

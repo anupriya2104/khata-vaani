@@ -99,3 +99,38 @@ def test_yes_while_choosing_asks_again_without_blaming_the_voice():
     talk("Anu ko 50 udhaar")                     # two Anus in the demo shop
     r = talk("सब सही")
     assert r["state"] == "choose_customer" and "आवाज़" not in r["reply"]["text"]
+
+
+
+@pytest.mark.parametrize("cancel", ["रद्द करें रद्द", "रद्द करें", "रेड", "रद करो", "Red", "cancel karo"])
+def test_cancel_on_the_confirm_card_is_never_a_new_name(cancel):
+    talk("Suresh ko 9000 udhaar")
+    r = talk(cancel)
+    assert r["state"] == "idle" and not r["changed"], (cancel, r["reply"]["text"])
+    assert not any(c["name"] in ("करें", "रेड", "Red") for c in ledger.list_customers())
+
+
+@pytest.mark.parametrize("undo", ["एंट्री हटाए", "पिछला एंट्री हटाए", "पिछली एंट्री हटा दो", "पिछली एंट्री हटाएं",
+                                  "last entry delete karo", "entry hatao"])
+def test_every_way_of_removing_the_last_entry(undo):
+    before = ramesh()
+    talk("Ramesh ko 100 udhaar", "हाँ")
+    r = talk(undo)
+    assert r["state"] == "confirm_undo", (undo, r["reply"]["text"])
+    talk("हाँ")
+    assert ramesh() == before
+
+
+@pytest.mark.parametrize("q", ["आज कितनी बिक्री हुई बच्चे", "आज कितनी बिक्री हुई वैसे"])
+def test_a_stray_word_after_bikri_asks_for_total_sales(q):
+    r = talk(q)
+    assert r["reply"]["text"].startswith("आज बिक्री") or "कुल बिक्री" in r["reply"]["text"], r["reply"]["text"]
+
+
+@pytest.mark.parametrize("heard,fixed", [
+    ("गले में 2000 से शुरू", "गल्ले में 2000 से शुरू"),
+    ("गले में 4350 है", "गल्ले में 4350 है"),
+    ("गले में दर्द है", "गले में दर्द है"),
+])
+def test_galle_heard_as_gale(heard, fixed):
+    assert fix_stt(heard) == fixed

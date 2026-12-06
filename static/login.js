@@ -42,7 +42,7 @@
       e_network: "सर्वर से जुड़ नहीं पाए। इंटरनेट जाँचें और फिर कोशिश करें।", e_fix: "ऊपर लाल लिखे खाने ठीक करें।",
       e_bad_token: "OTP की जाँच नहीं हो पाई। फिर कोशिश करें।", e_firebase: "SMS नहीं जा पाया: {m}",
       e_other_device: "इस नंबर से दुकान पहले से बनी है। डेमो OTP मोड में यह दुकान सिर्फ़ उसी फ़ोन से खुलती है जिससे बनी थी। उस फ़ोन पर प्रोफ़ाइल → 'दूसरे डिवाइस पर खोलें' दबाकर कोड लीजिए।",
-      link_have: "मेरे पास दूसरे डिवाइस का कोड है", link_h: "दूसरे डिवाइस का कोड डालें",
+      e_link_wrong: "कोड गलत है। {n} कोशिश बाकी।", link_have: "मेरे पास दूसरे डिवाइस का कोड है", link_h: "दूसरे डिवाइस का कोड डालें",
       link_sub: "लॉग इन वाले फ़ोन पर: प्रोफ़ाइल → 'दूसरे डिवाइस पर खोलें'। दुकान का नंबर:",
       e_link_expired: "कोड खत्म हो गया या गलत नंबर। लॉग इन वाले फ़ोन पर नया कोड बनाइए।",
     },
@@ -83,7 +83,7 @@
       e_network: "Could not reach the server. Check the internet and try again.", e_fix: "Fix the fields marked in red above.",
       e_bad_token: "The OTP could not be verified. Please try again.", e_firebase: "Could not send the SMS: {m}",
       e_other_device: "This number already has a shop. In demo-OTP mode it opens only on the device that created it. On that device, open Profile → 'Open on another device' to get a code.",
-      link_have: "I have a code from my other device", link_h: "Enter the code from your other device",
+      e_link_wrong: "Wrong code. {n} tries left.", link_have: "I have a code from my other device", link_h: "Enter the code from your other device",
       link_sub: "On your logged-in phone: Profile → 'Open on another device'. Shop number:",
       e_link_expired: "The code has expired, or the number is wrong. Make a new code on your logged-in phone.",
     },
@@ -137,7 +137,7 @@
   }
   function errText(e) {
     const d = e.data || {};
-    if (e.code === "wrong_otp") return t("e_wrong_otp", { n: d.attempts_left });
+    if (e.code === "wrong_otp") return t(S.link ? "e_link_wrong" : "e_wrong_otp", { n: d.attempts_left });
     if (e.code === "too_soon") return t("e_too_soon", { s: d.retry_after });
     const k = "e_" + e.code; return TXT.hi[k] ? t(k) : t("e_network");
   }

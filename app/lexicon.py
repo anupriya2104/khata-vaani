@@ -222,6 +222,13 @@ REMOVE_WORDS = _n(["hata", "hatao", "hatado", "hataiye", "delete", "cancel", "re
                    "हटा", "हटाओ", "हटाइए", "मिटा", "मिटाओ", "रद्द", "neekku", "neekkunga", "நீக்கு", "நீக்குங்க",
                    "azhi", "அழி"])
 UNDO_WORDS = _n(["undo", "अनडू"])
+# "एंट्री हटाए", "पिछली एंट्री हटा दो": the way people really say it, and how Chrome writes it
+REMOVE_WORDS = REMOVE_WORDS | _n(["हटाए", "हटाएं", "हटाएँ", "हटाइये", "हटादो", "हटाना", "hatae", "hataye", "hatayein",
+                                  "hatana", "मिटाए", "मिटाएं", "मिटा", "डिलीट", "dilit", "remove"])
+ENTRY_WORDS = _n(["entry", "एंट्री", "एन्ट्री", "इंट्री", "entri", "नोंद", "এন্ট্রি", "பதிவு"])
+# command verbs that follow a name or a cancel word: never a customer's name ("रद्द करें")
+COMMAND_VERBS = _n(["करें", "करो", "करिए", "कीजिए", "कीजिये", "करना", "करे", "karo", "karein", "karen", "kijiye",
+                    "दो", "दीजिए", "दें", "do", "dijiye", "please", "प्लीज"])
 WRONG_WORDS = _n(["galat", "wrong", "badlo", "badal", "change", "correct", "sudhaaro", "sudharo",
                   "गलत", "बदलो", "बदल", "सुधारो", "thappu", "தப்பு", "maathu", "மாத்து", "fix"])
 
@@ -331,6 +338,25 @@ NO_WORDS = NO_WORDS | _n(["नाही", "नको", "चूक", "না", "�
 CANCEL_WORDS = CANCEL_WORDS | _n(["नको", "राहू", "বাতিল", "থাক"])
 SKIP_WORDS = SKIP_WORDS | _n(["सोडा", "नको", "नंतर", "বাদ", "থাক", "পরে"])
 NEW_CUSTOMER_WORDS = NEW_CUSTOMER_WORDS | _n(["नवीन", "नवा", "नवी", "নতুন"])
+
+# More ways of saying yes / cancel, as shopkeepers say them and as Chrome writes them (from a sweep of
+# ~200 phrasings across 5 languages). "Write it" / "save it" on a read-back card means yes.
+YES_WORDS = YES_WORDS | _n(["ओके", "ओक", "ओकै", "सेव", "लिख", "लिखो", "लिखिए", "likh", "likho",
+                            "लिहा", "लिहून", "হাঁ", "হুম", "ওকে", "লিখে", "লেখো", "লিখুন", "ஓகே", "ஆமாங்க", "சரிங்க",
+                            "சரிதான்", "எழுது", "எழுதுங்க", "pakka", "पक्का"])
+CANCEL_WORDS = CANCEL_WORDS | _n(["कैंसल", "कैंसिल", "केंसल", "कैन्सल", "छोड़", "छोड", "छोड़ दो", "chhoddo", "सोडा", "सोड",
+                                  "ছাড়ো", "ছাড়", "বাদ", "ரத்து", "கேன்சல்", "விடுங்க", "விடு", "radd", "रद्द"])
+# a "don't" word with "write / save" means cancel, never yes: "मत लिखो", "don't save", "नको लिहू", "লিখো না"
+NEGATION_WORDS = _n(["मत", "mat", "don't", "dont", "not", "नको", "নয়", "না", "வேண்டாம்", "வேணாம்", "नहीं", "nahi"])
+WRITE_WORDS = _n(["लिख", "लिखो", "लिखना", "likh", "likho", "likhna", "save", "सेव", "write", "लिहू", "लिहा", "লিখো",
+                  "লিখবেন", "লিখে", "எழுத", "எழுது", "எழுதாதே"])
+CANCEL_PHRASES = ("never mind", "forget it", "leave it", "don't save", "do not save", "dont save", "don't write",
+                  "मत लिखो", "mat likho", "नको लिहू", "লিখো না", "লিখবেন না", "எழுத வேண்டாம்", "வேண்டாம் விடு",
+                  "रहने दो", "rehne do", "छोड़ दो", "chhod do", "जाने दो", "jaane do", "बाद दाओ", "বাদ দাও")
+YES_PHRASES = ("go ahead", "save it", "write it", "हाँ लिख दो", "लिख दो", "likh do", "सेव कर दो", "सेव करो",
+               "save karo", "লিখে দাও", "சரி எழுது")
+# "the one I just wrote": with a remove word, it means undo the last entry
+JUST_WRITTEN = _n(["अभी", "abhi", "लिखा", "likha", "शेवटचं", "শেষেরটা", "শেষেরটাকে", "கடைசியை", "கடைசியா", "கடைசி"])
 LAST_WORDS = LAST_WORDS | _n(["मागचा", "मागची", "मागील", "शेवटचा", "शेवटची", "আগের", "শেষ", "শেষের"])
 REMOVE_WORDS = REMOVE_WORDS | _n(["काढा", "काढून", "खोडा", "মুছে", "মুছো", "কাটো", "সরাও", "বাতিল"])
 WRONG_WORDS = WRONG_WORDS | _n(["चूक", "चुकीचा", "चुकीची", "बदला", "दुरुस्त", "ভুল", "বদলাও", "পাল্টাও"])
@@ -414,6 +440,12 @@ STT_RULES = [
 ]
 
 
+# said on its own, "रद्द" (cancel) comes out as "रेड", "रद", "red" ...
+_CANCEL_ALONE = re.compile(r"^\s*(?:रेड|रैड|रद|रद्|रद्ध|रड|red|rad|radd)(\s+(?:करें|करो|कर|कर दो|करिए|karo|karein))?\s*[.!।]?\s*$",
+                           re.I)
+# "गले में 2000" is the galla (cash drawer), not the throat, when money is in the sentence
+_GALLE = re.compile(_B + r"गले(?= (?:में|मे)" + _E + r")(?=.*(?:\d|शुरू|कितना|कितने|गिन|बचा))")
+
 # in a question about the shop ("कितना / कितनी ..."), a few more words are safe to fix
 _ASKING = re.compile(_B + r"(?:कितना|कितनी|कितने|kitna|kitni|kitne|सबसे|sabse)" + _E)
 QUESTION_RULES = [
@@ -428,6 +460,9 @@ def fix_stt(text: str) -> str:
         text = re.sub(_B + re.escape(wrong) + _E, right, text, flags=re.I)
     for pat, rep in STT_RULES:
         text = pat.sub(rep, text)
+    if _CANCEL_ALONE.match(text):
+        return "रद्द"
+    text = _GALLE.sub("गल्ले", text)
     if _ASKING.search(text):
         for pat, rep in QUESTION_RULES:
             text = pat.sub(rep, text)
