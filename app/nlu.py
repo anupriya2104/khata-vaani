@@ -67,7 +67,8 @@ PAST_DONE = L._n(["kiye", "kiya", "kie", "किए", "किये", "किय
 # date words are never a customer's name ("20 tareekh" is not a new customer called Tareekh)
 NOT_A_NAME = (dates.DATE_MARKERS | frozenset(dates.MONTH) | frozenset(dates.WEEKDAY) | dates.TOMORROW | dates.DAY_AFTER
               | dates.WEEK_WORDS | dates.DAY_WORDS | dates.MONTH_WORDS | PROMISE_NOUNS
-              | FIELD_AMOUNT | FIELD_NAME | CHANGE_WORDS)
+              | FIELD_AMOUNT | FIELD_NAME | CHANGE_WORDS | L.CANCEL_WORDS | L.REMOVE_WORDS | L.ENTRY_WORDS
+              | L.COMMAND_VERBS)
 
 
 def _promise_words(s: set) -> bool:
@@ -353,6 +354,19 @@ def parse(text: str, customers: list[dict] | None = None) -> Parsed:
     p.yes = bool(s & L.YES_WORDS)
     p.no = bool(s & L.NO_WORDS)
     p.cancel = bool(s & L.CANCEL_WORDS)
+    joined = " " + " ".join(toks) + " "
+    low = " " + " ".join(str(text or "").lower().split()) + " "
+    if any(f" {ph} " in joined or f" {ph} " in low for ph in L.YES_PHRASES):
+        p.yes = True
+    # "मत लिखो", "don't save", "never mind": cancel, and never yes
+    if (s & L.NEGATION_WORDS and s & L.WRITE_WORDS and not amt) or any(f" {ph} " in joined or f" {ph} " in low
+                                                          for ph in L.CANCEL_PHRASES):
+        p.cancel, p.yes = True, False
+    if p.cancel:
+        p.yes = False
+    # "not correct", "सही नहीं है", "ठीक नहीं": a "not" with a yes word is a no
+    elif p.yes and s & L.NEGATION_WORDS and not any(f" {ph} " in low for ph in L.YES_PHRASES):
+        p.yes, p.no = False, True
     p.skip = bool(s & L.SKIP_WORDS) or "nahi hai" in " ".join(toks)
     p.new_customer = bool(s & L.NEW_CUSTOMER_WORDS)
     for t in toks:
@@ -402,7 +416,8 @@ def parse(text: str, customers: list[dict] | None = None) -> Parsed:
     if promise:
         p.intent = promise
         p.type, p.type_explicit = None, False
-    elif s & L.UNDO_WORDS or (s & L.LAST_WORDS and s & L.REMOVE_WORDS):
+    elif s & L.UNDO_WORDS or (s & (L.LAST_WORDS | L.ENTRY_WORDS | L.JUST_WRITTEN) and s & L.REMOVE_WORDS) \
+            or (s & L.ENTRY_WORDS and s & L.CANCEL_WORDS):
         p.intent = "undo"
     elif s & L.LAST_WORDS and (s & L.WRONG_WORDS or (s & FIX_PAIR[0] and s & FIX_PAIR[1])):
         p.intent = "fix"
@@ -432,4 +447,27 @@ def parse(text: str, customers: list[dict] | None = None) -> Parsed:
     if (s & STRONG_RECEIVED or weak_recv) and s & L.GIVEN_WORDS and not has_to:
         c -= 0.15  # mixed signals, e.g. "udhaar ... diye"
     p.confidence = round(max(0.0, min(c, 0.95)), 2)
+    # A sentence that is only a yes / cancel / don't-write phrase ("लिख दो", "मत लिखो", "leave it", "ரத்து செய்")
+    # carries no name and no amount: "दो" there is not ₹2, and "मत" is not a new customer.
+    if (p.yes or p.cancel) and not p.customer_candidates and not any(ch.isdigit() for ch in str(text)) \
+            and _only_command_words(toks):
+        p.amount, p.amount_explicit, p.customer, p.new_name, p.item, p.quantity = None, False, None, False, None, None
+        p.type_explicit = False
     return p
+
+
+_COMMAND_FILL = None
+
+
+def _only_command_words(toks: list[str]) -> bool:
+    """True when every word is a yes / no / cancel / write / filler word (nothing that could be a name)."""
+    global _COMMAND_FILL
+    if _COMMAND_FILL is None:
+        _COMMAND_FILL = (L.YES_WORDS | L.NO_WORDS | L.CANCEL_WORDS | L.NEGATION_WORDS | L.WRITE_WORDS | L.COMMAND_VERBS
+                         | L.FILLER | L.SKIP_WORDS | L.ENTRY_WORDS | L.REMOVE_WORDS
+                         | L._n(["it", "this", "that", "please", "leave", "forget", "never", "mind", "go", "ahead", "do",
+                                 "don", "t", "dont", "not", "is", "its",
+                                 "दो", "दे", "दें", "जी", "भाई", "bhai", "करा", "दाओ", "দাও", "করো", "কর", "করুন",
+                                 "செய்", "செய்யுங்க", "பண்ணு", "சொல்", "रहने", "जाने", "बस", "bas"]))
+    words = {t for ph in L.CANCEL_PHRASES + L.YES_PHRASES for t in ph.lower().split()}
+    return all(t in _COMMAND_FILL or t in words for t in toks)

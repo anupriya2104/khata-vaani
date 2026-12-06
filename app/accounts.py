@@ -227,8 +227,7 @@ def send_otp(raw_mobile: str, device: str | None = None) -> dict:
     # already exists may therefore only be opened in demo mode from the browser that created it.
     # Real SMS (Firebase) has no such limit.
     shop = get_shop_by_mobile(mobile)
-    if shop and not shop["is_demo"] and shop.get("device_hash") and \
-            not hmac.compare_digest(shop["device_hash"], device_hash(device) or ""):
+    if shop and not shop["is_demo"] and not device_allowed(shop, device):
         raise AuthError("other_device", 403)
     now = time.time()
     d = _otp_row(mobile)
@@ -392,6 +391,63 @@ def public_shop(shop: dict | None) -> dict | None:
     return {"id": shop["id"], "owner_name": shop["owner_name"], "shop_name": shop["shop_name"],
             "mobile": m, "mobile_masked": f"{m[:2]}xxxxxx{m[-2:]}", "lang": shop["lang"], "email": shop["email"],
             "upi_id": shop["upi_id"], "city": shop["city"], "is_demo": bool(shop["is_demo"])}
+
+
+# ------------------------------------------------------------------ open on another device
+# In demo-OTP mode a shop opens only on the browser that created it. To add a phone or laptop, the shopkeeper
+# opens Profile -> "open on another device" on a logged-in device: it shows a 6-digit code for 5 minutes.
+# Typing it on the new device (with the shop's number) logs in there, and that device is remembered.
+LINK_TTL = 300
+LINK_MAX_ATTEMPTS = 5
+
+
+def device_allowed(shop: dict, device: str | None) -> bool:
+    if not shop.get("device_hash"):
+        return True
+    dh = device_hash(device) or ""
+    if hmac.compare_digest(shop["device_hash"], dh):
+        return True
+    return bool(dh) and bool(ledger._one("SELECT 1 FROM shop_devices WHERE shop_id = ? AND device_hash = ?",
+                                         (shop["id"], dh)))
+
+
+def start_link(shop_id: int) -> dict:
+    code = f"{secrets.randbelow(10**6):06d}"
+    with ledger._lock:
+        ledger.db().execute(
+            """INSERT INTO device_links(shop_id, code_hash, expires_at, attempts) VALUES (?,?,?,0)
+               ON CONFLICT(shop_id) DO UPDATE SET code_hash=excluded.code_hash, expires_at=excluded.expires_at,
+               attempts=0""", (shop_id, _hash(f"link:{shop_id}:{code}"), time.time() + LINK_TTL))
+        ledger.db().commit()
+    return {"code": code, "expires_in": LINK_TTL}
+
+
+def verify_link(raw_mobile: str, code: str, device: str) -> dict:
+    mobile = normalize_mobile(raw_mobile)
+    if not mobile:
+        raise AuthError("invalid_mobile", 422)
+    if not re.fullmatch(r"\d{6}", (code or "").strip()):
+        raise AuthError("invalid_otp_format", 422)
+    shop = get_shop_by_mobile(mobile)
+    row = ledger._one("SELECT * FROM device_links WHERE shop_id = ?", (shop["id"],)) if shop and not shop["is_demo"] else None
+    if not row or time.time() > row["expires_at"]:
+        raise AuthError("link_expired", 410)
+    if row["attempts"] >= LINK_MAX_ATTEMPTS:
+        raise AuthError("too_many_attempts", 429)
+    if not hmac.compare_digest(row["code_hash"], _hash(f"link:{shop['id']}:{code.strip()}")):
+        with ledger._lock:
+            ledger.db().execute("UPDATE device_links SET attempts = attempts + 1 WHERE shop_id = ?", (shop["id"],))
+            ledger.db().commit()
+        left = LINK_MAX_ATTEMPTS - row["attempts"] - 1
+        raise AuthError("wrong_otp" if left else "too_many_attempts", 401 if left else 429, attempts_left=left)
+    with ledger._lock:
+        ledger.db().execute("DELETE FROM device_links WHERE shop_id = ?", (shop["id"],))     # a code works once
+        dh = device_hash(device)
+        if dh and not ledger._one("SELECT 1 FROM shop_devices WHERE shop_id = ? AND device_hash = ?", (shop["id"], dh)):
+            ledger.db().execute("INSERT INTO shop_devices(shop_id, device_hash, created_at) VALUES (?,?,?)",
+                                (shop["id"], dh, _now()))
+        ledger.db().commit()
+    return {"status": "logged_in", "token": create_session(shop["id"]), "shop": public_shop(shop)}
 
 
 # ------------------------------------------------------------------ sessions

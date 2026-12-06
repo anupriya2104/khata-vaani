@@ -18,7 +18,7 @@ from app import accounts, db, dialog, ledger, main  # noqa: E402
 def _wipe_real_shops():
     """Remove every shop except the demo one, so other test files see the usual demo data and ids."""
     with ledger._lock:
-        for t in ("pay_links", "sessions", "otps"):
+        for t in ("pay_links", "sessions", "otps", "device_links", "shop_devices"):
             ledger.db().execute(f"DELETE FROM {t}")
         ledger.db().commit()
     ledger.force_delete([

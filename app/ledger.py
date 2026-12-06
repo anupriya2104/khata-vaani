@@ -70,6 +70,19 @@ CREATE TABLE IF NOT EXISTS pay_links (
     created_at   TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+-- "open on another device": a logged-in device shows a short code, the new device types it (like WhatsApp Web)
+CREATE TABLE IF NOT EXISTS device_links (
+    shop_id      INTEGER PRIMARY KEY REFERENCES shops(id),
+    code_hash    TEXT NOT NULL,
+    expires_at   REAL NOT NULL,
+    attempts     INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS shop_devices (
+    shop_id      INTEGER NOT NULL REFERENCES shops(id),
+    device_hash  TEXT NOT NULL,
+    created_at   TEXT NOT NULL,
+    PRIMARY KEY (shop_id, device_hash)
+);
 CREATE TABLE IF NOT EXISTS pin_locks (
     scope        TEXT PRIMARY KEY,
     pin_hash     TEXT NOT NULL,
