@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 
 from . import billing, closing, dates, galla, guard, hisaab, ledger, llm, multi, poochho, reminders, vaada
 from . import lexicon as L
-from .nlu import Parsed, parse
+from .nlu import Parsed, _only_command_words, parse
 from .numbers import parse_numbers, valid_phone
 from .replies import FALLBACK, TYPE_WORD, Money, describe_entry, item_part, join, money, qty_text, render
 from .textnorm import normalize, phonetic_key
@@ -696,7 +696,7 @@ def _on_confirm(sess, p, text, lang, customers):
         pend.update(customer_id=None, customer_label=None, customer_name=None, new_customer=None, guard=None)
         sess.state = "idle"
         return _advance(sess, lang, p)
-    if p.cancel and p.amount is None and not p.customer:
+    if p.cancel and p.amount is None and not p.customer_candidates:
         # "रद्द करें": cancelling, not a new customer called "करें"
         _clear(sess)
         return _resp(sess, render("cancelled", lang), parsed=p)
@@ -1497,6 +1497,9 @@ def _shop_state(sess: Session, p: Parsed, text: str, lang: str, customers: list[
     pay = billing.payment(text)
     if p.customer and p.new_name and not pay["udhaar"]:
         p.customer, p.new_name = None, False      # "bas", "bill", "UPI" are not people
+    if p.cancel and _only_command_words(normalize(text).split()):
+        _clear(sess)                                 # "रद्द करें": the bill, not an item called "Red Label"
+        return _resp(sess, _r("bill_cancelled", lang), parsed=p)
     if s & L.REMOVE_WORDS and named:
         gone = _remove_lines(b, text)
         sess.state = "bill"

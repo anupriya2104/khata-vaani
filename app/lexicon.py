@@ -338,6 +338,25 @@ NO_WORDS = NO_WORDS | _n(["नाही", "नको", "चूक", "না", "�
 CANCEL_WORDS = CANCEL_WORDS | _n(["नको", "राहू", "বাতিল", "থাক"])
 SKIP_WORDS = SKIP_WORDS | _n(["सोडा", "नको", "नंतर", "বাদ", "থাক", "পরে"])
 NEW_CUSTOMER_WORDS = NEW_CUSTOMER_WORDS | _n(["नवीन", "नवा", "नवी", "নতুন"])
+
+# More ways of saying yes / cancel, as shopkeepers say them and as Chrome writes them (from a sweep of
+# ~200 phrasings across 5 languages). "Write it" / "save it" on a read-back card means yes.
+YES_WORDS = YES_WORDS | _n(["ओके", "ओक", "ओकै", "सेव", "लिख", "लिखो", "लिखिए", "likh", "likho",
+                            "लिहा", "लिहून", "হাঁ", "হুম", "ওকে", "লিখে", "লেখো", "লিখুন", "ஓகே", "ஆமாங்க", "சரிங்க",
+                            "சரிதான்", "எழுது", "எழுதுங்க", "pakka", "पक्का"])
+CANCEL_WORDS = CANCEL_WORDS | _n(["कैंसल", "कैंसिल", "केंसल", "कैन्सल", "छोड़", "छोड", "छोड़ दो", "chhoddo", "सोडा", "सोड",
+                                  "ছাড়ো", "ছাড়", "বাদ", "ரத்து", "கேன்சல்", "விடுங்க", "விடு", "radd", "रद्द"])
+# a "don't" word with "write / save" means cancel, never yes: "मत लिखो", "don't save", "नको लिहू", "লিখো না"
+NEGATION_WORDS = _n(["मत", "mat", "don't", "dont", "not", "नको", "নয়", "না", "வேண்டாம்", "வேணாம்", "नहीं", "nahi"])
+WRITE_WORDS = _n(["लिख", "लिखो", "लिखना", "likh", "likho", "likhna", "save", "सेव", "write", "लिहू", "लिहा", "লিখো",
+                  "লিখবেন", "লিখে", "எழுத", "எழுது", "எழுதாதே"])
+CANCEL_PHRASES = ("never mind", "forget it", "leave it", "don't save", "do not save", "dont save", "don't write",
+                  "मत लिखो", "mat likho", "नको लिहू", "লিখো না", "লিখবেন না", "எழுத வேண்டாம்", "வேண்டாம் விடு",
+                  "रहने दो", "rehne do", "छोड़ दो", "chhod do", "जाने दो", "jaane do", "बाद दाओ", "বাদ দাও")
+YES_PHRASES = ("go ahead", "save it", "write it", "हाँ लिख दो", "लिख दो", "likh do", "सेव कर दो", "सेव करो",
+               "save karo", "লিখে দাও", "சரி எழுது")
+# "the one I just wrote": with a remove word, it means undo the last entry
+JUST_WRITTEN = _n(["अभी", "abhi", "लिखा", "likha", "शेवटचं", "শেষেরটা", "শেষেরটাকে", "கடைசியை", "கடைசியா", "கடைசி"])
 LAST_WORDS = LAST_WORDS | _n(["मागचा", "मागची", "मागील", "शेवटचा", "शेवटची", "আগের", "শেষ", "শেষের"])
 REMOVE_WORDS = REMOVE_WORDS | _n(["काढा", "काढून", "खोडा", "মুছে", "মুছো", "কাটো", "সরাও", "বাতিল"])
 WRONG_WORDS = WRONG_WORDS | _n(["चूक", "चुकीचा", "चुकीची", "बदला", "दुरुस्त", "ভুল", "বদলাও", "পাল্টাও"])
