@@ -458,6 +458,22 @@ QUESTION_RULES = [
 ]
 
 
+# The app's name, said first to get its attention in hands-free mode. Chrome writes it many ways ("खटवानी",
+# "खटाबरी", "कथा वाणी", "khatavani"). Kept in step with WAKE_RE in static/app.js.
+WAKE_RE = re.compile(r"^\s*(?:(?:ok|okay|hey|hello|arey?|अरे|ओके|हे|हेलो)\s+)?(?:"
+                     r"kh?aa?t+h?a*\s*-?\s*[vwb]a*[nr]+(?:i|ee|y)"
+                     r"|(?:ख|खा|का|क)(?:ता|त|टा|ट|था|थ|ठा)\s*-?\s*(?:वा|व|बा|ब|भा)(?:णी|नी|णि|नि|री|ली|ड़ी)"
+                     r"|(?:খাতা|খাটা|কাতা|খাটো|খতা)\s*(?:বাণী|বানী|ভানী|বাণি|বানি)"
+                     r"|(?:காதா|கத்தா|கதா|காத்தா|கட்டா)\s*(?:வாணி|வானி|பானி|வாணீ)"
+                     r")(?=$|[\s,.!।:-])[\s,.!।:-]*", re.I)
+
+
+def strip_wake(text: str) -> tuple[str, bool]:
+    """'खटवानी रमेश को 50 उधार' -> ('रमेश को 50 उधार', True); text without the name -> (text, False)"""
+    m = WAKE_RE.match(text or "")
+    return ((text[m.end():].strip(), True) if m else (text, False))
+
+
 def fix_stt(text: str) -> str:
     for wrong, right in STT_FIXES.items():
         text = re.sub(_B + re.escape(wrong) + _E, right, text, flags=re.I)
