@@ -207,6 +207,20 @@ def _same_name(a: str, b: str) -> bool:
     return ka == kb or (min(len(ka), len(kb)) >= 4 and SequenceMatcher(None, ka, kb).ratio() >= 0.85)
 
 
+_CASE_ENDS = tuple(normalize(x) for x in ("ला", "ना", "কে", "வுக்கு", "ுக்கு", "க்கு"))
+
+
+def _strip_case_end(w: str) -> str:
+    """Marathi 'ला', Bengali 'কে', Tamil 'க்கு' at the end of a name or place word"""
+    for suf in _CASE_ENDS:
+        if w.endswith(suf) and len(w) - len(suf) >= 2 and not w.isascii():
+            w = w[: -len(suf)]
+            if suf == normalize("ுக்கு"):
+                w += "்"            # ரமேஷுக்கு -> ரமேஷ்
+            return w
+    return w
+
+
 def _name_with_landmark(p: Parsed, text: str, customers: list[dict]):
     """'Kavya mandir gali ko 300' -> ('new', 'Kavya', 'mandir gali') when no Kavya exists,
     ('ok', customer) when the landmark matches one, ('same', [Kavyas], 'Kavya', 'mandir gali') when Kavya exists
@@ -221,6 +235,9 @@ def _name_with_landmark(p: Parsed, text: str, customers: list[dict]):
     name = zone[0]
     if not land or name in L.STOPWORDS:
         return None
+    # a case ending glued to the last word belongs to the sentence, not the place: "मंदिरवालीला" -> "मंदिरवाली"
+    land[-1] = _strip_case_end(land[-1])
+    name = _strip_case_end(name)
     landmark = " ".join(land)[:30]
     same = [c for c in customers if _same_name(c["name"].split(" ")[0], name)]
     display = name.title() if name.isascii() else name

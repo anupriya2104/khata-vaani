@@ -113,7 +113,7 @@ SALES_WORDS = L._n(["bikri", "bikree", "becha", "bechi", "beche", "sale", "sales
 CASH_WORDS = L._n(["nakad", "naqad", "nagad", "cash", "rokda", "rokra", "rokada", "नकद", "नगद", "कैश", "रोकड़ा",
                    "rokkam", "ரொக்கம்", "रोख", "নগদ", "ক্যাশ"])
 UPI_WORDS = L._n(["upi", "gpay", "googlepay", "google", "phonepe", "paytm", "online", "scan", "qr", "bhim",
-                  "यूपीआई", "ऑनलाइन", "पेटीएम", "फोनपे", "gpay"])
+                  "यूपीआई", "यूपीआय", "युपीआय", "यू पी आय", "ऑनलाइन", "पेटीएम", "फोनपे", "gpay", "யூபிஐ", "ইউপিআই", "অনলাইন"])
 UDHAAR_WORDS = L.GIVEN_WORDS
 DONE_WORDS = L._n(["bas", "बस", "total", "टोटल", "kul", "कुल", "hogaya", "itna", "itnaa", "इतना", "bill", "बिल",
                    "finish", "done", "that's", "thats", "bus", "पूरा", "poora", "pura", "போதும்", "pothum", "podhum",
@@ -162,9 +162,19 @@ def _same_size(p: dict, size: tuple[str, float] | None) -> bool:
     return base == size[0] and abs(p["size"] * mul - size[1]) < 1e-6
 
 
+# Words that are never goods, however they sound: khata words and the places in a nickname. Without this,
+# Marathi "उधार" and Tamil "தெரு" (street) sounded like "तूर" and started a Toor Dal bill.
+PLACE_WORDS = L._n(["gali", "galli", "gully", "mohalla", "mohalle", "street", "road", "chowk", "mandir", "masjid", "school",
+                    "गली", "गल्ली", "मोहल्ला", "चौक", "रोड", "मंदिर", "मंदिरवाली", "मंदिरवाला", "मस्जिद", "स्कूल", "शाळा",
+                    "तेरु", "தெரு", "கோவில்", "கோயில்", "பள்ளி", "ரோடு", "மந்திர்", "মন্দির", "পাড়া", "পাডা", "গলি",
+                    "রাস্তা", "স্কুল", "para", "teru"])
+NOT_GOODS = L.GIVEN_WORDS | L.RECEIVED_VERBS | L.NEW_CUSTOMER_WORDS | PLACE_WORDS | L._n(
+    ["wala", "wali", "wale", "vala", "vali", "वाला", "वाली", "वाले", "கடன்", "kadan", "ধার", "धार", "बाकी", "baaki"])
+
+
 def match(toks: list[str], products: list[dict]) -> tuple[list[dict], set[int], str | None]:
     """Products this text names -> (candidates, token positions used, category)."""
-    keys = [phonetic_key(t) if not t.isdigit() else "" for t in toks]
+    keys = [phonetic_key(t) if not t.isdigit() and t not in NOT_GOODS else "" for t in toks]
     used: set[int] = set()
     cats = set()
     for i, k in enumerate(keys):
