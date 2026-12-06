@@ -777,6 +777,9 @@ T.update({
         "bn": "{name} এখন আনার দরকার নেই, {left} আছে।",
     },
 })
+T.update({
+    "wake_yes": {"hi": "जी, बोलिए।", "en": "Yes, go ahead.", "mr": "हो, बोला.", "ta": "சொல்லுங்கள்.", "bn": "হ্যাঁ, বলুন।"},
+})
 FALLBACK = {"mr": "hi", "ta": "en", "bn": "en", "hi": "en", "en": "hi"}
 
 # Khata se poochho (app/poochho.py): answers to questions about the shop. {p} is the period ("इस हफ्ते").

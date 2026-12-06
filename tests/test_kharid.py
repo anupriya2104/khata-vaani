@@ -77,7 +77,7 @@ def test_asking_about_one_item():
 def test_other_questions_are_not_taken_as_the_list():
     assert "बचा" in talk("Maggi kitni bachi?")["reply"]["text"]
     assert "कम स्टॉक" in talk("kya khatam hone wala hai?")["reply"]["text"]
-    r = talk("is hafte kitni maggi biki?")
+    r = talk("pichle 7 din mein kitni maggi biki?")      # not "is hafte": on a Monday this week has no sales yet
     assert "16 पैकेट" in r["reply"]["text"]
 
 

@@ -421,11 +421,13 @@
   // the app's name ("खाता वाणी, रमेश को 50 उधार"); everything else is ignored without a word. Right after the app
   // asks something ("सही है?") the answer is taken without the name for a few seconds. With no "खाता वाणी" for
   // 2 minutes the mic sleeps (battery, privacy); one tap wakes it.
+  // Chrome spells the name many ways: "खाता वाणी", "खटवानी", "खटाबरी", "कथा वाणी", "khatavani", "khata vani"…
+  // first part: खाता/खटा/खट/खाट/कथा/काता (+ Latin kha-ta / khat), second: वाणी/वानी/बानी/बरी/वनी (+ vani/wani/bani)
   const WAKE_RE = new RegExp("^\\s*(?:(?:ok|okay|hey|hello|arey?|अरे|ओके|हे|हेलो)\\s+)?(?:" + [
-    "kh?aa?t+h?aa?\\s*-?\\s*(?:v|w|b)aa?n(?:i|ee|y)", "kh?atha\\s*(?:v|w)aa?n(?:i|ee)",
-    "(?:खाता|खता|काता|कथा|खाते)\\s*-?\\s*(?:वाणी|वानी|वाणि|वाणी|बानी|वनी|वाणी|वाली)",
-    "(?:খাতা|খাটা|কাতা)\\s*(?:বাণী|বানী|ভানী|বাণি)", "(?:காதா|கத்தா|கதா|காத்தா)\\s*(?:வாணி|வானி|பானி)",
-  ].join("|") + ")[\\s,.!।:-]*", "i");
+    "kh?aa?t+h?a*\\s*-?\\s*[vwb]a*[nr]+(?:i|ee|y)",
+    "(?:ख|खा|का|क)(?:ता|त|टा|ट|था|थ|ठा)\\s*-?\\s*(?:वा|व|बा|ब|भा)(?:णी|नी|णि|नि|री|ली|ड़ी|णी)",
+    "(?:খাতা|খাটা|কাতা|খাটো|খতা)\\s*(?:বাণী|বানী|ভানী|বাণি|বানি)", "(?:காதா|கத்தா|கதா|காத்தா|கட்டா)\\s*(?:வாணி|வானி|பானி|வாணீ)",
+  ].join("|") + ")(?=$|[\\s,.!।:-])[\\s,.!।:-]*", "i");
   // without the name, only a real answer to the app's question is taken: a customer's "bhaiya ek Maggi dena"
   // while the app waits for "सही है?" must not change the entry
   const ANSWER_RE = new RegExp("^\\s*(?:" + [
@@ -465,8 +467,13 @@
   }
   function deliver(text) {
     if (text && isEcho(text)) { S.lastReply = null; return S.loop ? quietTurn(true) : setMic("idle"); }
+    const m = text ? text.match(WAKE_RE) : null;
+    if (m && !(S.loop && wakeOn())) {                      // hands-free off: the name is just dropped
+      const rest = text.slice(m[0].length).trim();
+      if (rest) return send(rest);
+      return speak({ speak: t("wake_yes"), lang: S.lang }).then(() => startListening());
+    }
     if (!(S.loop && wakeOn()) || !text) return send(text, { noAuto: !text });
-    const m = text.match(WAKE_RE);
     if (m) {
       keepSession();
       const rest = text.slice(m[0].length).trim();
