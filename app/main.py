@@ -259,6 +259,26 @@ def signup(body: SignupIn, request: Request):
     return _login_response(request, out)
 
 
+class LinkIn(BaseModel):
+    mobile: str = Field(max_length=20)
+    code: str = Field(max_length=10)
+
+
+@app.post("/api/link/start")
+def link_start(request: Request) -> dict:
+    """A logged-in (and unlocked) device asks for a code to open this shop on another device."""
+    shop = request.scope["state"]["shop"]
+    if shop.get("is_demo"):
+        raise accounts.AuthError("demo_shop", 409)       # the demo shop opens anywhere already
+    return accounts.start_link(shop["id"])
+
+
+@app.post("/api/auth/link/verify")
+def link_verify(body: LinkIn, request: Request):
+    _limit_ip(request)
+    return _login_response(request, accounts.verify_link(body.mobile, body.code, _device(request)))
+
+
 @app.post("/api/auth/demo")
 def demo_login(request: Request):
     return _login_response(request, accounts.demo_login())

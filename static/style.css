@@ -460,3 +460,6 @@ button.yes.alt { background: #1d6b3a; }
 .shut-note { color: #f6e7c8; font-size: 1.1rem; margin: 0; }
 .shut-open { font-size: 1.2rem; padding: 14px 28px; border-radius: 14px; border: 0; background: #f2b632; color: #4a1a10; font-weight: 800; min-height: 56px; cursor: pointer; }
 .shut-demo { color: #e9cfa8; font-size: .85rem; opacity: .8; max-width: 300px; margin: 8px auto 0; }
+/* open on another device: the code */
+.link-box { margin: 8px 0 4px; padding: 12px; border: 1px dashed rgba(122,31,18,.3); border-radius: 12px; text-align: center; background: #fffdf2; }
+.link-code { font-size: 34px; font-weight: 800; letter-spacing: 6px; font-variant-numeric: tabular-nums; margin-bottom: 6px; }
