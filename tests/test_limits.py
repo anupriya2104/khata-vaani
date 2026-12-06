@@ -180,3 +180,10 @@ def test_every_tone_in_every_language(lang):
         msg = reminders.TONE[tone][lang].format(name="X", shop="S", bal="₹1", days=31)
         assert "31" in msg and "₹1" in msg
     assert dates.today_ist()
+
+
+def test_limit_for_a_name_not_in_the_khata_says_so():
+    r = talk("मोहन की लिमिट 500")
+    assert "मोहन" in r["reply"]["text"] and "नहीं मिला" in r["reply"]["text"]
+    assert not r.get("changed") and limits.all_map() == {}
+    assert "किसकी" in talk("लिमिट 500")["reply"]["text"]     # no name at all: still asks whose

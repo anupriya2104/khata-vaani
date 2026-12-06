@@ -2201,6 +2201,9 @@ def _limit_idle(sess: Session, p: Parsed, text: str, lang: str, customers: list[
     """"Ramesh ki limit 1000" / "Ramesh ki limit hatao" / "Ramesh ki limit kitni hai?" """
     cands = [c for c in (p.customer_candidates or []) if c[1] >= 0.85]
     if not cands:
+        spoken = [w for w in (p.customer or "").split() if limits._n([w]).isdisjoint(limits.LIMIT_WORDS | limits.REMOVE)]
+        if spoken:
+            return _resp(sess, render("limit_no_such", lang, name=" ".join(spoken)), parsed=p)
         return _resp(sess, render("limit_which", lang), parsed=p)
     if len(cands) > 1 and cands[1][1] >= cands[0][1] - 0.001:
         same = [ledger.get_customer(cid) for cid, sc in cands if sc >= cands[0][1] - 0.001]
