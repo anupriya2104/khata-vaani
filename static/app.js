@@ -404,6 +404,7 @@
       if (S.loop && !opts.typed) {          // a short gap so the mic does not catch the end of the reply
         S.silent = 0;
         S.awake = res.state && res.state !== "idle" ? ANSWER_WINDOW : 0;
+        if (wakeOn()) keepSession();                 // the conversation goes on: next sentence needs no name
         S.lastWake = Date.now();
         return setTimeout(() => { if (S.loop && !S.busy) startListening(); }, 250);
       }
@@ -441,20 +442,46 @@
     return words <= 3 && /\d/.test(text);
   }
   const wakeOn = () => S.always;
+  // A "खाता वाणी" session: after the name, every sentence counts for SESSION_MS after the last one acted on
+  // (one customer after another). While the app is asking something, only an answer counts. Outside a session
+  // a sentence needs the name; the shopkeeper sees and hears that it was not taken.
+  const SESSION_MS = 20000;
+  const inSession = () => Date.now() < (S.sessionUntil || 0);
+  const keepSession = () => { S.sessionUntil = Date.now() + SESSION_MS; S.lastWake = Date.now(); showWake(); };
+  const LOOKS_LIKE_WORK = /\d|udh|उधा|उधर|जमा|jama|diy|दिए|दिया|dey|बेच|bech|kharch|खर्च|aaye|आए|आये|गल्ल|galle|gale|बिल|bill|दुकान|dukaan/i;
   function deliver(text) {
     if (!(S.loop && wakeOn()) || !text) return send(text, { noAuto: !text });
     const m = text.match(WAKE_RE);
     if (m) {
-      S.lastWake = Date.now();
+      keepSession();
       const rest = text.slice(m[0].length).trim();
       if (rest) { S.awake = 0; return send(rest); }
       S.awake = ANSWER_WINDOW + 1;                         // just the name: "जी?" and listen for the command
       setMic("listening");
       return speak({ speak: t("wake_yes"), lang: S.lang }).then(() => { if (S.loop && !S.busy) startListening(); });
     }
-    if (S.awake > 1 || (S.awake > 0 && isAnswer(text))) { S.awake = 0; return send(text); }   // the answer to the app's question
-    if (S.awake > 0) return quietTurn(true);               // not an answer: someone else talking, the question stays open
-    return quietTurn(true);                                 // someone else talking: ignore, keep listening
+    if (S.awake > 1) { S.awake = 0; keepSession(); return send(text); }   // right after a tap or the name alone
+    if (S.awake > 0) {                                     // the app asked something
+      if (isAnswer(text)) { S.awake = 0; keepSession(); return send(text); }
+      return ignored(text, false);                         // not an answer: the question stays open
+    }
+    if (inSession()) { keepSession(); return send(text); } // next customer, same session
+    return ignored(text, true);
+  }
+  function ignored(text, hint) {
+    addMsg("sys", "🔇 " + t("wake_ignored", { s: text.length > 40 ? text.slice(0, 40) + "…" : text }));
+    showWake();
+    if (hint && LOOKS_LIKE_WORK.test(text) && Date.now() - (S.hintAt || 0) > 60000) {
+      S.hintAt = Date.now();
+      return speak({ speak: t("wake_hint"), lang: S.lang }).then(() => quietTurn(true));
+    }
+    return quietTurn(true);
+  }
+  // the big "say खाता वाणी" banner: on while hands-free is waiting for the name
+  function showWake() {
+    const b = $("#wakeBanner");
+    if (!b) return;
+    b.hidden = !(S.loop && wakeOn() && !inSession() && !(S.awake > 0));
   }
   // ---------------------------------------------------------------- continuous listening
   // One tap starts it: listen -> reply -> listen again. It pauses by itself after ~30 s of silence
@@ -464,10 +491,12 @@
   function pauseLoop(note) {
     if (!S.loop) return;
     S.loop = false;
+    showWake();
     if (note) toast(t("loop_paused"));
     setMic(S.listening ? "listening" : "idle");
   }
   function quietTurn(ignored) {
+    showWake();
     if (wakeOn()) {
       if (!ignored && S.awake > 0) S.awake -= 1;           // the answer window closes after a quiet turn
       if (Date.now() - (S.lastWake || 0) > WAKE_SLEEP_MS) { S.awake = 0; pauseLoop(); toast(t("wake_sleep")); return; }
@@ -1567,7 +1596,13 @@
   $("#mic").addEventListener("click", () => {
     if (S.speaking) { stopSpeaking(); return startListening(); }
     if (S.listening) { pauseLoop(); return stopListening(); }     // a tap while listening pauses everything
-    if (S.always) { S.loop = true; S.silent = 0; S.awake = ANSWER_WINDOW + 1; S.lastWake = Date.now(); }
+    if (S.always) {
+      const first = !S.loop;
+      S.loop = true; S.silent = 0; S.awake = ANSWER_WINDOW + 1; S.lastWake = Date.now();
+      if (first && !S.wakeIntro) {                   // once: tell how hands-free works
+        S.wakeIntro = true; addMsg("sys", "👂 " + t("wake_intro"));
+      }
+    }
     startListening();
   });
   $("#typeIn").addEventListener("focus", () => { if (S.loop || S.listening) { pauseLoop(); stopListening(); } });

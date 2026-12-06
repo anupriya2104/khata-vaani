@@ -12,6 +12,7 @@ window.BK_LANGS = [
 
 window.BK_I18N = {
   hi: {
+    wake_banner_say: "पहले बोलिए", wake_word: "“खाता वाणी”", wake_ignored: "अनसुना: “{s}” — 'खाता वाणी' बोलकर शुरू कीजिए", wake_hint: "पहले 'खाता वाणी' बोलिए, फिर काम बताइए।", wake_intro: "हाथ-मुक्त चालू: 'खाता वाणी' बोलकर शुरू कीजिए। उसके बाद 20 सेकंड तक बिना नाम के एक के बाद एक एंट्री बोल सकते हैं। ग्राहकों की बातें अनसुनी रहेंगी।",
     wake_yes: "जी, बोलिए", wake_sleep: "😴 2 मिनट से 'खाता वाणी' नहीं सुना — माइक सो गया। जगाने के लिए माइक दबाएँ।", wake_wait: "👂 'खाता वाणी' बोलकर काम बताइए — बाकी बातें अनसुनी",
     shut_title: "दुकान बंद", shut_note: "आज का हिसाब सेव है। कल सुबह दुकान खोलिए।", shut_open: "☀️ दुकान खोलें", shut_demo: "डेमो दुकान: असली दुकान में PIN न हो तो यहाँ लॉगआउट होता है और OTP से खुलता है।", shut_opened: "☀️ दुकान खुल गई",
     sec_money: "पैसा", sec_stock: "आज का स्टॉक", sec_udhaar: "उधार", st_item: "सामान", st_open: "सुबह", st_in: "आया", st_adj: "खराब/सुधार", st_sold: "बिका", st_left: "बचा", st_top: "सबसे ज़्यादा बिका", st_least: "सबसे कम बिका", st_out: "खत्म", st_low: "कम बचा", st_sold_n: "आज {n} तरह का सामान बिका — कुल {q}", st_none_sold: "आज कैटलॉग का कोई सामान नहीं बिका।", st_rest: "बाकी सामान — आज नहीं बिका ({n})", st_unlinked: "{n} बिक्री में सामान का नाम नहीं बोला गया (जैसे '100 का सामान बेचा') — उनका स्टॉक नहीं घटा।", st_not_counted: "स्टॉक कभी गिना नहीं गया",
@@ -83,6 +84,7 @@ window.BK_I18N = {
     bill_voided: "बिल रद्द हुआ", say_price: "दाम बोलिए", say_qty: "कितने किलो/लीटर?", p_no_price: "दाम यहाँ नहीं रखा जाता — बिल बनाते समय बोलिए।", history: "हिसाब", mv_purchase: "आया", mv_sale: "बिका", mv_adjust: "गिनती सुधार", mv_reversal: "वापस",
   },
   en: {
+    wake_banner_say: "First say", wake_word: "“Khata Vaani”", wake_ignored: "Not taken: “{s}” — start with 'Khata Vaani'", wake_hint: "Say 'Khata Vaani' first, then the entry.", wake_intro: "Hands-free is on: start with 'Khata Vaani'. Then for 20 seconds you can say one entry after another without it. Customers' talk is ignored.",
     wake_yes: "Yes, go ahead", wake_sleep: "😴 No 'Khata Vaani' for 2 minutes — the mic is asleep. Tap the mic to wake it.", wake_wait: "👂 Say 'Khata Vaani' and then the entry — other talk is ignored",
     shut_title: "Shop closed", shut_note: "Today's hisaab is saved. Open the shop tomorrow morning.", shut_open: "☀️ Open shop", shut_demo: "Demo shop: a real shop without a PIN is logged out here and opens again with the OTP.", shut_opened: "☀️ Shop open",
     sec_money: "Money", sec_stock: "Today's stock", sec_udhaar: "Udhaar", st_item: "Item", st_open: "Morning", st_in: "In", st_adj: "Damaged/fix", st_sold: "Sold", st_left: "Left", st_top: "Sold most", st_least: "Sold least", st_out: "Finished", st_low: "Running low", st_sold_n: "{n} items sold today — {q} in all", st_none_sold: "No catalogue item was sold today.", st_rest: "Other items — not sold today ({n})", st_unlinked: "{n} sales were made without saying the item (like '100 ka saman becha') — their stock was not reduced.", st_not_counted: "stock never counted",
@@ -154,6 +156,7 @@ window.BK_I18N = {
     bill_voided: "Bill cancelled", say_price: "say the price", say_qty: "how many kg / litres?", p_no_price: "Prices are not stored — say them while billing.", history: "History", mv_purchase: "arrived", mv_sale: "sold", mv_adjust: "count fixed", mv_reversal: "returned",
   },
   ta: {
+    wake_banner_say: "முதலில் சொல்லுங்கள்", wake_word: "“காதா வாணி”", wake_ignored: "எடுக்கவில்லை: “{s}” — 'காதா வாணி' என்று தொடங்குங்கள்", wake_hint: "முதலில் 'காதா வாணி' சொல்லுங்கள், பிறகு பதிவு.", wake_intro: "கை இல்லாமல் இயக்கம்: 'காதா வாணி' என்று தொடங்குங்கள். பிறகு 20 விநாடி பெயர் இல்லாமல் ஒன்றன்பின் ஒன்றாகப் பதிவு சொல்லலாம். வாடிக்கையாளர் பேச்சு கேட்கப்படாது.",
     wake_yes: "சொல்லுங்கள்", wake_sleep: "😴 2 நிமிடமாக 'காதா வாணி' கேட்கவில்லை — மைக் தூங்குகிறது. எழுப்ப மைக்கை அழுத்துங்கள்.", wake_wait: "👂 'காதா வாணி' என்று சொல்லி பதிவைச் சொல்லுங்கள் — மற்ற பேச்சு கேட்கப்படாது",
     shut_title: "கடை மூடப்பட்டது", shut_note: "இன்றைய கணக்கு சேமிக்கப்பட்டது. நாளை காலை கடையைத் திறங்கள்.", shut_open: "☀️ கடையைத் திற", shut_demo: "டெமோ கடை: உண்மையான கடையில் PIN இல்லையெனில் இங்கே வெளியேறி OTP மூலம் திறக்கும்.", shut_opened: "☀️ கடை திறந்தது",
     sec_money: "பணம்", sec_stock: "இன்றைய சரக்கு", sec_udhaar: "கடன்", st_item: "பொருள்", st_open: "காலை", st_in: "வந்தது", st_adj: "சேதம்/திருத்தம்", st_sold: "விற்றது", st_left: "மீதி", st_top: "அதிகம் விற்றது", st_least: "குறைவாக விற்றது", st_out: "தீர்ந்தது", st_low: "குறைவாக உள்ளது", st_sold_n: "இன்று {n} வகை பொருள் விற்றது — மொத்தம் {q}", st_none_sold: "இன்று பட்டியலில் உள்ள பொருள் எதுவும் விற்கவில்லை.", st_rest: "மற்ற பொருட்கள் — இன்று விற்கவில்லை ({n})", st_unlinked: "{n} விற்பனைகளில் பொருளின் பெயர் சொல்லப்படவில்லை — அவற்றின் சரக்கு குறைக்கப்படவில்லை.", st_not_counted: "சரக்கு எண்ணப்படவில்லை",
@@ -212,6 +215,7 @@ window.BK_I18N = {
     lang_set: "மொழி: தமிழ். இனி ஆப் தமிழில் கேட்கும், பேசும்.", beta: "பீட்டா", soon: "விரைவில்",
   },
   mr: {
+    wake_banner_say: "आधी म्हणा", wake_word: "“खाता वाणी”", wake_ignored: "ऐकले नाही: “{s}” — 'खाता वाणी' म्हणून सुरू करा", wake_hint: "आधी 'खाता वाणी' म्हणा, मग काम सांगा.", wake_intro: "हात-मुक्त सुरू: 'खाता वाणी' म्हणून सुरू करा. नंतर 20 सेकंद नावाशिवाय एकामागून एक नोंदी सांगू शकता. ग्राहकांचे बोलणे ऐकले जाणार नाही.",
     wake_yes: "हो, बोला", wake_sleep: "😴 2 मिनिटे 'खाता वाणी' ऐकले नाही — माइक झोपला. जागवण्यासाठी माइक दाबा.", wake_wait: "👂 'खाता वाणी' म्हणून काम सांगा — बाकी बोलणे ऐकले जाणार नाही",
     shut_title: "दुकान बंद", shut_note: "आजचा हिशोब जतन झाला. उद्या सकाळी दुकान उघडा.", shut_open: "☀️ दुकान उघडा", shut_demo: "डेमो दुकान: खऱ्या दुकानात PIN नसेल तर इथे लॉगआउट होते आणि OTP ने उघडते.", shut_opened: "☀️ दुकान उघडले",
     sec_money: "पैसा", sec_stock: "आजचा स्टॉक", sec_udhaar: "उधार", st_item: "माल", st_open: "सकाळ", st_in: "आला", st_adj: "खराब/दुरुस्ती", st_sold: "विकले", st_left: "उरले", st_top: "सर्वात जास्त विकले", st_least: "सर्वात कमी विकले", st_out: "संपले", st_low: "कमी उरले", st_sold_n: "आज {n} प्रकारचा माल विकला — एकूण {q}", st_none_sold: "आज कॅटलॉगमधील माल विकला नाही.", st_rest: "इतर माल — आज विकला नाही ({n})", st_unlinked: "{n} विक्रीत मालाचे नाव सांगितले नाही (जसे '100 चा माल विकला') — त्यांचा स्टॉक कमी झाला नाही.", st_not_counted: "स्टॉक कधी मोजला नाही",
@@ -344,6 +348,7 @@ window.BK_I18N = {
     soon: "लवकरच",
   },
   bn: {
+    wake_banner_say: "আগে বলুন", wake_word: "“খাতা বাণী”", wake_ignored: "নেওয়া হয়নি: “{s}” — 'খাতা বাণী' বলে শুরু করুন", wake_hint: "আগে 'খাতা বাণী' বলুন, তারপর এন্ট্রি।", wake_intro: "হাত ছাড়া চালু: 'খাতা বাণী' বলে শুরু করুন। তারপর ২০ সেকেন্ড নাম ছাড়াই একের পর এক এন্ট্রি বলতে পারবেন। খদ্দেরদের কথা শোনা হবে না।",
     wake_yes: "হ্যাঁ, বলুন", wake_sleep: "😴 ২ মিনিট 'খাতা বাণী' শোনা যায়নি — মাইক ঘুমিয়েছে। জাগাতে মাইক চাপুন।", wake_wait: "👂 'খাতা বাণী' বলে এন্ট্রি বলুন — অন্য কথা শোনা হবে না",
     shut_title: "দোকান বন্ধ", shut_note: "আজকের হিসাব সেভ হয়েছে। কাল সকালে দোকান খুলুন।", shut_open: "☀️ দোকান খুলুন", shut_demo: "ডেমো দোকান: আসল দোকানে PIN না থাকলে এখানে লগআউট হয় আর OTP দিয়ে খোলে।", shut_opened: "☀️ দোকান খুলেছে",
     sec_money: "টাকা", sec_stock: "আজকের স্টক", sec_udhaar: "ধার", st_item: "মাল", st_open: "সকাল", st_in: "এল", st_adj: "নষ্ট/সংশোধন", st_sold: "বিক্রি", st_left: "বাকি", st_top: "সবচেয়ে বেশি বিক্রি", st_least: "সবচেয়ে কম বিক্রি", st_out: "শেষ", st_low: "কম আছে", st_sold_n: "আজ {n} রকম মাল বিক্রি হল — মোট {q}", st_none_sold: "আজ তালিকার কোনো মাল বিক্রি হয়নি।", st_rest: "অন্য মাল — আজ বিক্রি হয়নি ({n})", st_unlinked: "{n}টি বিক্রিতে মালের নাম বলা হয়নি (যেমন '100 টাকার মাল বিক্রি') — সেগুলোর স্টক কমেনি।", st_not_counted: "স্টক কখনো গোনা হয়নি",
