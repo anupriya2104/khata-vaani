@@ -63,13 +63,16 @@ DAMAGE_REASONS = {
     "broken": L._n(["toot", "toota", "toote", "tooti", "tut", "tuta", "tute", "टूट", "टूटा", "टूटे", "टूटी", "फूट", "फूटा", "फूटे",
                     "phoot", "phat", "fat", "फट", "फटा", "फटे", "broken", "broke", "leak", "लीक", "फुटले", "फुटली", "உடைந்து",
                     "உடைஞ்சு", "ভেঙে", "ভাঙা", "ফেটে"]),
-    "rats": L._n(["chuha", "chuhe", "chuhon", "चूहा", "चूहे", "चूहों", "उंदीर", "उंदराने", "எலி", "ইঁদুর", "rat", "rats"]),
+    "rats": L._n(["chuha", "chuhe", "chuhon", "चूहा", "चूहे", "चूहों", "उंदीर", "उंदराने", "எலி", "ইঁদুর", "rat", "rats",
+                  "kaat", "kaata", "kaate", "kutar", "kutra", "काट", "काटा", "काटे", "काटी", "कुतर", "कुतरा", "कुतरे",
+                  "कुरतडले", "கடித்தது", "কেটেছে", "কেটে"]),
     "spoiled": L._n(["kharab", "kharaab", "khraab", "khrab", "kharap", "खराब", "ख़राब", "sad", "sada", "sade", "sadi", "सड़",
                      "सड़ा", "सड़े", "सड़ी", "सड", "सडा", "सडे", "बेकार", "bekaar",
                      "spoil", "spoiled", "spoilt", "rotten", "damaged", "damage", "waste", "wasted", "nuksan", "नुकसान",
                      "phenk", "phenka", "फेंक", "फेंका", "सडले", "सडलं", "கெட்டு", "கெட்டுப்போச்சு", "அழுகி", "নষ্ট", "পচে", "পচা"]),
 }
 DAMAGE_WORDS = frozenset().union(*DAMAGE_REASONS.values())
+CUT_WORDS = L._n(["kaat", "kaata", "kaate", "काट", "काटा", "काटे", "काटी"])
 
 
 def damage_reason(toks) -> str:
@@ -99,6 +102,11 @@ def parse_damage(text: str, products: list[dict] | None = None) -> dict:
                 out["unknown"].append(" ".join(body))
             continue
         line = stock_line(cands[0], body)
+        if not line.get("qty"):
+            # "दो मैगी खराब": with goods, दो/do is 2 (it can't mean "give" here)
+            two = L._n(["do", "दो", "dho"])
+            if any(t in two for t in body):
+                line["qty"] = 2 * (1 if not cands[0]["loose"] else 1)
         line["reason"], line["cost"] = reason, None
         out["lines"].append(line)
     return out
@@ -422,7 +430,9 @@ def classify(text: str, has_known_customer: bool, has_amount: bool, products: li
         return "sales_today"
     if has_known_customer or s & L.REMOVE_WORDS or s & L.UNDO_WORDS:
         return None
-    if s & DAMAGE_WORDS and not has_amount_word(s) and (named or any(t.isdigit() for t in toks)):
+    # "kaat" (cut) is damage only next to goods: "50 kaat do" is a deduction
+    if s & DAMAGE_WORDS and not has_amount_word(s) and (named or (any(t.isdigit() for t in toks)
+                                                              and s & (DAMAGE_WORDS - CUT_WORDS))):
         return "stock_damage"          # also for goods not in the catalogue: the reply says so
     if named and s & STOCK_IN_WORDS and not (s & LEFT_WORDS - {"baaki", "बाकी"}):
         return "stock_in"

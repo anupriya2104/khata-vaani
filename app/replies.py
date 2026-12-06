@@ -671,7 +671,7 @@ T.update({
         "mr": "ठीक आहे, दुकान उघडे आहे.", "bn": "ঠিক আছে, দোকান খোলা আছে।",
     },
     "remind_then_close": {
-        "hi": " भेजने के बाद 'दुकान बंद' बोलिए।", "en": " After sending them, say 'dukaan band'.",
+        "hi": " भेजने के बाद 'दुकान बंद' बोलिए।", "en": " After sending them, say 'close the shop'.",
         "ta": " அனுப்பிய பிறகு 'கடை மூடு' சொல்லுங்கள்.", "mr": " पाठवल्यानंतर 'दुकान बंद' म्हणा.",
         "bn": " পাঠানোর পর 'দোকান বন্ধ' বলুন।",
     },
@@ -718,7 +718,7 @@ T.update({
     },
     "phone_which": {
         "hi": "इस नाम के {n} खाते हैं। पहचान के साथ बोलिए, जैसे '{example} का नंबर…'।",
-        "en": "There are {n} accounts with this name. Say it with the landmark, like '{example} ka number…'.",
+        "en": "There are {n} accounts with this name. Say it with the landmark, like '{example}'s number…'.",
         "ta": "இந்தப் பெயரில் {n} கணக்குகள் உள்ளன. அடையாளத்துடன் சொல்லுங்கள், உதா: '{example} எண்…'.",
         "mr": "या नावाची {n} खाती आहेत. ओळखीसह सांगा, जसे '{example} चा नंबर…'.",
         "bn": "এই নামে {n}টি খাতা আছে। পরিচয় সহ বলুন, যেমন '{example}-এর নম্বর…'।",

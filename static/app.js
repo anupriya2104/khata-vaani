@@ -400,7 +400,9 @@
       if (res.changed) refreshAll(true);
       S.busy = false;
       setMic("idle");
+      S.lastReply = { words: echoWords(res.reply.speak || res.reply.text), at: 0 };
       await speak(res.reply);
+      S.lastReply.at = Date.now();
       if (S.loop && !opts.typed) {          // a short gap so the mic does not catch the end of the reply
         S.silent = 0;
         S.awake = res.state && res.state !== "idle" ? ANSWER_WINDOW : 0;
@@ -449,7 +451,20 @@
   const inSession = () => Date.now() < (S.sessionUntil || 0);
   const keepSession = () => { S.sessionUntil = Date.now() + SESSION_MS; S.lastWake = Date.now(); showWake(); };
   const LOOKS_LIKE_WORK = /\d|udh|उधा|उधर|जमा|jama|diy|दिए|दिया|dey|बेच|bech|kharch|खर्च|aaye|आए|आये|गल्ल|galle|gale|बिल|bill|दुकान|dukaan/i;
+  // The phone's speaker is loud: the mic can catch the app's own reply ("ठीक है, रद्द कर दिया") and send it back as
+  // if the shopkeeper said it. A sentence of 3+ words made only of the last reply's words, heard within a few
+  // seconds of it, is that echo and is dropped.
+  const echoWords = (txt) => String(txt || "").toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean);
+  function isEcho(text) {
+    const r = S.lastReply;
+    if (!r || !r.words.length || !r.at || Date.now() - r.at > 8000) return false;
+    const heard = echoWords(text);
+    if (heard.length < 3) return false;
+    const said = new Set(r.words);
+    return heard.every((w) => said.has(w));
+  }
   function deliver(text) {
+    if (text && isEcho(text)) { S.lastReply = null; return S.loop ? quietTurn(true) : setMic("idle"); }
     if (!(S.loop && wakeOn()) || !text) return send(text, { noAuto: !text });
     const m = text.match(WAKE_RE);
     if (m) {

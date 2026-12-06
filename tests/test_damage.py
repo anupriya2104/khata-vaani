@@ -97,3 +97,21 @@ def test_damage_form_and_history():
 def test_tamil_damage():
     r = talk("2 அமுல் பால் கெட்டுப்போச்சு", lang="ta")
     assert r["state"] == "stock_confirm" and "கெட்டுப்போனது" in r["reply"]["text"]
+
+
+def test_do_is_two_for_damaged_goods_and_kaat_is_rats():
+    before = prod("Maggi")["stock"]
+    r = talk("दो मैगी एक्सपायर हो गए")
+    assert r["state"] == "stock_confirm" and "2 पैकेट" in r["reply"]["text"]
+    talk("haan")
+    r = talk("मैगी का एक पैकेट काट दिया")
+    assert r["state"] == "stock_confirm" and "चूहों" in r["reply"]["text"]
+    talk("haan")
+    assert prod("Maggi")["stock"] == before - 3
+    assert talk("50 kaat do")["state"] != "stock_confirm"        # a deduction, not damage
+
+
+def test_english_replies_give_english_examples():
+    from app import galla
+    t = galla.TEXT["en"]
+    assert all("galle" not in v and "kharcha" not in v for v in t.values())
