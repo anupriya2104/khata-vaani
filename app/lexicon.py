@@ -437,6 +437,9 @@ STT_RULES = [
     # "200 का उधर": उधर (there) is उधार (credit) next to an amount or before "लिखो / दिया"
     (re.compile("(" + _MONEYISH + r") उधर" + _E), r"\1 उधार"),
     (re.compile(_B + r"उधर(?= (?:लिखो|लिख|लिखिए|दिया|दिए|दे|देना|बाकी|खाते|में|पर)" + _E + ")"), "उधार"),
+    # "मैगी आठ पैकेट" heard as "आर्ट" / "art": next to a count word or an amount it is आठ (eight)
+    (re.compile(_B + r"(?:आर्ट|आर्ट्स|art|arth)(?= (?:पैकेट|पैकेट्स|पेकेट|पीस|किलो|kilo|kg|लीटर|डिब्बा|डिब्बे|बोतल|"
+                r"packet|packets|piece|pieces|सौ|हज़ार|हजार|रुपये|रुपए|का|के|की|को)" + _E + ")", re.I), "आठ"),
 ]
 
 
@@ -453,6 +456,22 @@ QUESTION_RULES = [
     (re.compile(_B + r"(?:बिकरी|बीक्री|बिकी री)" + _E), "बिक्री"),
     (re.compile(_B + r"उधर(?= (?:गया|गई|गए|दिया|लिया|लिए|हुआ)" + _E + ")"), "उधार"),   # "कितना उधर गया"
 ]
+
+
+# The app's name, said first to get its attention in hands-free mode. Chrome writes it many ways ("खटवानी",
+# "खटाबरी", "कथा वाणी", "khatavani"). Kept in step with WAKE_RE in static/app.js.
+WAKE_RE = re.compile(r"^\s*(?:(?:ok|okay|hey|hello|arey?|अरे|ओके|हे|हेलो)\s+)?(?:"
+                     r"kh?aa?t+h?a*\s*-?\s*[vwb]a*[nr]+(?:i|ee|y)"
+                     r"|(?:ख|खा|का|क)(?:ता|त|टा|ट|था|थ|ठा)\s*-?\s*(?:वा|व|बा|ब|भा)(?:णी|नी|णि|नि|री|ली|ड़ी)"
+                     r"|(?:খাতা|খাটা|কাতা|খাটো|খতা)\s*(?:বাণী|বানী|ভানী|বাণি|বানি)"
+                     r"|(?:காதா|கத்தா|கதா|காத்தா|கட்டா)\s*(?:வாணி|வானி|பானி|வாணீ)"
+                     r")(?=$|[\s,.!।:-])[\s,.!।:-]*", re.I)
+
+
+def strip_wake(text: str) -> tuple[str, bool]:
+    """'खटवानी रमेश को 50 उधार' -> ('रमेश को 50 उधार', True); text without the name -> (text, False)"""
+    m = WAKE_RE.match(text or "")
+    return ((text[m.end():].strip(), True) if m else (text, False))
 
 
 def fix_stt(text: str) -> str:

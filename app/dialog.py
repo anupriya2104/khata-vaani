@@ -435,8 +435,15 @@ def handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str | 
     """One turn. 'heard' is the sentence after fixing common speech-recognition slips ("सऊदी" -> "सौ दिए");
     the app shows it in place of the raw transcript."""
     heard = L.fix_stt((text or "").strip())
-    out = _handle(sid, heard, lang_hint, reply_lang)
-    out["heard"] = heard
+    rest, named = L.strip_wake(heard)
+    if named and not rest:                      # just the app's name: "जी, बोलिए" (never "आवाज़ साफ़ नहीं आई")
+        sess = get_session(sid)
+        lang = reply_lang if reply_lang in SUPPORTED_LANGS else (sess.lang or "hi")
+        out = _resp(sess, render("wake_yes", lang), parsed=None)
+        out["state"], out["heard"] = sess.state, heard
+        return out
+    out = _handle(sid, rest if named else heard, lang_hint, reply_lang)
+    out["heard"] = rest if named else heard
     return out
 
 

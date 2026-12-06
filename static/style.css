@@ -463,3 +463,9 @@ button.yes.alt { background: #1d6b3a; }
 /* open on another device: the code */
 .link-box { margin: 8px 0 4px; padding: 12px; border: 1px dashed rgba(122,31,18,.3); border-radius: 12px; text-align: center; background: #fffdf2; }
 .link-code { font-size: 34px; font-weight: 800; letter-spacing: 6px; font-variant-numeric: tabular-nums; margin-bottom: 6px; }
+
+.wake-banner { position: sticky; bottom: 0; margin: 6px auto; padding: 10px 18px; border-radius: 16px; background: #fff4d6;
+  border: 2px solid #f2b632; color: #5a2a10; text-align: center; font-size: 1.25rem; max-width: 420px;
+  box-shadow: 0 4px 14px rgba(0,0,0,.08); }
+.wake-banner b { font-size: 1.6rem; color: #8a1c0c; }
+.wake-banner .wake-say { font-size: 1rem; opacity: .85; }

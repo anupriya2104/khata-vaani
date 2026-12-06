@@ -124,3 +124,9 @@ def test_asking_what_the_drawer_should_have_tells_it(q):
 def test_asking_before_the_morning_cash_says_to_note_it_first():
     r = talk("galle mein kitna hona chahiye?")
     assert "सुबह" in r["reply"]["text"] and galla.today()["opening"] is None
+
+
+@pytest.mark.parametrize("said", ["gale mein 2000 se shuru", "गले में 2000 से शुरू"])
+def test_phone_spellings_of_galla_are_understood(said):
+    talk(said)
+    assert galla.today()["opening"] == 2000
