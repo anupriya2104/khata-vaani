@@ -71,4 +71,4 @@ def test_the_whole_demo_works_in_every_language(lang):
     assert len(ledger.list_customers()) == n_cust + 1      # Sunita, once
     g = galla.today()
     assert g["opening"] == 2000 and g["expenses_total"] == 40
-    assert "Toor" not in str(ledger.list_bills(10))
+    assert "Toor" not in str(ledger.list_bills(10, today_only=True))

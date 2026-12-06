@@ -749,6 +749,34 @@ T.update({
     "dmg_broken": {"hi": "टूटा/फूटा", "en": "broken", "ta": "உடைந்தது", "mr": "फुटले", "bn": "ভাঙা"},
     "dmg_rats": {"hi": "चूहों ने काटा", "en": "eaten by rats", "ta": "எலி கடித்தது", "mr": "उंदराने कुरतडले", "bn": "ইঁদুরে কেটেছে"},
 })
+# "kal kya lana hai?": the shopping list from the last 7 days of sales (kharid.py)
+T.update({
+    "buy_title": {"hi": "कल लाना है", "en": "To buy", "mr": "उद्या आणायचं", "ta": "வாங்க வேண்டியது", "bn": "আনতে হবে"},
+    "buy_list": {
+        "hi": "कल लाना है: {lines}। लिस्ट स्टॉक टैब में है, वहाँ बदल सकते हैं।",
+        "en": "To buy: {lines}. The list is in the Stock tab, you can change it there.",
+        "mr": "उद्या आणायचं: {lines}. यादी स्टॉक टॅबमध्ये आहे, तिथे बदलू शकता.",
+        "ta": "வாங்க வேண்டியது: {lines}. பட்டியல் ஸ்டாக் பகுதியில் உள்ளது, அங்கே மாற்றலாம்.",
+        "bn": "আনতে হবে: {lines}। তালিকা স্টক ট্যাবে আছে, সেখানে বদলাতে পারেন।",
+    },
+    "buy_none": {
+        "hi": "अभी कुछ लाने की ज़रूरत नहीं, स्टॉक पूरा है।", "en": "Nothing to buy right now, stock is enough.",
+        "mr": "आत्ता काही आणायची गरज नाही, स्टॉक पुरेसा आहे.", "ta": "இப்போது எதுவும் வாங்க வேண்டாம், ஸ்டாக் போதும்.",
+        "bn": "এখন কিছু আনার দরকার নেই, স্টক যথেষ্ট।",
+    },
+    "buy_item": {
+        "hi": "{name}: {qty} लाना है। पिछले {days} दिन में {sold} बिका, अभी {left} बचा है।",
+        "en": "{name}: buy {qty}. {sold} sold in the last {days} days, {left} left now.",
+        "mr": "{name}: {qty} आणायचं. मागच्या {days} दिवसांत {sold} विकलं, आत्ता {left} उरलं आहे.",
+        "ta": "{name}: {qty} வாங்க வேண்டும். கடந்த {days} நாளில் {sold} விற்றது, இப்போது {left} உள்ளது.",
+        "bn": "{name}: {qty} আনতে হবে। গত {days} দিনে {sold} বিক্রি হয়েছে, এখন {left} আছে।",
+    },
+    "buy_item_none": {
+        "hi": "{name} अभी लाने की ज़रूरत नहीं, {left} बचा है।", "en": "No need to buy {name} now, {left} left.",
+        "mr": "{name} आत्ता आणायची गरज नाही, {left} उरलं आहे.", "ta": "{name} இப்போது வாங்க வேண்டாம், {left} உள்ளது.",
+        "bn": "{name} এখন আনার দরকার নেই, {left} আছে।",
+    },
+})
 FALLBACK = {"mr": "hi", "ta": "en", "bn": "en", "hi": "en", "en": "hi"}
 
 # Khata se poochho (app/poochho.py): answers to questions about the shop. {p} is the period ("इस हफ्ते").

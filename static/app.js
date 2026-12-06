@@ -540,7 +540,7 @@
     else if (a.type === "remind_list") { showTab("remind"); highlightReminders(a.customer_ids); }
     else if (a.type === "whatsapp_self") addSelfSummary(a);
     else if (a.type === "shop_close") closeShop();
-    else if (a.type === "answer") addAnswerTable(a);
+    else if (a.type === "answer") { addAnswerTable(a); if (a.buy) loadBuy(); }
   }
   // khata se poochho: the spoken answer, and a short table under it (numbers come from the server)
   function addAnswerTable(a) {
@@ -873,6 +873,7 @@
         api("/api/questions")]);
       renderQuestions(qs);
       api("/api/galla").then(renderGalla).catch(() => {});
+      loadBuy();
       api("/api/closings?limit=14").then((r) => renderClosings(r.closings)).catch(() => {});
       S.customers = custs;
       $("#totalDue").textContent = inr(sum.total_outstanding);
@@ -1236,6 +1237,52 @@
     }));
   }
   $("#stockSearch").addEventListener("input", renderProducts);
+
+  // "कल क्या लाना है": made from the last 7 days of sales; the shopkeeper changes it freely
+  function loadBuy() { api("/api/buylist").then(renderBuy).catch(() => {}); }
+  const num = (v) => String(+(+v).toFixed(3));
+  function buyText(items) {
+    return `🛒 ${t("buy_h")}\n` + items.map((i) => `• ${i.name} — ${qtyTxt(i.qty, i.unit)}`).join("\n");
+  }
+  function renderBuy(d) {
+    const box = $("#buyBox");
+    if (!box) return;
+    const items = (d.items || []).filter((i) => !i.removed);
+    const open = items.filter((i) => !i.bought);
+    const why = (i) => i.sold != null
+      ? t("buy_why", { d: d.days || 7, s: qtyTxt(i.sold, i.unit), l: qtyTxt(i.left || 0, i.unit) })
+      : i.left != null ? t("buy_left", { l: qtyTxt(i.left, i.unit) }) : "";
+    box.innerHTML = `<div class="section-head"><h2>${esc(t("buy_h"))}${open.length ? ` <span class="badge">${open.length}</span>` : ""}</h2>
+        ${open.length ? `<a class="ghost buy-share" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(buyText(open))}">${esc(t("buy_share"))}</a>` : ""}</div>
+      <ul class="list buy-list">${items.length ? items.map((i) => `<li class="row buy-row${i.bought ? " done" : ""}${i.low ? " low" : ""}" data-bi="${i.id}">
+        <label class="buy-tick"><input type="checkbox" data-bought ${i.bought ? "checked" : ""} aria-label="${esc(t("buy_bought"))}">
+          <span><span class="name">${esc(i.name)}</span><span class="sub">${esc(i.bought ? "✓ " + t("buy_bought") : why(i))}</span></span></label>
+        <span class="buy-qty"><button type="button" data-step="-1" aria-label="−">−</button><input type="number" inputmode="decimal" min="0" step="1" value="${num(i.qty)}" data-qty aria-label="${esc(i.name)}"><small>${esc(UNIT_T(i.unit || ""))}</small><button type="button" data-step="1" aria-label="+">+</button></span>
+        <button type="button" class="buy-x" data-x aria-label="${esc(t("buy_remove"))}">✕</button></li>`).join("")
+        : `<li class="empty">${esc(t("buy_none"))}</li>`}</ul>
+      <form class="buy-add" id="buyAdd"><input id="buyName" maxlength="80" placeholder="${esc(t("buy_add_ph"))}" aria-label="${esc(t("buy_add_ph"))}">
+        <input id="buyQty" type="number" inputmode="decimal" min="0" step="1" placeholder="1" aria-label="qty"><button class="ghost">${esc(t("buy_add"))}</button></form>
+      <p class="note">${esc(t("buy_note", { d: d.days || 7 }))}</p>`;
+    const call = (iid, method, body) => api(`/api/buylist/items/${iid}`, { method, body: body && JSON.stringify(body) })
+      .then(renderBuy).catch((e) => toast(e.message));
+    box.querySelectorAll("[data-bi]").forEach((li) => {
+      const iid = +li.dataset.bi;
+      const q = li.querySelector("[data-qty]");
+      li.querySelector("[data-bought]").addEventListener("change", (ev) => call(iid, "PATCH", { bought: ev.target.checked }));
+      q.addEventListener("change", () => call(iid, "PATCH", { qty: Math.max(0, +q.value || 0) }));
+      li.querySelectorAll("[data-step]").forEach((b) => b.addEventListener("click", () =>
+        call(iid, "PATCH", { qty: Math.max(0, (+q.value || 0) + +b.dataset.step) })));
+      li.querySelector("[data-x]").addEventListener("click", () => call(iid, "DELETE"));
+    });
+    $("#buyAdd").addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      const name = $("#buyName").value.trim();
+      if (!name) return;
+      const qty = +$("#buyQty").value || null;
+      api("/api/buylist/items", { method: "POST", body: JSON.stringify({ name, qty }) }).then(renderBuy)
+        .catch((e) => toast(e.message));
+    });
+  }
   function renderBills(list) {
     const ul = $("#billList");
     if (!list.length) { ul.innerHTML = `<li class="empty">${t("no_bills")}</li>`; return; }

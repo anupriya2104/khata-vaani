@@ -478,3 +478,23 @@ button.yes.alt { background: #1d6b3a; }
 .moves .mv-head span:not(:first-child), .moves .mv-row b { text-align: right; }
 .moves .mv-row { border-bottom: 1px dashed var(--line, #e6dcc8); }
 .moves .mv-row.tx-x span, .moves .mv-row.tx-x b { text-decoration: line-through; opacity: .55; }
+
+/* kal kya lana hai: the shopping list */
+.buy-box { margin: 10px 0 6px; }
+.buy-box .section-head h2 .badge { font-size: 12px; vertical-align: middle; }
+.buy-share { text-decoration: none; font-size: 13px; }
+.buy-row { gap: 8px; align-items: center; }
+.buy-row.low .name { color: var(--sindoor); }
+.buy-row.done .name { text-decoration: line-through; color: var(--muted); }
+.buy-tick { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; cursor: pointer; }
+.buy-tick input { width: 22px; height: 22px; flex: none; accent-color: var(--green); }
+.buy-tick .name, .buy-tick .sub { display: block; }
+.buy-qty { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+.buy-qty input { width: 52px; text-align: center; font-size: 16px; padding: 6px 2px; border-radius: 8px; border: 1px solid rgba(0,0,0,.15); }
+.buy-qty small { font-size: 11px; color: var(--muted); min-width: 30px; }
+.buy-qty button { width: 30px; height: 30px; border-radius: 8px; border: 1px solid rgba(0,0,0,.15); background: var(--card); font-size: 18px; line-height: 1; }
+.buy-x { border: none; background: none; color: var(--muted); font-size: 16px; padding: 6px; }
+.buy-add { display: flex; gap: 6px; margin-top: 6px; }
+.buy-add #buyName { flex: 1; min-width: 0; }
+.buy-add #buyQty { width: 64px; }
+.buy-add input { font-size: 15px; padding: 8px; border-radius: 10px; border: 1px solid rgba(0,0,0,.15); }
