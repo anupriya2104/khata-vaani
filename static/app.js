@@ -653,7 +653,8 @@
         ${L.beta ? `<span class="tag">beta</span>` : ""}
         ${L.ready ? "" : `<span class="tag">coming soon</span>`}</button>`).join("");
     // each card speaks for itself; the note is in the shop's current language (Hindi + English on first run)
-    $("#langSheet .lang-sub").textContent = S.lang ? t("lang_sub") : `${I18N.hi.lang_sub} · ${I18N.en.lang_sub}`;
+    // first visit: plain English, like the login page; each language button shows its own name
+    $("#langSheet .lang-sub").textContent = S.lang ? t("lang_sub") : I18N.en.lang_sub;
     $("#langGrid").querySelectorAll(".lang-card:not([disabled])").forEach((b) =>
       b.addEventListener("click", () => chooseLanguage(b.dataset.code)));
     $("#langClose").hidden = !!firstRun;
