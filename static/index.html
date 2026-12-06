@@ -183,6 +183,18 @@
       <label id="pCountBox" hidden><span data-i18n="p_count">गिनती सही करें: अभी असल में कितना है</span><input id="pCount" type="number" step="any" inputmode="decimal"></label>
     </fieldset>
     <button class="primary" type="submit" data-i18n="f_save">सेव करें</button>
+    <div class="damage-box" id="pDamageBox" hidden>
+      <b data-i18n="dmg_h">🗑 खराब / एक्सपायर माल हटाएँ</b>
+      <div class="damage-row">
+        <input id="dQty" type="number" min="0" step="any" inputmode="decimal" data-i18n-ph="dmg_qty" placeholder="कितना">
+        <select id="dReason">
+          <option value="spoiled" data-i18n="dmg_spoiled">खराब</option><option value="expired" data-i18n="dmg_expired">एक्सपायर</option>
+          <option value="broken" data-i18n="dmg_broken">टूटा/फूटा</option><option value="rats" data-i18n="dmg_rats">चूहों ने काटा</option>
+        </select>
+        <button type="button" class="ghost" id="dSave" data-i18n="dmg_save">हटाएँ</button>
+      </div>
+      <div class="sub muted" data-i18n="dmg_tip">या बोलिए: "2 Maggi खराब हो गए"</div>
+    </div>
     <div id="pMoves"></div>
   </form>
   <datalist id="catList"></datalist>

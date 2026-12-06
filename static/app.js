@@ -931,6 +931,7 @@
     const who = x.who ? (x.kind === "expense" ? catLabel(x.who) : x.who) : "";
     const cls = x.kind === "credit_received" ? "green" : (x.kind === "credit_given" || x.kind === "expense") ? "red" : "";
     const day = new Date(x.at).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+    if (x.reason && x.reason !== "count") x = { ...x, note: t("dmg_" + x.reason) };
     const method = x.kind === "bill" && x.method === "part" ? `${txMethod(x.paid_method)} ${inr(x.paid)} + ${t("udhaar")} ${inr(x.due)}` : txMethod(x.method);
     return `<div class="tx-row${x.cancelled ? " tx-x" : ""}" data-kind="${esc(x.kind)}" data-method="${esc(x.kind === "bill" && x.method === "part" ? "part" : x.method || "")}">
       <div class="tx-top"><span><small class="muted">${day} ${esc(x.time)}</small> <b>${esc(txKind(x))}</b>${who ? " · " + esc(who) : ""}</span>
@@ -1270,15 +1271,39 @@
       $("#pUnit").value = editing.unit; $("#pSize").value = editing.size || ""; $("#pSizeUnit").value = editing.size_unit || "";
       $("#pLow").value = editing.low_stock; $("#pAliases").value = editing.aliases || "";
       $("#pCount").placeholder = String(editing.stock);
-      api(`/api/products/${pid}/moves`).then((ms) => {
-        $("#pMoves").innerHTML = `<div class="moves"><b>${t("history")}</b>${ms.slice(0, 12).map((m) => `<div><span>${when(m.created_at)} · ${esc(t("mv_" + m.kind))}${m.bill_id ? " #" + m.bill_id : ""}</span>
-          <b class="${m.qty < 0 ? "red" : "green"}">${m.qty > 0 ? "+" : ""}${+(+m.qty).toFixed(3)}</b></div>`).join("")}</div>`;
-      }).catch(() => {});
+      loadMoves(pid);
     }
     syncUnit();
     $("#productSheet").showModal();
     if (focusStock) $("#pQtyIn").focus();
   }
+  // every stock change of one item, newest first: what happened, why, and what was left after it
+  function loadMoves(pid) {
+    const p = (S.products || []).find((x) => x.id === pid);
+    $("#pDamageBox").hidden = !p;
+    api(`/api/products/${pid}/moves`).then((ms) => {
+      const n = (v) => String(+(+v).toFixed(3));
+      const what = (m) => (m.reason && m.reason !== "count" ? t("dmg_" + m.reason) : m.reason === "count" ? t("mv_count") : t("mv_" + m.kind))
+        + (m.bill_id ? ` · ${t("tx_bill")} ${m.bill_id}` : "");
+      $("#pMoves").innerHTML = !ms.length ? `<div class="moves"><b>${t("history")}</b><div class="sub muted">${t("mv_none")}</div></div>`
+        : `<div class="moves"><b>${t("history")}</b><div class="mv-head"><span></span><span>${t("mv_change")}</span><span>${t("st_left")}</span></div>`
+          + ms.map((m) => `<div class="mv-row${m.undone ? " tx-x" : ""}"><span><small class="muted">${when(m.created_at)}</small> ${esc(what(m))}${m.cost ? ` <small class="muted">${inr(m.cost)}</small>` : ""}</span>
+            <b class="${m.qty < 0 ? "red" : "green"}">${m.qty > 0 ? "+" : ""}${n(m.qty)}</b><b>${p && p.counted ? n(m.after) : "?"}</b></div>`).join("")
+          + "</div>";
+    }).catch(() => {});
+  }
+  $("#dSave").addEventListener("click", async () => {
+    if (!editing) return;
+    const qty = parseFloat($("#dQty").value);
+    if (!(qty > 0)) { $("#dQty").focus(); return; }
+    try {
+      const r = await api(`/api/products/${editing.id}/damage`, { method: "POST", body: JSON.stringify({ qty, reason: $("#dReason").value }) });
+      toast(`✓ ${r.product.label}: ${qtyTxt(Math.max(r.product.stock, 0), r.product.unit)}`);
+      $("#dQty").value = ""; editing = r.product; $("#pCount").placeholder = String(r.product.stock);
+      await refreshAll(true);
+      loadMoves(r.product.id);
+    } catch (e) { toast(e.message); }
+  });
   $("#addProduct").addEventListener("click", () => openProduct(null));
   $("#productForm").addEventListener("submit", async (ev) => {
     ev.preventDefault();

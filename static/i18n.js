@@ -12,6 +12,7 @@ window.BK_LANGS = [
 
 window.BK_I18N = {
   hi: {
+    dmg_h: "🗑 खराब / एक्सपायर माल हटाएँ", dmg_qty: "कितना", dmg_save: "हटाएँ", dmg_tip: "या बोलिए: \"2 Maggi खराब हो गए\"", dmg_spoiled: "खराब", dmg_expired: "एक्सपायर", dmg_broken: "टूटा/फूटा", dmg_rats: "चूहों ने काटा", mv_count: "गिनती सुधार", mv_change: "बदलाव", mv_none: "अभी कोई बदलाव नहीं।",
     wake_banner_say: "पहले बोलिए", wake_word: "“खाता वाणी”", wake_ignored: "अनसुना: “{s}” — 'खाता वाणी' बोलकर शुरू कीजिए", wake_hint: "पहले 'खाता वाणी' बोलिए, फिर काम बताइए।", wake_intro: "हाथ-मुक्त चालू: 'खाता वाणी' बोलकर शुरू कीजिए। उसके बाद 20 सेकंड तक बिना नाम के एक के बाद एक एंट्री बोल सकते हैं। ग्राहकों की बातें अनसुनी रहेंगी।",
     wake_yes: "जी, बोलिए", wake_sleep: "😴 2 मिनट से 'खाता वाणी' नहीं सुना — माइक सो गया। जगाने के लिए माइक दबाएँ।", wake_wait: "👂 'खाता वाणी' बोलकर काम बताइए — बाकी बातें अनसुनी",
     shut_title: "दुकान बंद", shut_note: "आज का हिसाब सेव है। कल सुबह दुकान खोलिए।", shut_open: "☀️ दुकान खोलें", shut_demo: "डेमो दुकान: असली दुकान में PIN न हो तो यहाँ लॉगआउट होता है और OTP से खुलता है।", shut_opened: "☀️ दुकान खुल गई",
@@ -84,6 +85,7 @@ window.BK_I18N = {
     bill_voided: "बिल रद्द हुआ", say_price: "दाम बोलिए", say_qty: "कितने किलो/लीटर?", p_no_price: "दाम यहाँ नहीं रखा जाता — बिल बनाते समय बोलिए।", history: "हिसाब", mv_purchase: "आया", mv_sale: "बिका", mv_adjust: "गिनती सुधार", mv_reversal: "वापस",
   },
   en: {
+    dmg_h: "🗑 Remove damaged / expired goods", dmg_qty: "how many", dmg_save: "Remove", dmg_tip: "Or say: \"2 Maggi kharab ho gaye\"", dmg_spoiled: "spoiled", dmg_expired: "expired", dmg_broken: "broken", dmg_rats: "eaten by rats", mv_count: "count correction", mv_change: "change", mv_none: "No changes yet.",
     wake_banner_say: "First say", wake_word: "“Khata Vaani”", wake_ignored: "Not taken: “{s}” — start with 'Khata Vaani'", wake_hint: "Say 'Khata Vaani' first, then the entry.", wake_intro: "Hands-free is on: start with 'Khata Vaani'. Then for 20 seconds you can say one entry after another without it. Customers' talk is ignored.",
     wake_yes: "Yes, go ahead", wake_sleep: "😴 No 'Khata Vaani' for 2 minutes — the mic is asleep. Tap the mic to wake it.", wake_wait: "👂 Say 'Khata Vaani' and then the entry — other talk is ignored",
     shut_title: "Shop closed", shut_note: "Today's hisaab is saved. Open the shop tomorrow morning.", shut_open: "☀️ Open shop", shut_demo: "Demo shop: a real shop without a PIN is logged out here and opens again with the OTP.", shut_opened: "☀️ Shop open",
@@ -156,6 +158,7 @@ window.BK_I18N = {
     bill_voided: "Bill cancelled", say_price: "say the price", say_qty: "how many kg / litres?", p_no_price: "Prices are not stored — say them while billing.", history: "History", mv_purchase: "arrived", mv_sale: "sold", mv_adjust: "count fixed", mv_reversal: "returned",
   },
   ta: {
+    dmg_h: "🗑 சேதமான / காலாவதியான பொருளை நீக்கு", dmg_qty: "எவ்வளவு", dmg_save: "நீக்கு", dmg_tip: "அல்லது சொல்லுங்க: \"2 Maggi கெட்டுப்போச்சு\"", dmg_spoiled: "கெட்டுப்போனது", dmg_expired: "காலாவதி", dmg_broken: "உடைந்தது", dmg_rats: "எலி கடித்தது", mv_count: "எண்ணிக்கை திருத்தம்", mv_change: "மாற்றம்", mv_none: "இன்னும் மாற்றம் இல்லை.",
     wake_banner_say: "முதலில் சொல்லுங்கள்", wake_word: "“காதா வாணி”", wake_ignored: "எடுக்கவில்லை: “{s}” — 'காதா வாணி' என்று தொடங்குங்கள்", wake_hint: "முதலில் 'காதா வாணி' சொல்லுங்கள், பிறகு பதிவு.", wake_intro: "கை இல்லாமல் இயக்கம்: 'காதா வாணி' என்று தொடங்குங்கள். பிறகு 20 விநாடி பெயர் இல்லாமல் ஒன்றன்பின் ஒன்றாகப் பதிவு சொல்லலாம். வாடிக்கையாளர் பேச்சு கேட்கப்படாது.",
     wake_yes: "சொல்லுங்கள்", wake_sleep: "😴 2 நிமிடமாக 'காதா வாணி' கேட்கவில்லை — மைக் தூங்குகிறது. எழுப்ப மைக்கை அழுத்துங்கள்.", wake_wait: "👂 'காதா வாணி' என்று சொல்லி பதிவைச் சொல்லுங்கள் — மற்ற பேச்சு கேட்கப்படாது",
     shut_title: "கடை மூடப்பட்டது", shut_note: "இன்றைய கணக்கு சேமிக்கப்பட்டது. நாளை காலை கடையைத் திறங்கள்.", shut_open: "☀️ கடையைத் திற", shut_demo: "டெமோ கடை: உண்மையான கடையில் PIN இல்லையெனில் இங்கே வெளியேறி OTP மூலம் திறக்கும்.", shut_opened: "☀️ கடை திறந்தது",
@@ -215,6 +218,7 @@ window.BK_I18N = {
     lang_set: "மொழி: தமிழ். இனி ஆப் தமிழில் கேட்கும், பேசும்.", beta: "பீட்டா", soon: "விரைவில்",
   },
   mr: {
+    dmg_h: "🗑 खराब / एक्सपायर माल काढा", dmg_qty: "किती", dmg_save: "काढा", dmg_tip: "किंवा म्हणा: \"2 Maggi खराब झाले\"", dmg_spoiled: "खराब", dmg_expired: "एक्सपायर", dmg_broken: "फुटले", dmg_rats: "उंदराने कुरतडले", mv_count: "मोजणी दुरुस्ती", mv_change: "बदल", mv_none: "अजून बदल नाही.",
     wake_banner_say: "आधी म्हणा", wake_word: "“खाता वाणी”", wake_ignored: "ऐकले नाही: “{s}” — 'खाता वाणी' म्हणून सुरू करा", wake_hint: "आधी 'खाता वाणी' म्हणा, मग काम सांगा.", wake_intro: "हात-मुक्त सुरू: 'खाता वाणी' म्हणून सुरू करा. नंतर 20 सेकंद नावाशिवाय एकामागून एक नोंदी सांगू शकता. ग्राहकांचे बोलणे ऐकले जाणार नाही.",
     wake_yes: "हो, बोला", wake_sleep: "😴 2 मिनिटे 'खाता वाणी' ऐकले नाही — माइक झोपला. जागवण्यासाठी माइक दाबा.", wake_wait: "👂 'खाता वाणी' म्हणून काम सांगा — बाकी बोलणे ऐकले जाणार नाही",
     shut_title: "दुकान बंद", shut_note: "आजचा हिशोब जतन झाला. उद्या सकाळी दुकान उघडा.", shut_open: "☀️ दुकान उघडा", shut_demo: "डेमो दुकान: खऱ्या दुकानात PIN नसेल तर इथे लॉगआउट होते आणि OTP ने उघडते.", shut_opened: "☀️ दुकान उघडले",
@@ -348,6 +352,7 @@ window.BK_I18N = {
     soon: "लवकरच",
   },
   bn: {
+    dmg_h: "🗑 নষ্ট / মেয়াদ শেষ মাল বাদ দিন", dmg_qty: "কত", dmg_save: "বাদ দিন", dmg_tip: "অথবা বলুন: \"2 Maggi নষ্ট হয়েছে\"", dmg_spoiled: "নষ্ট", dmg_expired: "মেয়াদ শেষ", dmg_broken: "ভাঙা", dmg_rats: "ইঁদুরে কেটেছে", mv_count: "গণনা সংশোধন", mv_change: "পরিবর্তন", mv_none: "এখনো কোনো পরিবর্তন নেই।",
     wake_banner_say: "আগে বলুন", wake_word: "“খাতা বাণী”", wake_ignored: "নেওয়া হয়নি: “{s}” — 'খাতা বাণী' বলে শুরু করুন", wake_hint: "আগে 'খাতা বাণী' বলুন, তারপর এন্ট্রি।", wake_intro: "হাত ছাড়া চালু: 'খাতা বাণী' বলে শুরু করুন। তারপর ২০ সেকেন্ড নাম ছাড়াই একের পর এক এন্ট্রি বলতে পারবেন। খদ্দেরদের কথা শোনা হবে না।",
     wake_yes: "হ্যাঁ, বলুন", wake_sleep: "😴 ২ মিনিট 'খাতা বাণী' শোনা যায়নি — মাইক ঘুমিয়েছে। জাগাতে মাইক চাপুন।", wake_wait: "👂 'খাতা বাণী' বলে এন্ট্রি বলুন — অন্য কথা শোনা হবে না",
     shut_title: "দোকান বন্ধ", shut_note: "আজকের হিসাব সেভ হয়েছে। কাল সকালে দোকান খুলুন।", shut_open: "☀️ দোকান খুলুন", shut_demo: "ডেমো দোকান: আসল দোকানে PIN না থাকলে এখানে লগআউট হয় আর OTP দিয়ে খোলে।", shut_opened: "☀️ দোকান খুলেছে",
