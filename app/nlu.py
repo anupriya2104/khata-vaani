@@ -67,7 +67,8 @@ PAST_DONE = L._n(["kiye", "kiya", "kie", "किए", "किये", "किय
 # date words are never a customer's name ("20 tareekh" is not a new customer called Tareekh)
 NOT_A_NAME = (dates.DATE_MARKERS | frozenset(dates.MONTH) | frozenset(dates.WEEKDAY) | dates.TOMORROW | dates.DAY_AFTER
               | dates.WEEK_WORDS | dates.DAY_WORDS | dates.MONTH_WORDS | PROMISE_NOUNS
-              | FIELD_AMOUNT | FIELD_NAME | CHANGE_WORDS)
+              | FIELD_AMOUNT | FIELD_NAME | CHANGE_WORDS | L.CANCEL_WORDS | L.REMOVE_WORDS | L.ENTRY_WORDS
+              | L.COMMAND_VERBS)
 
 
 def _promise_words(s: set) -> bool:
@@ -402,7 +403,7 @@ def parse(text: str, customers: list[dict] | None = None) -> Parsed:
     if promise:
         p.intent = promise
         p.type, p.type_explicit = None, False
-    elif s & L.UNDO_WORDS or (s & L.LAST_WORDS and s & L.REMOVE_WORDS):
+    elif s & L.UNDO_WORDS or (s & (L.LAST_WORDS | L.ENTRY_WORDS) and s & L.REMOVE_WORDS):
         p.intent = "undo"
     elif s & L.LAST_WORDS and (s & L.WRONG_WORDS or (s & FIX_PAIR[0] and s & FIX_PAIR[1])):
         p.intent = "fix"

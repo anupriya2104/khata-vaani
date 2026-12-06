@@ -34,7 +34,11 @@ def test_new_device_is_refused_then_let_in_with_the_code():
     # the device is remembered: a later OTP login on it is allowed
     second.post("/api/auth/logout")
     _allow_resend(MOBILE)
-    assert second.post("/api/auth/otp/send", json={"mobile": MOBILE}).status_code == 200
+    sent = second.post("/api/auth/otp/send", json={"mobile": MOBILE})
+    assert sent.status_code == 200
+    r = second.post("/api/auth/otp/verify", json={"mobile": MOBILE, "otp": sent.json()["demo_otp"]})
+    assert r.status_code == 200 and r.json()["status"] == "logged_in"
+    assert second.get("/api/me").json()["mobile"] == MOBILE
 
 
 def test_a_code_works_once_and_only_for_its_shop():

@@ -696,6 +696,10 @@ def _on_confirm(sess, p, text, lang, customers):
         pend.update(customer_id=None, customer_label=None, customer_name=None, new_customer=None, guard=None)
         sess.state = "idle"
         return _advance(sess, lang, p)
+    if p.cancel and p.amount is None and not p.customer:
+        # "रद्द करें": cancelling, not a new customer called "करें"
+        _clear(sess)
+        return _resp(sess, render("cancelled", lang), parsed=p)
     if p.has_fields():
         _correct(sess, p, customers)
         pend = sess.pending
