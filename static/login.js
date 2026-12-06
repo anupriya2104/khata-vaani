@@ -163,7 +163,11 @@
     renderLangs(); tickResend();
   }
   function goApp(shop) {
-    try { localStorage.setItem("bk_lang", JSON.stringify(shop.lang)); } catch { /* */ }
+    // the shared demo shop's saved language belongs to whoever tried it last: a visitor keeps their own choice,
+    // and a first-time visitor gets the language picker; a real shop opens in its own language
+    if (!shop.is_demo) {
+      try { localStorage.setItem("bk_lang", JSON.stringify(shop.lang)); } catch { /* */ }
+    }
     location.replace("/");
   }
 
