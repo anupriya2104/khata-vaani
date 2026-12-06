@@ -13,7 +13,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 
-from . import billing, closing, dates, galla, guard, hisaab, ledger, llm, multi, poochho, reminders, vaada
+from . import billing, closing, dates, galla, guard, hisaab, ledger, limits, llm, multi, poochho, reminders, vaada
 from . import lexicon as L
 from .nlu import Parsed, _only_command_words, parse
 from .numbers import parse_numbers, valid_phone
@@ -43,6 +43,7 @@ class Session:
     stock: dict | None = None       # stock arrival waiting for a yes
     vaada: dict | None = None       # promise to pay, being written
     multi: dict | None = None       # several entries said in one sentence
+    limit: dict | None = None       # a credit limit being set or removed
     last_customer: dict | None = None   # {id, at}: "baaki 20 tareekh ko dega" right after an entry means this customer
     touched: float = field(default_factory=time.time)
 
@@ -120,6 +121,7 @@ def _entry_view(p: dict) -> dict:
         "new_customer": nc, "old_balance": old, "new_balance": old + delta,
         "confidence": p.get("confidence"), "language": p.get("language"),
         "guard": p.get("guard"),
+        "limit": p.get("limit"),
     }
 
 
@@ -136,6 +138,7 @@ def _clear(sess: Session) -> None:
     sess.state, sess.pending, sess.asking, sess.candidates = "idle", None, None, []
     sess.target, sess.dup, sess.phone_tries = None, None, 0
     sess.bill, sess.stock, sess.vaada, sess.multi, sess.new_hint = None, None, None, None, None
+    sess.limit = None
 
 
 def _resolve(p: Parsed, customers: list[dict]) -> tuple[str, object]:
@@ -263,11 +266,21 @@ def _guard_reply(pend: dict, lang: str) -> dict | None:
     return render(key, lang, name=name, kind=kind, lo=Money(g["lo"]), hi=Money(g["hi"]), amount=amount)
 
 
+def pend_over_limit(sess: Session) -> bool:
+    return bool(sess.pending and sess.pending.get("limit"))
+
+
 def _readback(sess: Session, lang: str) -> dict:
     pend = sess.pending
     sess.state, sess.asking = "confirm", None
     it = item_part(pend.get("item"), pend.get("quantity"), pend.get("unit"), lang)
     warn = _guard_reply(pend, lang)
+    pend["limit"] = limits.check(pend.get("type"), pend.get("amount"), pend.get("customer_id"))
+    if pend["limit"]:
+        lw = render("limit_warn", lang, name=pend.get("customer_name") or pend.get("customer_label") or "",
+                    limit=Money(pend["limit"]["limit"]), new=Money(pend["limit"]["new"]))
+        lw["text"] += " "
+        warn = join(warn, lw) if warn else lw
     if pend["type"] == "sale":
         r = render("confirm_sale", lang, amount=Money(pend["amount"]), item=it)
     else:
@@ -470,6 +483,8 @@ def _handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str |
         return _multi_state(sess, p, text, lang, customers)
     if state.startswith("vaada"):
         return _vaada_state(sess, p, text, lang, customers)
+    if state == "limit_confirm":
+        return _on_limit_confirm(sess, p, lang)
     if state == "idle" and p.intent in ("promise", "promise_query", "promise_cancel"):
         return _vaada_idle(sess, p, text, lang, customers)
     if state != "idle" and closing.is_close_request(text) and p.amount is None:
@@ -703,6 +718,9 @@ def _on_confirm(sess, p, text, lang, customers):
         pend.update(customer_id=None, customer_label=None, customer_name=None, new_customer=None, guard=None)
         sess.state = "idle"
         return _advance(sess, lang, p)
+    if pend_over_limit(sess) and p.no and not p.has_fields() and not p.change_field:
+        _clear(sess)                                   # over the limit: "nahi" means do not write it
+        return _resp(sess, render("cancelled", lang), parsed=p)
     if p.cancel and p.amount is None and not p.customer_candidates:
         # "रद्द करें": cancelling, not a new customer called "करें"
         _clear(sess)
@@ -1808,6 +1826,7 @@ def _multi_view(sess: Session) -> dict:
     m = sess.multi
     lines = [{"label": ln.get("label") or ln.get("new_name") or f"{ln.get('spoken') or ''} ?", "amount": ln["amount"], "type": ln.get("type"),
               "new": ln.get("customer_id") is None and bool(ln.get("new_name")), "guard": ln.get("guard"),
+              "limit": ln.get("limit"),
               "choosing": bool(ln.get("cands"))} for ln in m["lines"]]
     given = sum(ln["amount"] for ln in m["lines"] if ln.get("type") == "credit_given")
     got = sum(ln["amount"] for ln in m["lines"] if ln.get("type") == "credit_received")
@@ -1853,6 +1872,8 @@ def _multi_line_text(ln: dict, lang: str, spoken: bool) -> str:
     if g:
         out += (render("multi_guard_big", lang) if g["scope"] == "default"
                 else render("multi_guard_tag", lang, lo=Money(g["lo"]), hi=Money(g["hi"])))[part]
+    if ln.get("limit"):
+        out += render("multi_limit_tag", lang)[part]
     return out
 
 
@@ -1877,11 +1898,19 @@ def _multi_next(sess: Session, lang: str, p: Parsed | None, prefix: dict | None 
         sess.state = "multi_ask_type"
         names = ", ".join(f"{ln.get('label') or ln.get('new_name')} {money(ln['amount'], lang)}" for ln in untyped)
         return out(render("multi_ask_type", lang, names=names))
+    extra: dict[int, float] = {}                       # two udhaar lines for one customer add up
     for ln in lines:
         ln["guard"] = guard.check(ln["type"], ln["amount"], ln.get("customer_id"))
+        cid = ln.get("customer_id")
+        ln["limit"] = limits.check(ln["type"], ln["amount"] + extra.get(cid, 0), cid) if cid else None
+        if cid and ln["type"] == "credit_given":
+            extra[cid] = extra.get(cid, 0) + ln["amount"]
     sess.state = "multi_confirm"
     ex = (lines[0].get("name") or lines[0].get("label") or "").split(" (")[0]
     warn = render("multi_warn", lang) if any(ln.get("guard") for ln in lines) else {"text": "", "speak": ""}
+    if any(ln.get("limit") for ln in lines):
+        lw = render("multi_limit_warn", lang)
+        warn = {"text": warn["text"] + lw["text"], "speak": warn["speak"] + lw["speak"], "lang": lang}
     sep = "; "
     t_lines = sep.join(f"{i + 1}. {_multi_line_text(ln, lang, False)}" for i, ln in enumerate(lines))
     s_lines = sep.join(f"{i + 1}. {_multi_line_text(ln, lang, True)}" for i, ln in enumerate(lines))
@@ -2047,6 +2076,8 @@ def handle_parsed(sess: Session, p: Parsed, text: str, lang: str, customers: lis
     something new): a promise, the counter (bill / stock), several entries, or one entry."""
     if p.intent in ("promise", "promise_query", "promise_cancel"):
         return _vaada_idle(sess, p, text, lang, customers)
+    if set(normalize(text).split()) & limits.LIMIT_WORDS:
+        return _limit_idle(sess, p, text, lang, customers)
     # khata se poochho: "is hafte kitna udhaar gaya?", "aaj kitna kharcha hua?" -- a question is answered
     # before the galla (which would take "kharcha" as a new expense) and before billing ("kitni cheeni biki?")
     asked = poochho.ask(text, customers, lang)
@@ -2163,3 +2194,50 @@ def _on_undo_expense(sess, p, text, lang, customers):
                                amt=money(x["amount"], lang)), {"type": "galla", "galla": galla.today()},
                      changed=True, parsed=p)
     return _resp(sess, render("cancelled", lang), parsed=p)
+
+
+# ------------------------------------------------------------------ credit limits (Step 6)
+def _limit_idle(sess: Session, p: Parsed, text: str, lang: str, customers: list[dict]) -> dict:
+    """"Ramesh ki limit 1000" / "Ramesh ki limit hatao" / "Ramesh ki limit kitni hai?" """
+    cands = [c for c in (p.customer_candidates or []) if c[1] >= 0.85]
+    if not cands:
+        return _resp(sess, render("limit_which", lang), parsed=p)
+    if len(cands) > 1 and cands[1][1] >= cands[0][1] - 0.001:
+        same = [ledger.get_customer(cid) for cid, sc in cands if sc >= cands[0][1] - 0.001]
+        ex = same[0]["label"].replace("(", "").replace(")", "")
+        return _resp(sess, render("limit_which_of", lang, n=len(same), options=", ".join(c["label"] for c in same),
+                                  ex=ex), parsed=p)
+    c = ledger.get_customer(cands[0][0])
+    bal = ledger.balance(c["id"])
+    now = limits.get(c["id"])
+    s = set(normalize(text).split())
+    if p.amount and p.amount > 0:
+        sess.state, sess.limit = "limit_confirm", {"cid": c["id"], "label": c["label"], "limit": p.amount}
+        return _resp(sess, render("limit_ask_set", lang, name=c["label"], limit=Money(p.amount)), parsed=p)
+    if s & limits.REMOVE and now:
+        sess.state, sess.limit = "limit_confirm", {"cid": c["id"], "label": c["label"], "limit": None, "was": now}
+        return _resp(sess, render("limit_ask_remove", lang, name=c["label"], limit=Money(now)), parsed=p)
+    if now:
+        return _resp(sess, render("limit_is", lang, name=c["label"], limit=Money(now), bal=Money(bal)), parsed=p)
+    return _resp(sess, render("limit_none", lang, name=c["label"]), parsed=p)
+
+
+def _on_limit_confirm(sess: Session, p: Parsed, lang: str) -> dict:
+    lim = sess.limit or {}
+    if p.yes and not p.no:
+        limits.set_limit(lim["cid"], lim.get("limit"))
+        _clear(sess)
+        if lim.get("limit") is None:
+            return _resp(sess, render("limit_removed", lang, name=lim["label"]), parsed=p, changed=True)
+        r = render("limit_saved", lang, name=lim["label"], limit=Money(lim["limit"]))
+        bal = ledger.balance(lim["cid"])
+        if bal > lim["limit"]:
+            r = join(r, render("limit_over_now", lang, bal=Money(bal)))
+        return _resp(sess, r, parsed=p, changed=True)
+    if p.no or p.cancel:
+        _clear(sess)
+        return _resp(sess, render("limit_not_saved", lang), parsed=p)
+    if p.amount:                                       # "nahi, 1500": a new amount
+        lim["limit"] = p.amount
+        return _resp(sess, render("limit_ask_set", lang, name=lim["label"], limit=Money(p.amount)), parsed=p)
+    return _resp(sess, render("retry", lang), parsed=p)
