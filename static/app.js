@@ -403,6 +403,9 @@
       await speak(res.reply);
       if (S.loop && !opts.typed) {          // a short gap so the mic does not catch the end of the reply
         S.silent = 0;
+        S.awake = res.state && res.state !== "idle" ? ANSWER_WINDOW : 0;
+        if (wakeOn()) keepSession();                 // the conversation goes on: next sentence needs no name
+        S.lastWake = Date.now();
         return setTimeout(() => { if (S.loop && !S.busy) startListening(); }, 250);
       }
       if (S.handsFree && res.state !== "idle" && !opts.noAuto) startListening();
@@ -410,6 +413,75 @@
       S.busy = false; pauseLoop(); setMic("idle");
       toast(t("err_server") + " " + e.message);
     }
+  }
+  // ---------------------------------------------------------------- wake word "खाता वाणी"
+  // In a shop many people talk. While listening hands-free the app acts only on a sentence that starts with
+  // the app's name ("खाता वाणी, रमेश को 50 उधार"); everything else is ignored without a word. Right after the app
+  // asks something ("सही है?") the answer is taken without the name for a few seconds. With no "खाता वाणी" for
+  // 2 minutes the mic sleeps (battery, privacy); one tap wakes it.
+  const WAKE_RE = new RegExp("^\\s*(?:(?:ok|okay|hey|hello|arey?|अरे|ओके|हे|हेलो)\\s+)?(?:" + [
+    "kh?aa?t+h?aa?\\s*-?\\s*(?:v|w|b)aa?n(?:i|ee|y)", "kh?atha\\s*(?:v|w)aa?n(?:i|ee)",
+    "(?:खाता|खता|काता|कथा|खाते)\\s*-?\\s*(?:वाणी|वानी|वाणि|वाणी|बानी|वनी|वाणी|वाली)",
+    "(?:খাতা|খাটা|কাতা)\\s*(?:বাণী|বানী|ভানী|বাণি)", "(?:காதா|கத்தா|கதா|காத்தா)\\s*(?:வாணி|வானி|பானி)",
+  ].join("|") + ")[\\s,.!।:-]*", "i");
+  // without the name, only a real answer to the app's question is taken: a customer's "bhaiya ek Maggi dena"
+  // while the app waits for "सही है?" must not change the entry
+  const ANSWER_RE = new RegExp("^\\s*(?:" + [
+    "haa?n?|haan+|ha+|han|ji+|jee|yes|yeah|ok(?:ay)?|theek|thik|sahi|sab\\s*sahi|nahi+n?|nai|na+|no|mat|galat|badlo|badal|change|cancel|radd?|ruko|bas|done|upi|cash|nakad|naqad|udhaa?r|jama|haanji|likh\\w*|save|don'?t|dont|never|leave|chhod\\w*|rehne|jaane|wrong|correct|right|all\\s*good|not",
+    "हाँ|हां|हा|जी|ओके|ठीक|सही|सब\\s*सही|नहीं|नही|ना|मत|गलत|ग़लत|बदलो|बदल|रद्द|रुको|बस|नकद|उधार|जमा|यूपीआई|हो|होय|नको|बरोबर|बरं|लिख\\S*|छोड़\\S*|छोड\\S*|रहने|जाने|हटा\\S*|सब\\s*ठीक|लिहा|राहू|सोडा",
+    "ஆமா|ஆம்|சரி|இல்லை|வேண்டாம்|ரத்து|போதும்|ரொக்கம்|கடன்|எழுது\\S*|விடு\\S*",
+    "হ্যাঁ|হাঁ|হ্যা|না|ঠিক|বাতিল|ব্যস|নগদ|ধার|লিখ\\S*|ছেড়ে|থাক",
+  ].join("|") + ")(?=$|[\\s,.!।?])", "i");
+  const WAKE_SLEEP_MS = 120000, ANSWER_WINDOW = 1;
+  // an answer is: yes/no/change words; or, when the card offers choices ("Anup या Anu?"), a short reply such as
+  // just the name or "दूसरा"; or a short amount ("50", "साठ रुपये") — long sentences still need "खाता वाणी"
+  function isAnswer(text) {
+    if (ANSWER_RE.test(text)) return true;
+    const words = text.trim().split(/\s+/).length;
+    if (words <= 3 && $("#card").querySelector('.option-btn, [data-say="1"]')) return true;   // a choice card is open
+    return words <= 3 && /\d/.test(text);
+  }
+  const wakeOn = () => S.always;
+  // A "खाता वाणी" session: after the name, every sentence counts for SESSION_MS after the last one acted on
+  // (one customer after another). While the app is asking something, only an answer counts. Outside a session
+  // a sentence needs the name; the shopkeeper sees and hears that it was not taken.
+  const SESSION_MS = 20000;
+  const inSession = () => Date.now() < (S.sessionUntil || 0);
+  const keepSession = () => { S.sessionUntil = Date.now() + SESSION_MS; S.lastWake = Date.now(); showWake(); };
+  const LOOKS_LIKE_WORK = /\d|udh|उधा|उधर|जमा|jama|diy|दिए|दिया|dey|बेच|bech|kharch|खर्च|aaye|आए|आये|गल्ल|galle|gale|बिल|bill|दुकान|dukaan/i;
+  function deliver(text) {
+    if (!(S.loop && wakeOn()) || !text) return send(text, { noAuto: !text });
+    const m = text.match(WAKE_RE);
+    if (m) {
+      keepSession();
+      const rest = text.slice(m[0].length).trim();
+      if (rest) { S.awake = 0; return send(rest); }
+      S.awake = ANSWER_WINDOW + 1;                         // just the name: "जी?" and listen for the command
+      setMic("listening");
+      return speak({ speak: t("wake_yes"), lang: S.lang }).then(() => { if (S.loop && !S.busy) startListening(); });
+    }
+    if (S.awake > 1) { S.awake = 0; keepSession(); return send(text); }   // right after a tap or the name alone
+    if (S.awake > 0) {                                     // the app asked something
+      if (isAnswer(text)) { S.awake = 0; keepSession(); return send(text); }
+      return ignored(text, false);                         // not an answer: the question stays open
+    }
+    if (inSession()) { keepSession(); return send(text); } // next customer, same session
+    return ignored(text, true);
+  }
+  function ignored(text, hint) {
+    addMsg("sys", "🔇 " + t("wake_ignored", { s: text.length > 40 ? text.slice(0, 40) + "…" : text }));
+    showWake();
+    if (hint && LOOKS_LIKE_WORK.test(text) && Date.now() - (S.hintAt || 0) > 60000) {
+      S.hintAt = Date.now();
+      return speak({ speak: t("wake_hint"), lang: S.lang }).then(() => quietTurn(true));
+    }
+    return quietTurn(true);
+  }
+  // the big "say खाता वाणी" banner: on while hands-free is waiting for the name
+  function showWake() {
+    const b = $("#wakeBanner");
+    if (!b) return;
+    b.hidden = !(S.loop && wakeOn() && !inSession() && !(S.awake > 0));
   }
   // ---------------------------------------------------------------- continuous listening
   // One tap starts it: listen -> reply -> listen again. It pauses by itself after ~30 s of silence
@@ -419,10 +491,18 @@
   function pauseLoop(note) {
     if (!S.loop) return;
     S.loop = false;
+    showWake();
     if (note) toast(t("loop_paused"));
     setMic(S.listening ? "listening" : "idle");
   }
-  function quietTurn() {
+  function quietTurn(ignored) {
+    showWake();
+    if (wakeOn()) {
+      if (!ignored && S.awake > 0) S.awake -= 1;           // the answer window closes after a quiet turn
+      if (Date.now() - (S.lastWake || 0) > WAKE_SLEEP_MS) { S.awake = 0; pauseLoop(); toast(t("wake_sleep")); return; }
+      setMic("idle");
+      return setTimeout(() => { if (S.loop && !S.busy && !S.speaking) startListening(); }, 300);
+    }
     S.silent += 1;
     if (S.silent >= QUIET_TURNS) { pauseLoop(true); return; }
     setTimeout(() => { if (S.loop && !S.busy && !S.speaking) startListening(); }, 300);
@@ -468,6 +548,7 @@
 
   // ---------------------------------------------------------------- speech out
   function stopSpeaking() {
+    S.speechGen = (S.speechGen || 0) + 1;            // ends a sentence-by-sentence reply too
     try { window.speechSynthesis && speechSynthesis.cancel(); } catch { /* */ }
     if (S.audio) { S.audio.pause(); S.audio = null; }
     if (S.speaking) { S.speaking = false; setMic("idle"); }
@@ -524,7 +605,9 @@
   const forVoice = (txt, lang) => String(txt || "").replace(/\bupi\b/gi, UPI_SAY[lang] || UPI_SAY.hi).replace(/[\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\u200D\uFE0F\u2713\u2717\u2714\u2718]/gu, "")
     .replace(/\s+([।.,!?])/g, "$1").replace(/\s{2,}/g, " ").trim();
   // signs are for the eye: "+10 → 16" would come out as "jod das ... "
-  const voiceText = (txt, lang) => sayNumbers(forVoice(txt, lang).replace(/\s*[→➜]\s*/g, ", ").replace(/(^|\s)\+(?=\d)/g, "$1"), lang);
+  const NUMBER_WORD = { hi: "नंबर", mr: "नंबर", ta: "எண்", bn: "নম্বর", en: "number" };
+  const voiceText = (txt, lang) => sayNumbers(forVoice(txt, lang).replace(/\s*[→➜]\s*/g, ", ").replace(/(^|\s)\+(?=\d)/g, "$1")
+    .replace(/\s*=\s*/g, ", ").replace(/#\s*(\d)/g, (m, d) => `${NUMBER_WORD[lang] || NUMBER_WORD.hi} ${d}`).replace(/#/g, ""), lang);
   function speak(reply) {
     if (reply && reply.speak) reply = { ...reply, speak: voiceText(reply.speak, reply.lang) };
     if (!S.speakOn || !reply || !reply.speak) return Promise.resolve();
@@ -542,25 +625,40 @@
     }
     return browserSpeak(reply).then(done);
   }
+  // Chrome stops a single utterance after ~15 s, so a long reply (the closing summary) is spoken sentence by
+  // sentence. stopSpeaking() ends the whole chain.
+  function speechChunks(text) {
+    const parts = String(text).match(/[^।.!?]+[।.!?]*\s*/g) || [String(text)];
+    const out = [];
+    for (const p of parts) {
+      const last = out[out.length - 1];
+      if (last && (last + p).length <= 160) out[out.length - 1] = last + p; else out.push(p);
+    }
+    return out.map((x) => x.trim()).filter(Boolean);
+  }
   function browserSpeak(reply) {
-    return new Promise((resolve) => {
-      if (!window.speechSynthesis) return resolve();
-      const u = new SpeechSynthesisUtterance(reply.speak);
-      const bcp = LANG_BCP[reply.lang] || "hi-IN";
+    if (!window.speechSynthesis) return Promise.resolve();
+    const bcp = LANG_BCP[reply.lang] || "hi-IN";
+    const v = findVoice(bcp);
+    if (!v && S.voices.length) {
+      // no voice for this language on this device: stay silent rather than read it in another language
+      warnNoVoice(reply.lang);
+      return Promise.resolve();
+    }
+    const gen = (S.speechGen = (S.speechGen || 0) + 1);
+    const one = (text) => new Promise((resolve) => {
+      if (gen !== S.speechGen) return resolve();
+      const u = new SpeechSynthesisUtterance(text);
       u.lang = bcp; u.rate = 1.0;
-      const v = findVoice(bcp);
       if (v) u.voice = v;
-      else if (S.voices.length) {
-        // no voice for this language on this device: stay silent rather than read it in another language
-        warnNoVoice(reply.lang);
-        return resolve();
-      }
       let finished = false;
       const fin = () => { if (!finished) { finished = true; resolve(); } };
       u.onend = fin; u.onerror = fin;
-      setTimeout(fin, Math.min(20000, 1500 + reply.speak.length * 90)); // Chrome sometimes never fires onend
+      setTimeout(fin, 2500 + text.length * 110);   // Chrome sometimes never fires onend
       speechSynthesis.speak(u);
     });
+    return speechChunks(reply.speak).reduce((chain, part) => chain.then(() => (gen === S.speechGen ? one(part) : null)),
+      Promise.resolve());
   }
 
   function loadVoices() {
@@ -579,7 +677,7 @@
     if (S.features.server_tts || warned.has(lang) || !S.voices.length) return;
     warned.add(lang);
     const L = LANGS.find((x) => x.code === lang);
-    toast(t("no_voice", { lang: L ? L.native : lang }));
+    addMsg("sys", "🔇 " + t("no_voice", { lang: L ? L.native : lang }));
   }
   if (window.speechSynthesis) speechSynthesis.addEventListener?.("voiceschanged", loadVoices);
 
@@ -602,7 +700,8 @@
         ${L.beta ? `<span class="tag">beta</span>` : ""}
         ${L.ready ? "" : `<span class="tag">coming soon</span>`}</button>`).join("");
     // each card speaks for itself; the note is in the shop's current language (Hindi + English on first run)
-    $("#langSheet .lang-sub").textContent = S.lang ? t("lang_sub") : `${I18N.hi.lang_sub} · ${I18N.en.lang_sub}`;
+    // first visit: plain English, like the login page; each language button shows its own name
+    $("#langSheet .lang-sub").textContent = S.lang ? t("lang_sub") : I18N.en.lang_sub;
     $("#langGrid").querySelectorAll(".lang-card:not([disabled])").forEach((b) =>
       b.addEventListener("click", () => chooseLanguage(b.dataset.code)));
     $("#langClose").hidden = !!firstRun;
@@ -615,7 +714,7 @@
     const changed = code !== S.lang;
     S.lang = code;
     store.set("bk_lang", code);
-    if (changed) api("/api/me", { method: "PATCH", body: JSON.stringify({ lang: code }) }).catch(() => {});
+    if (changed && !(S.shop && S.shop.is_demo)) api("/api/me", { method: "PATCH", body: JSON.stringify({ lang: code }) }).catch(() => {});
     $("#langSheet").close();
     if ($("#settingsSheet").open) $("#settingsSheet").close();
     stopListening(); stopSpeaking();
@@ -642,7 +741,7 @@
     m.classList.remove("listening", "busy", "speaking");
     if (mode !== "idle") m.classList.add(mode);
     m.classList.toggle("looping", !!S.loop);
-    $("#micHint").textContent = (S.loop && mode === "listening") ? t("loop_on") : ({
+    $("#micHint").textContent = (S.loop && mode === "listening") ? (wakeOn() && !(S.awake > 0) ? t("wake_wait") : t("loop_on")) : ({
       idle: t("mic_idle"), listening: t("mic_listening"), busy: t("mic_busy"), speaking: t("mic_speaking"),
     }[mode] || "");
   }
@@ -657,8 +756,14 @@
     if (S.rec) { try { S.rec.stop(); } catch { /* */ } }
     if (S.media && S.media.state === "recording") S.media.stop();
   }
-  function browserListen() {
+  // after a pause, how long to wait for the rest of the sentence (only while a sentence is being heard)
+  const graceMs = () => (S.grace ? 0 : 1);
+  function browserListen(grace) {
     const rec = new SR();
+    S.grace = !!grace;
+    if (grace) {   // the follow-up listen: give up quietly if nothing more comes in ~1.5 s
+      setTimeout(() => { if (S.rec === rec && !rec._got) try { rec.stop(); } catch { /* */ } }, 1500);
+    }
     S.rec = rec; S.listening = true; setMic("listening");
     rec.lang = speechLang(); rec.interimResults = true; rec.maxAlternatives = 1; rec.continuous = false;
     let finalText = "", errored = false;
@@ -668,7 +773,8 @@
         const r = ev.results[i];
         if (r.isFinal) finalText += r[0].transcript; else interim += r[0].transcript;
       }
-      $("#live").textContent = (finalText + " " + interim).trim();
+      if ((finalText + interim).trim()) rec._got = true;
+      $("#live").textContent = ((S.heard ? S.heard + " " : "") + finalText + " " + interim).trim();
     };
     rec.onerror = (ev) => {
       if (ev.error === "not-allowed" || ev.error === "service-not-allowed") { errored = true; toast(t("mic_perm")); }
@@ -677,10 +783,18 @@
     };
     rec.onend = () => {
       S.listening = false; S.rec = null; setMic("idle"); $("#live").textContent = "";
-      if (errored) { pauseLoop(); return; }
+      if (errored) { S.heard = ""; pauseLoop(); return; }
       const said = finalText.trim();
-      if (!said && S.loop) return quietTurn();       // nothing said: listen again quietly
-      send(said, { noAuto: !said });
+      // a phone stops at the first small pause: keep what was heard and listen once more briefly,
+      // so "galle mein ... 2000 hai" arrives as one sentence, not as "galle" and then "2000"
+      if (said && graceMs()) {
+        S.heard = (S.heard ? S.heard + " " : "") + said;
+        return browserListen(true);
+      }
+      const all = ((S.heard || "") + " " + said).trim();
+      S.heard = "";
+      if (!all && S.loop) return quietTurn();       // nothing said: listen again quietly
+      deliver(all);
     };
     try { rec.start(); } catch { S.listening = false; setMic("idle"); }
   }
@@ -723,7 +837,8 @@
       try {
         const r = await api("/api/stt", { method: "POST", body: fd });
         setMic("idle");
-        send(r.transcript || "");
+        if (!r.transcript && S.loop) return quietTurn();
+        deliver(r.transcript || "");
       } catch (e) {
         setMic("idle");
         toast(t("stt_fallback"));
@@ -1481,7 +1596,13 @@
   $("#mic").addEventListener("click", () => {
     if (S.speaking) { stopSpeaking(); return startListening(); }
     if (S.listening) { pauseLoop(); return stopListening(); }     // a tap while listening pauses everything
-    if (S.always) { S.loop = true; S.silent = 0; }
+    if (S.always) {
+      const first = !S.loop;
+      S.loop = true; S.silent = 0; S.awake = ANSWER_WINDOW + 1; S.lastWake = Date.now();
+      if (first && !S.wakeIntro) {                   // once: tell how hands-free works
+        S.wakeIntro = true; addMsg("sys", "👂 " + t("wake_intro"));
+      }
+    }
     startListening();
   });
   $("#typeIn").addEventListener("focus", () => { if (S.loop || S.listening) { pauseLoop(); stopListening(); } });
@@ -1635,7 +1756,7 @@
     // let "दुकान बंद। आज का हिसाब सेव है। कल मिलते हैं" finish before the lock or the login page
     const started = Date.now();
     await new Promise((res) => setTimeout(res, 600));             // speech starts just after this action
-    while (S.speaking && Date.now() - started < 15000) await new Promise((res) => setTimeout(res, 200));
+    while (S.speaking && Date.now() - started < 60000) await new Promise((res) => setTimeout(res, 200));
     await new Promise((res) => setTimeout(res, Math.max(400, 1800 - (Date.now() - started))));
     closingNow = false;
     if (r.d.result === "locked") showLock();
@@ -1698,7 +1819,8 @@
       renderProfile();
       if (!h.demo_mode || !me.is_demo) $("#resetDemo").hidden = true;   // only the demo shop can be reset
       // the shop's saved language decides: this phone may still hold another shop's choice
-      if (me.lang && me.lang !== S.lang) { S.lang = me.lang; store.set("bk_lang", me.lang); applyI18n(); }
+      // (not for the shared demo shop: every visitor picks their own language there)
+      if (me.lang && me.lang !== S.lang && !me.is_demo) { S.lang = me.lang; store.set("bk_lang", me.lang); applyI18n(); }
     } catch (e) { if (e.message !== "login required") toast(t("no_connect")); }
     renderEngine();
     try { S.pin = await api("/api/pin/status"); } catch { /* */ }

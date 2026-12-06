@@ -134,3 +134,9 @@ def test_a_stray_word_after_bikri_asks_for_total_sales(q):
 ])
 def test_galle_heard_as_gale(heard, fixed):
     assert fix_stt(heard) == fixed
+
+
+@pytest.mark.parametrize("heard,fixed", [("मैगी आर्ट पैकेट 112", "मैगी आठ पैकेट 112"), ("रमेश ने आर्ट सौ दिए", "रमेश ने आठ सौ दिए"),
+                                         ("art gallery", "art gallery"), ("आर्ट", "आर्ट")])
+def test_aath_heard_as_art(heard, fixed):
+    assert fix_stt(heard) == fixed

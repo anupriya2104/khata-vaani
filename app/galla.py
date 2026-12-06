@@ -20,7 +20,8 @@ from .billing import CASH_WORDS, UPI_WORDS
 from .numbers import parse_numbers
 from .textnorm import normalize
 
-GALLA_WORDS = L._n(["galla", "galle", "gala", "galaa", "galley", "गल्ला", "गल्ले", "गल्ले", "गला", "drawer", "kallaa",
+GALLA_WORDS = L._n(["galla", "galle", "gala", "galaa", "galley", "gale", "galay", "galle", "gallay", "gallaa", "गले", "गल्लें",
+                    "गल्ल्यात", "गल्ल्यात", "गल्ला", "गल्ला", "गल्ले", "गल्ले", "गला", "drawer", "kallaa",
                     "kalla", "கல்லா", "ক্যাশবাক্স", "ক্যাশবাক্সে", "গল্লা", "cashbox"])
 OPEN_WORDS = L._n(["shuru", "start", "opening", "subah", "sawere", "savere", "khola", "kholte", "शुरू", "सुबह", "सवेरे",
                    "सकाळी", "सुरुवात", "காலை", "ஆரம்பம்", "সকালে", "শুরু"])
