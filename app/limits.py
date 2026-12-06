@@ -13,11 +13,42 @@ from __future__ import annotations
 from datetime import date
 
 from . import dates, ledger
+from .textnorm import normalize
 from . import lexicon as L
 
 _n = L._n
-LIMIT_WORDS = _n(["limit", "लिमिट", "लिमीट", "सीमा", "हद", "had", "seema", "maryada", "मर्यादा", "লিমিট", "সীমা",
-                  "லிமிட்", "வரம்பு", "credit limit"])
+LIMIT_WORDS = _n(["limit", "लिमिट", "लिमीट", "maryada", "मर्यादा", "লিমিট", "லிமிட்", "வரம்பு", "credit limit"])
+# "सीमा"/"seema" is also a common name, "हद" is "हद हो गई": these mean limit only right after
+# की/ki/का/के or a Marathi/Bengali possessive ("रमेश की सीमा 1000", "रमेशची सीमा", "রমেশের সীমা").
+# English "had" is never a limit word ("Anup had taken 200").
+MAYBE_LIMIT = _n(["सीमा", "seema", "sima", "हद", "সীমা"])
+OF = _n(["की", "का", "के", "ki", "ka", "ke", "kee", "of"])
+_OF_ENDS = ("ची", "चा", "चे", "ের", "র")
+
+
+# An udhaar / jama word means the sentence is an entry, even if it also says "limit"
+# ("Ramesh ko 100 udhaar, limit 500" saves the udhaar). "उधार लिमिट" / "credit limit" and
+# "limit likho" / "limit hata de" are still limit talk, so those words don't count.
+ENTRY_CUES = (L.GIVEN_WORDS | L.RECEIVED_VERBS) - _n([
+    "de", "दे", "di", "दी", "dia", "do", "khata", "khate", "khaate", "khaata", "खाता", "खाते",
+    "likh", "likho", "likhna", "likhdo", "likhiye", "लिख", "लिखो", "लिखिए", "लिखना", "लिखें"])
+
+
+def said(text: str) -> bool:
+    """Is this sentence about a credit limit? ("Ramesh ki limit 1000", "रमेश की सीमा 1000")"""
+    toks = normalize(text).split()
+    at = [i for i, t in enumerate(toks)
+          if t in LIMIT_WORDS or (t in MAYBE_LIMIT and i > 0
+                                  and (toks[i - 1] in OF or toks[i - 1].endswith(_OF_ENDS)))]
+    if not at:
+        return False
+    near = {j for i in at for j in (i - 1, i - 2)}      # "उधार लिमिट", "udhaar ki limit"
+    for j, t in enumerate(toks):
+        if t in ENTRY_CUES and (j not in near or any(x.isdigit() for x in toks[:j])):
+            return False                                # "Ramesh ko 100 udhaar, limit 500"
+    return True
+
+
 REMOVE = L.REMOVE_WORDS | _n(["no", "नहीं", "नही", "बिना", "without", "खत्म", "khatam", "हटा", "remove", "नको", "বাদ",
                               "வேண்டாம்"])
 BUCKETS = ((30, "30"), (15, "15"), (7, "7"))
@@ -109,3 +140,15 @@ def bucket(days: int | None) -> str:
         if days is not None and days >= n:
             return name
     return "new"
+
+
+def strip_limit_tail(text: str) -> str | None:
+    """"Ramesh ko 100 udhaar, limit 500" -> "Ramesh ko 100 udhaar" (the entry is kept, the limit
+    words are dropped: a limit is set with its own sentence). None when there is nothing to drop."""
+    words = text.split()
+    for i, w in enumerate(words):
+        if normalize(w).strip() in LIMIT_WORDS:
+            rest = [x for x in words[i + 1:] if not normalize(x).strip().replace(" ", "").isdigit()]
+            kept = " ".join(words[:i] + rest).strip(" ,;।")
+            return kept or None
+    return None

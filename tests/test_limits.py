@@ -187,3 +187,68 @@ def test_limit_for_a_name_not_in_the_khata_says_so():
     assert "मोहन" in r["reply"]["text"] and "नहीं मिला" in r["reply"]["text"]
     assert not r.get("changed") and limits.all_map() == {}
     assert "किसकी" in talk("लिमिट 500")["reply"]["text"]     # no name at all: still asks whose
+
+
+# "सीमा"/"seema" is also a name, "had" is English grammar: neither may start a limit by itself
+@pytest.mark.parametrize("lang,say", [("hi", "सीमा को 200 उधार"), ("hi", "Seema ko 200 udhaar"),
+                                      ("en", "Anup had taken 200 on credit")])
+def test_name_seema_and_english_had_are_not_limits(lang, say):
+    r = talk(say, lang=lang)
+    assert r["state"] != "limit_confirm" and "limit" not in r["reply"]["text"].lower()
+    assert "लिमिट" not in r["reply"]["text"] and limits.all_map() == {}
+
+
+@pytest.mark.parametrize("lang,say", [("hi", "रमेश की सीमा 1000"), ("hi", "Ramesh ki seema 1000"),
+                                      ("mr", "रमेशची सीमा 1000"), ("bn", "রমেশের সীমা 1000")])
+def test_seema_after_ki_is_still_a_limit(lang, say):
+    r = talk(say, lang=lang)
+    assert r["state"] == "limit_confirm" and "1,000" in r["reply"]["text"]
+
+
+def test_customer_named_seema_gets_udhaar_and_a_limit():
+    talk("सीमा को 200 उधार", "हाँ")
+    sid = cid("सीमा")
+    assert talk("सीमा को 100 उधार")["state"] != "limit_confirm"
+    talk("हाँ")
+    assert talk("सीमा की लिमिट 500", "हाँ")["changed"] and limits.get(sid) == 500
+
+
+@pytest.mark.parametrize("say", ["Seema ne 100 jama kiye", "सीमा का कितना बाकी है?", "Ramesh had paid 100"])
+def test_seema_and_had_in_other_sentences_skip_the_limit_flow(say):
+    r = talk(say, lang="en" if "had" in say else "hi")
+    assert r["state"] != "limit_confirm" and limits.all_map() == {}
+
+
+def test_udhaar_with_limit_in_the_same_sentence_saves_the_udhaar():
+    r = talk("Ramesh ko 100 udhaar, limit 500")
+    assert r["state"] != "limit_confirm" and "100" in r["reply"]["text"]
+    assert talk("haan")["changed"] and limits.all_map() == {}
+
+
+@pytest.mark.parametrize("say", ["रमेश की उधार लिमिट 1000", "Ramesh credit limit 1000", "Ramesh ki limit 1000 likho",
+                                 "Ramesh ki udhaar ki limit 1000"])
+def test_udhaar_limit_wording_is_still_a_limit(say):
+    assert talk(say, lang="en" if "credit" in say else "hi")["state"] == "limit_confirm"
+
+
+def test_nahi_with_a_new_amount_changes_the_limit():
+    talk("Ramesh ki limit 1000")
+    r = talk("nahi, 1500")
+    assert r["state"] == "limit_confirm" and "1,500" in r["reply"]["text"]
+    talk("haan")
+    assert limits.get(cid("Ramesh")) == 1500
+
+
+def test_a_limit_sentence_is_not_a_correction_to_a_pending_entry():
+    talk("Ramesh ne 100 diye", "nahi")                  # entry waiting: "what should I change?"
+    bal = ledger.balance(cid("Ramesh"))
+    r = talk("Ramesh ki limit 1000")
+    assert r["state"] != "limit_confirm" and not r.get("changed")
+    assert ledger.balance(cid("Ramesh")) == bal and limits.all_map() == {}
+    talk("radd karo")
+    assert talk("Ramesh ki limit 1000")["state"] == "limit_confirm"
+
+
+def test_a_limit_sentence_after_the_receipt_offer_starts_the_limit():
+    talk("Ramesh ko 50 udhaar", "haan")                 # now offering a WhatsApp receipt
+    assert talk("Ramesh ki limit 1000")["state"] == "limit_confirm"

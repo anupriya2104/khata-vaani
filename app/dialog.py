@@ -485,6 +485,14 @@ def _handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str |
         return _vaada_state(sess, p, text, lang, customers)
     if state == "limit_confirm":
         return _on_limit_confirm(sess, p, lang)
+    if state != "idle" and limits.said(text):
+        # "Ramesh ki limit 1000" is never a correction to a half-done entry ("1000 received"): ask about
+        # the entry first; after a receipt / reminder offer it simply starts the limit
+        if state in ("confirm", "ask_field", "choose_customer") and sess.pending:
+            return _advance(sess, lang, p, prefix=render("answer_first", lang))
+        if state in ("offer_receipt", "offer_remind", "confirm_phone"):
+            _clear(sess)
+            return _limit_idle(sess, p, text, lang, customers)
     if state == "idle" and p.intent in ("promise", "promise_query", "promise_cancel"):
         return _vaada_idle(sess, p, text, lang, customers)
     if state != "idle" and closing.is_close_request(text) and p.amount is None:
@@ -2076,8 +2084,11 @@ def handle_parsed(sess: Session, p: Parsed, text: str, lang: str, customers: lis
     something new): a promise, the counter (bill / stock), several entries, or one entry."""
     if p.intent in ("promise", "promise_query", "promise_cancel"):
         return _vaada_idle(sess, p, text, lang, customers)
-    if set(normalize(text).split()) & limits.LIMIT_WORDS:
+    if limits.said(text):
         return _limit_idle(sess, p, text, lang, customers)
+    kept = limits.strip_limit_tail(text)
+    if kept and kept != text:                   # an entry that also says "limit 500": keep the entry
+        text, p = kept, parse(kept, customers)
     # khata se poochho: "is hafte kitna udhaar gaya?", "aaj kitna kharcha hua?" -- a question is answered
     # before the galla (which would take "kharcha" as a new expense) and before billing ("kitni cheeni biki?")
     asked = poochho.ask(text, customers, lang)
@@ -2237,10 +2248,10 @@ def _on_limit_confirm(sess: Session, p: Parsed, lang: str) -> dict:
         if bal > lim["limit"]:
             r = join(r, render("limit_over_now", lang, bal=Money(bal)))
         return _resp(sess, r, parsed=p, changed=True)
+    if p.amount:                                       # "nahi, 1500": a new amount, before "nahi" cancels
+        lim["limit"] = p.amount
+        return _resp(sess, render("limit_ask_set", lang, name=lim["label"], limit=Money(p.amount)), parsed=p)
     if p.no or p.cancel:
         _clear(sess)
         return _resp(sess, render("limit_not_saved", lang), parsed=p)
-    if p.amount:                                       # "nahi, 1500": a new amount
-        lim["limit"] = p.amount
-        return _resp(sess, render("limit_ask_set", lang, name=lim["label"], limit=Money(p.amount)), parsed=p)
     return _resp(sess, render("retry", lang), parsed=p)
