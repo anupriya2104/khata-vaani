@@ -437,6 +437,9 @@ STT_RULES = [
     # "200 का उधर": उधर (there) is उधार (credit) next to an amount or before "लिखो / दिया"
     (re.compile("(" + _MONEYISH + r") उधर" + _E), r"\1 उधार"),
     (re.compile(_B + r"उधर(?= (?:लिखो|लिख|लिखिए|दिया|दिए|दे|देना|बाकी|खाते|में|पर)" + _E + ")"), "उधार"),
+    # "मैगी आठ पैकेट" heard as "आर्ट" / "art": next to a count word or an amount it is आठ (eight)
+    (re.compile(_B + r"(?:आर्ट|आर्ट्स|art|arth)(?= (?:पैकेट|पैकेट्स|पेकेट|पीस|किलो|kilo|kg|लीटर|डिब्बा|डिब्बे|बोतल|"
+                r"packet|packets|piece|pieces|सौ|हज़ार|हजार|रुपये|रुपए|का|के|की|को)" + _E + ")", re.I), "आठ"),
 ]
 
 
