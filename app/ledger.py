@@ -849,6 +849,29 @@ def add_stock(pid: int, qty: float, cost: float | None = None, note: str | None 
     return {"move_id": mid, "product": get_product(pid)}
 
 
+DAMAGE_REASONS = ("spoiled", "expired", "broken", "rats")
+
+
+def record_damage(pid: int, qty: float, reason: str = "spoiled", said: str | None = None) -> dict:
+    """Goods lost (spoiled, expired, broken, eaten by rats): a stock correction with the reason kept in the note
+    as 'damage:<reason>|<what was said>'. It is not a sale and not an expense."""
+    if reason not in DAMAGE_REASONS:
+        reason = "spoiled"
+    if not qty or qty <= 0:
+        raise ValueError("quantity must be positive")
+    return add_stock(pid, -abs(float(qty)), kind="adjust", note=f"damage:{reason}|{(said or '')[:180]}")
+
+
+def move_reason(note: str | None) -> str | None:
+    """'damage:expired|...' -> 'expired'; 'count' -> 'count'; anything else -> None"""
+    if not note:
+        return None
+    if note.startswith("damage:"):
+        r = note[7:].split("|", 1)[0]
+        return r if r in DAMAGE_REASONS else "spoiled"
+    return "count" if note == "count" else None
+
+
 def sell_for_entry(pid: int, qty: float, entry_id: int) -> None:
     """A khata entry for a catalogue item also takes the goods out of stock."""
     if not get_product(pid):
@@ -859,13 +882,25 @@ def sell_for_entry(pid: int, qty: float, entry_id: int) -> None:
 
 
 def stock_moves(pid: int | None = None, limit: int = 100) -> list[dict]:
-    q = ("SELECT m.*, p.name AS product_name FROM stock_moves m JOIN products p ON p.id = m.product_id"
-         " WHERE m.shop_id = ?")
+    """Newest first. For one product each move also carries 'after' (stock right after it), 'reason' (for a
+    correction: spoiled / expired / broken / rats / count) and 'undone' (a later move reversed it)."""
+    q = ("SELECT m.*, p.name AS product_name, (SELECT r.id FROM stock_moves r WHERE r.reverses_id = m.id) AS undone_by"
+         " FROM stock_moves m JOIN products p ON p.id = m.product_id WHERE m.shop_id = ?")
     args: tuple = (shop_id(),)
     if pid is not None:
         q += " AND m.product_id = ?"
         args += (pid,)
-    return [dict(r) for r in _all(q + " ORDER BY m.id DESC LIMIT ?", args + (limit,))]
+    rows = [dict(r) for r in _all(q + " ORDER BY m.id DESC LIMIT ?", args + (limit,))]
+    if pid is not None:
+        running = stock_of(pid)
+        for r in rows:                      # walk back from today's stock
+            r["after"] = round(running, 3)
+            running -= r["qty"]
+    for r in rows:
+        r["reason"] = move_reason(r.get("note"))
+        r["cost"] = r["cost_paise"] / 100 if r.get("cost_paise") else None
+        r["undone"] = bool(r.pop("undone_by", None))
+    return rows
 
 
 # ----------------------------------------------------------------- bills

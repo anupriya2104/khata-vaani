@@ -518,6 +518,23 @@ def product_stock(pid: int, body: StockIn) -> dict:
         raise HTTPException(404 if "no such" in str(e) else 422, str(e))
 
 
+class DamageIn(BaseModel):
+    qty: float = Field(gt=0, lt=1_000_000)
+    reason: str = Field(default="spoiled", max_length=20)
+
+
+@app.post("/api/products/{pid}/damage")
+def product_damage(pid: int, body: DamageIn) -> dict:
+    """Spoiled / expired / broken / eaten by rats: out of stock, reason kept (not a sale, not an expense)."""
+    prod = ledger.get_product(pid)
+    if not prod:
+        raise HTTPException(404, "product not found")
+    qty = min(body.qty, max(prod["stock"], 0)) if prod.get("counted") else body.qty
+    if qty <= 0:
+        raise HTTPException(422, "nothing in stock")
+    return ledger.record_damage(pid, qty, body.reason, "form")
+
+
 @app.get("/api/products/{pid}/moves")
 def product_moves(pid: int) -> list[dict]:
     return ledger.stock_moves(pid, 100)

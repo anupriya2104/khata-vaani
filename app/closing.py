@@ -334,7 +334,8 @@ def transactions(day: str | None = None) -> list[dict]:
                                             "amount": m["cost_paise"] / 100 if m["cost_paise"] else None,
                                             "linked": True}],
                     "amount": m["cost_paise"] / 100 if m["cost_paise"] else None, "method": None,
-                    "note": m["note"], "cancelled": bool(m["reversed_by"]), "id": f"m{m['id']}"})
+                    "note": None if ledger.move_reason(m["note"]) else m["note"], "reason": ledger.move_reason(m["note"]),
+                    "cancelled": bool(m["reversed_by"]), "id": f"m{m['id']}"})
     for r in out:
         r["time"] = r["at"][11:16]
     return sorted(out, key=lambda r: r["at"])

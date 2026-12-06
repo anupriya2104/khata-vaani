@@ -724,6 +724,31 @@ T.update({
         "bn": "এই নামে {n}টি খাতা আছে। পরিচয় সহ বলুন, যেমন '{example}-এর নম্বর…'।",
     },
 })
+# Damaged / expired goods taken out of stock ("2 doodh kharab ho gaye")
+T.update({
+    "damage_confirm": {
+        "hi": "खराब माल: {lines}। स्टॉक से हटा दूँ? 'हाँ' बोलिए।", "en": "Damaged goods: {lines}. Take them out of stock? Say 'yes'.",
+        "ta": "சேதமான பொருள்: {lines}. ஸ்டாக்கிலிருந்து நீக்கட்டுமா? 'ஆமாம்' சொல்லுங்க.",
+        "mr": "खराब माल: {lines}. स्टॉकमधून काढू? 'हो' म्हणा.", "bn": "নষ্ট মাল: {lines}। স্টক থেকে বাদ দেব? 'হ্যাঁ' বলুন।",
+    },
+    "damage_saved": {
+        "hi": "स्टॉक से हटा दिया। {lines}।", "en": "Taken out of stock. {lines}.", "ta": "ஸ்டாக்கிலிருந்து நீக்கினேன். {lines}.",
+        "mr": "स्टॉकमधून काढले. {lines}.", "bn": "স্টক থেকে বাদ দিলাম। {lines}।",
+    },
+    "damage_need_qty": {
+        "hi": "{name} कितने खराब हुए? जैसे '{name} 2 पैकेट खराब'।", "en": "How many {name} were damaged? Like '{name} 2 packets damaged'.",
+        "ta": "{name} எத்தனை சேதம்? '{name} 2 பாக்கெட் கெட்டுப்போச்சு' போல.", "mr": "{name} किती खराब झाले? जसे '{name} 2 पाकीट खराब'.",
+        "bn": "{name} কতগুলো নষ্ট হল? যেমন '{name} 2 প্যাকেট নষ্ট'।",
+    },
+    "damage_only": {
+        "hi": " (स्टॉक में सिर्फ़ {left} था, उतना ही हटेगा)", "en": " (only {left} was in stock, so only that is removed)",
+        "ta": " (ஸ்டாக்கில் {left} மட்டுமே இருந்தது)", "mr": " (स्टॉकमध्ये फक्त {left} होते)", "bn": " (স্টকে মাত্র {left} ছিল)",
+    },
+    "dmg_spoiled": {"hi": "खराब", "en": "spoiled", "ta": "கெட்டுப்போனது", "mr": "खराब", "bn": "নষ্ট"},
+    "dmg_expired": {"hi": "एक्सपायर", "en": "expired", "ta": "காலாவதி", "mr": "एक्सपायर", "bn": "মেয়াদ শেষ"},
+    "dmg_broken": {"hi": "टूटा/फूटा", "en": "broken", "ta": "உடைந்தது", "mr": "फुटले", "bn": "ভাঙা"},
+    "dmg_rats": {"hi": "चूहों ने काटा", "en": "eaten by rats", "ta": "எலி கடித்தது", "mr": "उंदराने कुरतडले", "bn": "ইঁদুরে কেটেছে"},
+})
 FALLBACK = {"mr": "hi", "ta": "en", "bn": "en", "hi": "en", "en": "hi"}
 
 # Khata se poochho (app/poochho.py): answers to questions about the shop. {p} is the period ("इस हफ्ते").
