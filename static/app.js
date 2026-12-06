@@ -519,6 +519,7 @@
 
   // ---------------------------------------------------------------- speech out
   function stopSpeaking() {
+    S.speechGen = (S.speechGen || 0) + 1;            // ends a sentence-by-sentence reply too
     try { window.speechSynthesis && speechSynthesis.cancel(); } catch { /* */ }
     if (S.audio) { S.audio.pause(); S.audio = null; }
     if (S.speaking) { S.speaking = false; setMic("idle"); }
@@ -575,7 +576,9 @@
   const forVoice = (txt, lang) => String(txt || "").replace(/\bupi\b/gi, UPI_SAY[lang] || UPI_SAY.hi).replace(/[\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\u200D\uFE0F\u2713\u2717\u2714\u2718]/gu, "")
     .replace(/\s+([।.,!?])/g, "$1").replace(/\s{2,}/g, " ").trim();
   // signs are for the eye: "+10 → 16" would come out as "jod das ... "
-  const voiceText = (txt, lang) => sayNumbers(forVoice(txt, lang).replace(/\s*[→➜]\s*/g, ", ").replace(/(^|\s)\+(?=\d)/g, "$1"), lang);
+  const NUMBER_WORD = { hi: "नंबर", mr: "नंबर", ta: "எண்", bn: "নম্বর", en: "number" };
+  const voiceText = (txt, lang) => sayNumbers(forVoice(txt, lang).replace(/\s*[→➜]\s*/g, ", ").replace(/(^|\s)\+(?=\d)/g, "$1")
+    .replace(/\s*=\s*/g, ", ").replace(/#\s*(\d)/g, (m, d) => `${NUMBER_WORD[lang] || NUMBER_WORD.hi} ${d}`).replace(/#/g, ""), lang);
   function speak(reply) {
     if (reply && reply.speak) reply = { ...reply, speak: voiceText(reply.speak, reply.lang) };
     if (!S.speakOn || !reply || !reply.speak) return Promise.resolve();
@@ -593,25 +596,40 @@
     }
     return browserSpeak(reply).then(done);
   }
+  // Chrome stops a single utterance after ~15 s, so a long reply (the closing summary) is spoken sentence by
+  // sentence. stopSpeaking() ends the whole chain.
+  function speechChunks(text) {
+    const parts = String(text).match(/[^।.!?]+[।.!?]*\s*/g) || [String(text)];
+    const out = [];
+    for (const p of parts) {
+      const last = out[out.length - 1];
+      if (last && (last + p).length <= 160) out[out.length - 1] = last + p; else out.push(p);
+    }
+    return out.map((x) => x.trim()).filter(Boolean);
+  }
   function browserSpeak(reply) {
-    return new Promise((resolve) => {
-      if (!window.speechSynthesis) return resolve();
-      const u = new SpeechSynthesisUtterance(reply.speak);
-      const bcp = LANG_BCP[reply.lang] || "hi-IN";
+    if (!window.speechSynthesis) return Promise.resolve();
+    const bcp = LANG_BCP[reply.lang] || "hi-IN";
+    const v = findVoice(bcp);
+    if (!v && S.voices.length) {
+      // no voice for this language on this device: stay silent rather than read it in another language
+      warnNoVoice(reply.lang);
+      return Promise.resolve();
+    }
+    const gen = (S.speechGen = (S.speechGen || 0) + 1);
+    const one = (text) => new Promise((resolve) => {
+      if (gen !== S.speechGen) return resolve();
+      const u = new SpeechSynthesisUtterance(text);
       u.lang = bcp; u.rate = 1.0;
-      const v = findVoice(bcp);
       if (v) u.voice = v;
-      else if (S.voices.length) {
-        // no voice for this language on this device: stay silent rather than read it in another language
-        warnNoVoice(reply.lang);
-        return resolve();
-      }
       let finished = false;
       const fin = () => { if (!finished) { finished = true; resolve(); } };
       u.onend = fin; u.onerror = fin;
-      setTimeout(fin, Math.min(20000, 1500 + reply.speak.length * 90)); // Chrome sometimes never fires onend
+      setTimeout(fin, 2500 + text.length * 110);   // Chrome sometimes never fires onend
       speechSynthesis.speak(u);
     });
+    return speechChunks(reply.speak).reduce((chain, part) => chain.then(() => (gen === S.speechGen ? one(part) : null)),
+      Promise.resolve());
   }
 
   function loadVoices() {
@@ -630,7 +648,7 @@
     if (S.features.server_tts || warned.has(lang) || !S.voices.length) return;
     warned.add(lang);
     const L = LANGS.find((x) => x.code === lang);
-    toast(t("no_voice", { lang: L ? L.native : lang }));
+    addMsg("sys", "🔇 " + t("no_voice", { lang: L ? L.native : lang }));
   }
   if (window.speechSynthesis) speechSynthesis.addEventListener?.("voiceschanged", loadVoices);
 
@@ -1703,7 +1721,7 @@
     // let "दुकान बंद। आज का हिसाब सेव है। कल मिलते हैं" finish before the lock or the login page
     const started = Date.now();
     await new Promise((res) => setTimeout(res, 600));             // speech starts just after this action
-    while (S.speaking && Date.now() - started < 15000) await new Promise((res) => setTimeout(res, 200));
+    while (S.speaking && Date.now() - started < 60000) await new Promise((res) => setTimeout(res, 200));
     await new Promise((res) => setTimeout(res, Math.max(400, 1800 - (Date.now() - started))));
     closingNow = false;
     if (r.d.result === "locked") showLock();
