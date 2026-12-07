@@ -12,6 +12,7 @@ window.BK_LANGS = [
 
 window.BK_I18N = {
   hi: {
+    wake_tag: "पहले 'खाता वाणी' बोलिए",
     wake_hint_s: "पहले 'खाता वाणी' बोलिए, फिर बताइए। जैसे: खाता वाणी, {s}।",
     tip_ok: "समझ गया",
     sms_btn: "📩 UPI SMS", sms_hint: "बैंक/UPI का SMS कॉपी करके यहाँ पेस्ट करें, ऐप ग्राहक ढूँढकर जमा लिख देगा।",
@@ -93,6 +94,7 @@ window.BK_I18N = {
     bill_voided: "बिल रद्द हुआ", say_price: "दाम बोलिए", say_qty: "कितने किलो/लीटर?", p_no_price: "दाम यहाँ नहीं रखा जाता — बिल बनाते समय बोलिए।", history: "हिसाब", mv_purchase: "आया", mv_sale: "बिका", mv_adjust: "गिनती सुधार", mv_reversal: "वापस",
   },
   en: {
+    wake_tag: "Say 'Khata Vaani' first",
     wake_hint_s: "Say 'Khata Vaani' first, then the work. Like: Khata Vaani, {s}.",
     tip_ok: "Got it",
     sms_btn: "📩 UPI SMS", sms_hint: "Copy the bank / UPI SMS and paste it in the box; the app finds the customer and writes the jama.",
@@ -174,6 +176,7 @@ window.BK_I18N = {
     bill_voided: "Bill cancelled", say_price: "say the price", say_qty: "how many kg / litres?", p_no_price: "Prices are not stored — say them while billing.", history: "History", mv_purchase: "arrived", mv_sale: "sold", mv_adjust: "count fixed", mv_reversal: "returned",
   },
   ta: {
+    wake_tag: "முதலில் 'காதா வாணி' சொல்லுங்கள்",
     wake_hint_s: "முதலில் 'காதா வாணி' சொல்லுங்கள், பிறகு வேலை. இப்படி: காதா வாணி, {s}.",
     tip_ok: "புரிந்தது",
     sms_btn: "📩 UPI SMS", sms_hint: "வங்கி/UPI SMS-ஐ நகலெடுத்து இங்கே ஒட்டுங்கள்.",
@@ -242,6 +245,7 @@ window.BK_I18N = {
     lang_set: "மொழி: தமிழ். இனி ஆப் தமிழில் கேட்கும், பேசும்.", beta: "பீட்டா", soon: "விரைவில்",
   },
   mr: {
+    wake_tag: "आधी 'खाता वाणी' म्हणा",
     wake_hint_s: "आधी 'खाता वाणी' म्हणा, मग काम सांगा. जसे: खाता वाणी, {s}.",
     tip_ok: "समजले",
     sms_btn: "📩 UPI SMS", sms_hint: "बँक/UPI चा SMS कॉपी करून इथे पेस्ट करा, ॲप ग्राहक शोधून जमा लिहील.",
@@ -384,6 +388,7 @@ window.BK_I18N = {
     soon: "लवकरच",
   },
   bn: {
+    wake_tag: "আগে 'খাতা বাণী' বলুন",
     wake_hint_s: "আগে 'খাতা বাণী' বলুন, তারপর কাজ। যেমন: খাতা বাণী, {s}।",
     tip_ok: "বুঝেছি",
     sms_btn: "📩 UPI SMS", sms_hint: "ব্যাংক/UPI-এর SMS কপি করে এখানে পেস্ট করুন।",

@@ -594,3 +594,13 @@ body:not([data-tab="talk"]) .dock:has(.mic.looping) .mic-hint {
   background: var(--card); border-radius: 12px; padding: 6px 10px; box-shadow: var(--shadow); color: var(--ink-2);
 }
 .dock { position: fixed; }
+
+/* heard in hands-free but not taken: faded bubble + what to say */
+.msg.heard-off { align-self: flex-end; display: flex; flex-direction: column; align-items: flex-end; gap: 6px;
+  background: transparent; padding: 0; max-width: 88%; }
+.heard-q { background: rgba(231,237,248,.55); color: var(--muted); border: 1.5px dashed rgba(29,39,64,.22);
+  border-radius: 14px 14px 4px 14px; padding: 7px 12px; font-style: italic; }
+.heard-q::before { content: "🔇"; font-style: normal; font-size: 12px; opacity: .6; margin-right: 6px; }
+.wake-tag { background: var(--haldi-soft); color: var(--binding); border-radius: 999px; padding: 4px 12px; font-size: 13px;
+  font-style: normal; box-shadow: 0 1px 0 rgba(122,31,18,.12); }
+.wake-tag b { font-weight: 800; }

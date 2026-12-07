@@ -109,6 +109,18 @@
     scrollBottom();
     return el;
   }
+  // something heard in hands-free that was not taken: a faded bubble of what was heard + what to say first
+  function addIgnored(heard) {
+    const el = document.createElement("div");
+    el.className = "msg heard-off";
+    const q = document.createElement("span"); q.className = "heard-q"; q.textContent = heard;
+    const tag = document.createElement("span"); tag.className = "wake-tag";
+    tag.innerHTML = `👂 ${esc(t("wake_tag")).replace(/'([^']+)'|‘([^’]+)’/, (m, a, b) => `<b>${a || b}</b>`)}`;
+    el.append(q, tag);
+    $("#chat").appendChild(el);
+    while ($("#chat").children.length > 30) $("#chat").firstChild.remove();
+    scrollBottom();
+  }
   function scrollBottom() {
     if (!$("#tab-talk").classList.contains("active")) return;
     requestAnimationFrame(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "smooth" }));
@@ -547,7 +559,7 @@
       return quietTurn(true);
     }
     // Sounds like work for the app: say how to say it, with their own words as the example.
-    addMsg("sys", "🔇 " + t("wake_ignored", { s: short }));
+    addIgnored(short);
     if (Date.now() - (S.hintAt || 0) > 15000) {
       S.hintAt = Date.now();
       return speak({ speak: t("wake_hint_s", { s: text.replace(/[।.!?]+$/u, "") }), lang: S.lang }).then(() => quietTurn(true));
