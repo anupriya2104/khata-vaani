@@ -12,6 +12,7 @@ window.BK_LANGS = [
 
 window.BK_I18N = {
   hi: {
+    sms_btn: "📩 UPI SMS", sms_hint: "बैंक/UPI का SMS कॉपी करके यहाँ पेस्ट करें, ऐप ग्राहक ढूँढकर जमा लिख देगा।",
     hisaab_card: "🪪 QR कार्ड छापें",
     recount: "गिनती करें",
     tab_sup: "🚚 सप्लायर", h_sup: "सप्लायर", new_sup: "+ नया सप्लायर", sup_total_h: "सप्लायरों का कुल देना", sup_count: "{n} सप्लायर", sup_none: "अभी कोई सप्लायर नहीं। बोलिए: 'नया सप्लायर Sharma Traders'", sup_due_h: "⏰ जल्दी देना है:", sup_due_on: "{d} तक", sup_overdue: "तारीख निकल गई", sup_clear: "हिसाब साफ़", sup_name_ph: "नाम (जैसे Sharma Traders)", sup_phone_ph: "मोबाइल नंबर", sup_upi_ph: "UPI ID (भुगतान के लिए)", sup_save: "सेव", sup_pay_upi: "📲 UPI से दें", sup_send_list: "📤 कल की लिस्ट भेजें", sup_call: "📞 कॉल", sup_pay_rec: "दिए:", sup_goods_rec: "माल का बिल:", sup_write: "लिखें", sup_goods: "माल आया", sup_paid: "दिए", sup_bill: "बिल", sup_owe: "उधार", sup_new: "नया सप्लायर", sup_undo: "↩ उलटें", sup_undone: "उलटा गया", sup_edit: "✏️ नंबर / UPI बदलें", sup_note: "बोलकर भी: 'Sharma से 12 Maggi आए, 1680 बाकी' · 'Sharma को 1000 दिए' · 'सप्लायरों का कितना देना है?'", buy_send_to: "किसे भेजें", sup_any: "सप्लायर चुनें",
@@ -90,6 +91,7 @@ window.BK_I18N = {
     bill_voided: "बिल रद्द हुआ", say_price: "दाम बोलिए", say_qty: "कितने किलो/लीटर?", p_no_price: "दाम यहाँ नहीं रखा जाता — बिल बनाते समय बोलिए।", history: "हिसाब", mv_purchase: "आया", mv_sale: "बिका", mv_adjust: "गिनती सुधार", mv_reversal: "वापस",
   },
   en: {
+    sms_btn: "📩 UPI SMS", sms_hint: "Copy the bank / UPI SMS and paste it in the box; the app finds the customer and writes the jama.",
     hisaab_card: "🪪 Print QR card",
     recount: "count again",
     tab_sup: "🚚 Suppliers", h_sup: "Suppliers", new_sup: "+ New supplier", sup_total_h: "You owe suppliers", sup_count: "{n} suppliers", sup_none: "No suppliers yet. Say: 'new supplier Sharma Traders'", sup_due_h: "⏰ Due soon —", sup_due_on: "due {d}", sup_overdue: "overdue", sup_clear: "all clear", sup_name_ph: "Name (e.g. Sharma Traders)", sup_phone_ph: "Mobile number", sup_upi_ph: "UPI ID (for paying)", sup_save: "Save", sup_pay_upi: "📲 Pay by UPI", sup_send_list: "📤 Send tomorrow's list", sup_call: "📞 Call", sup_pay_rec: "Paid", sup_goods_rec: "Goods bill", sup_write: "Write", sup_goods: "Goods came", sup_paid: "Paid", sup_bill: "Bill", sup_owe: "On credit", sup_new: "new supplier", sup_undo: "↩ Undo", sup_undone: "undone", sup_edit: "✏️ Change number / UPI", sup_note: "By voice too: '12 Maggi came from Sharma, 1680 on credit' · 'paid Sharma 1000' · 'how much do I owe suppliers?'", buy_send_to: "Send to", sup_any: "Pick supplier",
@@ -168,6 +170,7 @@ window.BK_I18N = {
     bill_voided: "Bill cancelled", say_price: "say the price", say_qty: "how many kg / litres?", p_no_price: "Prices are not stored — say them while billing.", history: "History", mv_purchase: "arrived", mv_sale: "sold", mv_adjust: "count fixed", mv_reversal: "returned",
   },
   ta: {
+    sms_btn: "📩 UPI SMS", sms_hint: "வங்கி/UPI SMS-ஐ நகலெடுத்து இங்கே ஒட்டுங்கள்.",
     hisaab_card: "🪪 QR அட்டை",
     recount: "எண்ணுங்கள்",
     tab_sup: "🚚 சப்ளையர்", h_sup: "சப்ளையர்கள்", new_sup: "+ புதிய சப்ளையர்", sup_total_h: "சப்ளையர்களுக்கு மொத்தம்", sup_count: "{n} சப்ளையர்", sup_none: "இன்னும் சப்ளையர் இல்லை.", sup_due_h: "⏰ விரைவில் கொடுக்க:", sup_due_on: "{d} க்குள்", sup_overdue: "தேதி தாண்டியது", sup_clear: "கணக்கு முடிந்தது", sup_name_ph: "பெயர்", sup_phone_ph: "மொபைல் எண்", sup_upi_ph: "UPI ID", sup_save: "சேமி", sup_pay_upi: "📲 UPI மூலம் கொடு", sup_send_list: "📤 நாளைய பட்டியல் அனுப்பு", sup_call: "📞 அழை", sup_pay_rec: "கொடுத்தது:", sup_goods_rec: "சரக்கு பில்:", sup_write: "எழுது", sup_goods: "சரக்கு வந்தது", sup_paid: "கொடுத்தது", sup_bill: "பில்", sup_owe: "கடன்", sup_new: "புதிய சப்ளையர்", sup_undo: "↩ திருப்பு", sup_undone: "திருப்பப்பட்டது", sup_edit: "✏️ எண் / UPI மாற்று", sup_note: "குரலிலும்: 'Sharma கிட்ட 12 Maggi வந்தது, 1680 பாக்கி'", buy_send_to: "யாருக்கு", sup_any: "சப்ளையர்",
@@ -233,6 +236,7 @@ window.BK_I18N = {
     lang_set: "மொழி: தமிழ். இனி ஆப் தமிழில் கேட்கும், பேசும்.", beta: "பீட்டா", soon: "விரைவில்",
   },
   mr: {
+    sms_btn: "📩 UPI SMS", sms_hint: "बँक/UPI चा SMS कॉपी करून इथे पेस्ट करा, ॲप ग्राहक शोधून जमा लिहील.",
     hisaab_card: "🪪 QR कार्ड छापा",
     recount: "मोजा",
     tab_sup: "🚚 पुरवठादार", h_sup: "पुरवठादार", new_sup: "+ नवा पुरवठादार", sup_total_h: "पुरवठादारांचे एकूण देणे", sup_count: "{n} पुरवठादार", sup_none: "अजून पुरवठादार नाही. सांगा: 'नवा supplier Sharma Traders'", sup_due_h: "⏰ लवकर द्यायचे:", sup_due_on: "{d} पर्यंत", sup_overdue: "तारीख उलटली", sup_clear: "हिशोब साफ", sup_name_ph: "नाव", sup_phone_ph: "मोबाइल नंबर", sup_upi_ph: "UPI ID", sup_save: "सेव्ह", sup_pay_upi: "📲 UPI ने द्या", sup_send_list: "📤 उद्याची यादी पाठवा", sup_call: "📞 कॉल", sup_pay_rec: "दिले:", sup_goods_rec: "मालाचे बिल:", sup_write: "लिहा", sup_goods: "माल आला", sup_paid: "दिले", sup_bill: "बिल", sup_owe: "उधार", sup_new: "नवा पुरवठादार", sup_undo: "↩ उलटा", sup_undone: "उलटले", sup_edit: "✏️ नंबर / UPI बदला", sup_note: "बोलूनही: 'Sharma कडून 12 Maggi आले, 1680 बाकी' · 'Sharma ला 1000 दिले'", buy_send_to: "कोणाला", sup_any: "पुरवठादार निवडा",
@@ -372,6 +376,7 @@ window.BK_I18N = {
     soon: "लवकरच",
   },
   bn: {
+    sms_btn: "📩 UPI SMS", sms_hint: "ব্যাংক/UPI-এর SMS কপি করে এখানে পেস্ট করুন।",
     hisaab_card: "🪪 QR কার্ড প্রিন্ট",
     recount: "গুনে দেখুন",
     tab_sup: "🚚 সাপ্লায়ার", h_sup: "সাপ্লায়ার", new_sup: "+ নতুন সাপ্লায়ার", sup_total_h: "সাপ্লায়ারদের মোট দেনা", sup_count: "{n} জন সাপ্লায়ার", sup_none: "এখনও কোনো সাপ্লায়ার নেই।", sup_due_h: "⏰ শিগগির দিতে হবে:", sup_due_on: "{d} এর মধ্যে", sup_overdue: "তারিখ পেরিয়ে গেছে", sup_clear: "হিসাব পরিষ্কার", sup_name_ph: "নাম", sup_phone_ph: "মোবাইল নম্বর", sup_upi_ph: "UPI ID", sup_save: "সেভ", sup_pay_upi: "📲 UPI-তে দিন", sup_send_list: "📤 কালকের তালিকা পাঠান", sup_call: "📞 কল", sup_pay_rec: "দিলাম:", sup_goods_rec: "মালের বিল:", sup_write: "লিখুন", sup_goods: "মাল এল", sup_paid: "দিলাম", sup_bill: "বিল", sup_owe: "ধার", sup_new: "নতুন সাপ্লায়ার", sup_undo: "↩ ফেরান", sup_undone: "ফেরানো হয়েছে", sup_edit: "✏️ নম্বর / UPI বদলান", sup_note: "মুখে বলেও: 'Sharma থেকে 12 Maggi এল, 1680 বাকি'", buy_send_to: "কাকে পাঠাবেন", sup_any: "সাপ্লায়ার বাছুন",

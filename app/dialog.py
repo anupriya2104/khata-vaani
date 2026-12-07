@@ -13,7 +13,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 
-from . import billing, closing, dates, galla, guard, hisaab, ledger, limits, llm, multi, poochho, reminders, supplier, vaada
+from . import billing, closing, dates, galla, guard, hisaab, ledger, limits, llm, multi, poochho, reminders, supplier, upi_sms, vaada
 from . import lexicon as L
 from .nlu import Parsed, _only_command_words, parse
 from .numbers import parse_numbers, valid_phone
@@ -2170,6 +2170,17 @@ def _on_offer_remind(sess: Session, p: Parsed, text: str, lang: str, customers: 
 def handle_parsed(sess: Session, p: Parsed, text: str, lang: str, customers: list[dict]) -> dict:
     """Route an already-parsed sentence from idle (also used after an offer was answered by saying
     something new): a promise, the counter (bill / stock), several entries, or one entry."""
+    sms = upi_sms.parse(text)
+    if sms:
+        # a pasted bank / UPI credit SMS: said as "<name> ne 200 UPI se diye" and handled like any entry
+        sentence = upi_sms.as_sentence(sms, customers)
+        out = handle_parsed(sess, parse(sentence, customers), sentence, lang, customers)
+        L2 = _sl(lang)
+        note = upi_sms.NOTE.get(L2, upi_sms.NOTE["hi"]).format(
+            amt=money(sms["amount"], L2), who=sms["name"] or upi_sms.UNKNOWN.get(L2, ""),
+            ref=f" · Ref {sms['ref'][-6:]}" if sms.get("ref") else "")
+        out["reply"] = dict(out["reply"], text=note + " " + out["reply"]["text"])
+        return out
     if p.intent in ("promise", "promise_query", "promise_cancel"):
         return _vaada_idle(sess, p, text, lang, customers)
     if limits.said(text):

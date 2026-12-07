@@ -538,3 +538,4 @@ button.yes.alt { background: #1d6b3a; }
 .buy-box .section-head { flex-wrap: wrap; gap: 6px; }
 .buy-box .buy-send { flex: 1 1 100%; justify-content: flex-end; }
 .recount { color: var(--sindoor); font-weight: 600; }
+.head-btns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }

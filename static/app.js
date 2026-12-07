@@ -1422,6 +1422,14 @@
     box.querySelectorAll("[data-undo]").forEach((b) => b.addEventListener("click", () =>
       api(`/api/suppliers/entries/${b.dataset.undo}/undo`, { method: "POST" }).then(() => loadSuppliers()).catch((e) => toast(e.message))));
   }
+  // a bank / UPI "credited" SMS copied on the phone: one tap pastes it, the app finds the customer and asks "जमा करूँ?"
+  $("#smsPaste").addEventListener("click", async () => {
+    let txt = "";
+    try { txt = (await navigator.clipboard.readText()) || ""; } catch { /* no clipboard permission */ }
+    if (txt.trim().length > 15) { showTab("talk"); return send(txt.trim(), { typed: true }); }
+    toast(t("sms_hint"));
+    showTab("talk"); $("#typeIn").focus();
+  });
   $("#addSupplier").addEventListener("click", () => { const f = $("#supForm"); f.hidden = !f.hidden; if (!f.hidden) $("#supName").focus(); });
   $("#supForm").addEventListener("submit", (ev) => {
     ev.preventDefault();
