@@ -493,7 +493,11 @@ button.yes.alt { background: #1d6b3a; }
 .buy-box { margin: 10px 0 6px; }
 .buy-box .section-head h2 .badge { font-size: 12px; vertical-align: middle; }
 .buy-share { text-decoration: none; font-size: 13px; }
-.buy-row { gap: 8px; align-items: center; }
+/* phone width: the name gets the whole first line, the amount controls sit under it, ✕ in the corner */
+.buy-row { position: relative; flex-wrap: wrap; gap: 6px 8px; align-items: center; padding-right: 40px; }
+.buy-row .buy-tick { flex: 1 1 100%; }
+.buy-row .buy-qty { margin-left: 32px; }
+.buy-row .buy-x { position: absolute; top: 6px; right: 4px; }
 .buy-row.low .name { color: var(--sindoor); }
 .buy-row.done .name { text-decoration: line-through; color: var(--muted); }
 .buy-tick { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; cursor: pointer; }

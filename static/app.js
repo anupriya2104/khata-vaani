@@ -282,9 +282,17 @@
     scrollBottom();
   }
   function renderStockCard(p) {
-    $("#card").innerHTML = `<div class="receipt"><header><span class="who">📦 ${t("stock_in")}</span><span class="pill stock">+</span></header>
-      <div class="body">${p.lines.map((l) => `<div class="item-line"><b>${esc(l.name)}</b> +${esc(qtyTxt(l.qty, l.unit))}
-        <span class="muted">→ ${esc(qtyTxt(l.stock_before + l.qty, l.unit))}</span>${l.cost ? ` · ${inr(l.cost)}` : ""}</div>`).join("")}
+    // goods going out as damaged ("2 Maggi खराब") show minus and the reason, never "स्टॉक आया +2"
+    const dmg = !!p.damage;
+    const head = dmg ? `<span class="who">${esc(t("dmg_h"))}</span><span class="pill credit_given">−</span>`
+      : `<span class="who">📦 ${t("stock_in")}</span><span class="pill stock">+</span>`;
+    const line = (l) => dmg
+      ? `<b>${esc(l.name)}</b> −${esc(qtyTxt(l.qty, l.unit))} <span class="muted">(${esc(t("dmg_" + (l.reason || "spoiled")))})
+         → ${esc(qtyTxt(Math.max((l.stock_before || 0) - l.qty, 0), l.unit))}</span>`
+      : `<b>${esc(l.name)}</b> +${esc(qtyTxt(l.qty, l.unit))}
+        <span class="muted">→ ${esc(qtyTxt(l.stock_before + l.qty, l.unit))}</span>${l.cost ? ` · ${inr(l.cost)}` : ""}`;
+    $("#card").innerHTML = `<div class="receipt${dmg ? " damage" : ""}"><header>${head}</header>
+      <div class="body">${p.lines.map((l) => `<div class="item-line">${line(l)}</div>`).join("")}
         ${choiceBtns(p.choice)}</div>
       ${p.choice ? "" : `<div class="actions"><button class="yes" data-say="haan">${t("yes_ok")}</button><button class="no" data-say="cancel">${t("cancel")}</button></div>`}</div>`;
     bindSay($("#card")); scrollBottom();
@@ -639,8 +647,52 @@
     .replace(/\s+([।.,!?])/g, "$1").replace(/\s{2,}/g, " ").trim();
   // signs are for the eye: "+10 → 16" would come out as "jod das ... "
   const NUMBER_WORD = { hi: "नंबर", mr: "नंबर", ta: "எண்", bn: "নম্বর", en: "number" };
-  const voiceText = (txt, lang) => sayNumbers(forVoice(txt, lang).replace(/\s*[→➜]\s*/g, ", ").replace(/(^|\s)\+(?=\d)/g, "$1")
-    .replace(/\s*=\s*/g, ", ").replace(/#\s*(\d)/g, (m, d) => `${NUMBER_WORD[lang] || NUMBER_WORD.hi} ${d}`).replace(/#/g, ""), lang);
+  // Item and customer names are stored in English letters ("Toor Dal (loose)", "Ramesh"). An Indian voice reads
+  // those by English spelling rules ("tour dull"), so for the voice only they are written in its own script.
+  const SAY_WORDS = (() => {
+    const hi = {
+      toor: "तूर", tur: "तूर", dal: "दाल", daal: "दाल", loose: "लूज़", chawal: "चावल", cheeni: "चीनी", chini: "चीनी",
+      atta: "आटा", aata: "आटा", taaza: "ताज़ा", aashirvaad: "आशीर्वाद", annapurna: "अन्नपूर्णा", amul: "अमूल", maggi: "मैगी",
+      noodles: "नूडल्स", "parle-g": "पारले जी", parle: "पारले", tata: "टाटा", salt: "सॉल्ट", fortune: "फ़ॉर्च्यून",
+      sunflower: "सनफ़्लावर", oil: "ऑयल", surf: "सर्फ़", excel: "एक्सेल", lux: "लक्स", soap: "सोप", red: "रेड",
+      label: "लेबल", tea: "टी", moong: "मूंग", chana: "चना", urad: "उड़द", masoor: "मसूर", besan: "बेसन", sooji: "सूजी",
+      rava: "रवा", poha: "पोहा", ghee: "घी", doodh: "दूध", dahi: "दही", paneer: "पनीर", haldi: "हल्दी", mirchi: "मिर्ची",
+      jeera: "जीरा", basmati: "बासमती", namak: "नमक", agarbatti: "अगरबत्ती", biscuit: "बिस्किट", bread: "ब्रेड",
+      chai: "चाय", stall: "स्टॉल", tailor: "टेलर", mandir: "मंदिर", gali: "गली", kirana: "किराना", store: "स्टोर",
+      apna: "अपना", ramesh: "रमेश", anup: "अनूप", lakshmi: "लक्ष्मी", anu: "अनु", seema: "सीमा", suresh: "सुरेश",
+      raju: "राजू", sunita: "सुनीता", priya: "प्रिया",
+    };
+    const ta = {
+      toor: "துவரம்", dal: "பருப்பு", loose: "லூஸ்", chawal: "சாவல்", cheeni: "சீனி", atta: "ஆட்டா", taaza: "தாசா",
+      aashirvaad: "ஆசீர்வாத்", annapurna: "அன்னபூர்ணா", amul: "அமுல்", maggi: "மேகி", noodles: "நூடுல்ஸ்",
+      "parle-g": "பார்லே ஜி", parle: "பார்லே", tata: "டாடா", salt: "சால்ட்", fortune: "ஃபார்ச்சூன்", sunflower: "சன்ஃப்ளவர்",
+      oil: "ஆயில்", surf: "சர்ஃப்", excel: "எக்செல்", lux: "லக்ஸ்", soap: "சோப்", red: "ரெட்", label: "லேபிள்", tea: "டீ",
+      chai: "சாய்", stall: "ஸ்டால்", tailor: "டெய்லர்", agarbatti: "அகர்பத்தி", ramesh: "ரமேஷ்", anup: "அனூப்",
+      lakshmi: "லட்சுமி", anu: "அனு", apna: "அப்னா", kirana: "கிரானா", store: "ஸ்டோர்",
+    };
+    const bn = {
+      toor: "তুর", dal: "ডাল", loose: "লুজ", chawal: "চাল", cheeni: "চিনি", atta: "আটা", taaza: "তাজা",
+      aashirvaad: "আশীর্বাদ", annapurna: "অন্নপূর্ণা", amul: "আমুল", maggi: "ম্যাগি", noodles: "নুডলস", "parle-g": "পার্লে জি",
+      parle: "পার্লে", tata: "টাটা", salt: "সল্ট", fortune: "ফরচুন", sunflower: "সানফ্লাওয়ার", oil: "অয়েল", surf: "সার্ফ",
+      excel: "এক্সেল", lux: "লাক্স", soap: "সোপ", red: "রেড", label: "লেবেল", tea: "টি", chai: "চা", stall: "স্টল",
+      tailor: "দর্জি", agarbatti: "আগরবাতি", ramesh: "রমেশ", anup: "অনুপ", lakshmi: "লক্ষ্মী", anu: "অনু", apna: "আপনা",
+      kirana: "কিরানা", store: "স্টোর",
+    };
+    return { hi, mr: hi, ta, bn };
+  })();
+  // units after a number for the voices that sayNumbers() leaves alone
+  const SAY_UNITS = { ta: { g: "கிராம்", gm: "கிராம்", kg: "கிலோ", ml: "மில்லி", l: "லிட்டர்" },
+                      bn: { g: "গ্রাম", gm: "গ্রাম", kg: "কেজি", ml: "মিলি", l: "লিটার" } };
+  function sayWords(txt, lang) {
+    const W = SAY_WORDS[lang];
+    if (!W) return txt;
+    let out = txt.replace(/\(\s*(loose)\s*\)/gi, " $1").replace(/[A-Za-z][A-Za-z]*(?:-[A-Za-z]+)?/g, (w) => W[w.toLowerCase()] || w);
+    const U = SAY_UNITS[lang];
+    if (U) out = out.replace(/(\d)\s?(kg|gm|g|ml|l|L)\b/g, (m, d, u) => `${d} ${U[u.toLowerCase()]}`);
+    return out.replace(/\s{2,}/g, " ");
+  }
+  const voiceText = (txt, lang) => sayNumbers(sayWords(forVoice(txt, lang).replace(/\s*[→➜]\s*/g, ", ").replace(/(^|\s)\+(?=\d)/g, "$1")
+    .replace(/\s*=\s*/g, ", ").replace(/#\s*(\d)/g, (m, d) => `${NUMBER_WORD[lang] || NUMBER_WORD.hi} ${d}`).replace(/#/g, ""), lang), lang);
   function speak(reply) {
     if (reply && reply.speak) reply = { ...reply, speak: voiceText(reply.speak, reply.lang) };
     if (!S.speakOn || !reply || !reply.speak) return Promise.resolve();
@@ -786,8 +838,8 @@
     toast(t("no_sr"));
   }
   function stopListening() {
-    if (S.rec) { try { S.rec.stop(); } catch { /* */ } }
-    if (S.media && S.media.state === "recording") S.media.stop();
+    if (S.rec) { S.rec._stopped = true; try { S.rec.stop(); } catch { /* */ } }
+    if (S.media && S.media.state === "recording") { S.media._stopped = true; S.media.stop(); }
   }
   // after a pause, how long to wait for the rest of the sentence (only while a sentence is being heard)
   const graceMs = () => (S.grace ? 0 : 1);
@@ -827,6 +879,7 @@
       const all = ((S.heard || "") + " " + said).trim();
       S.heard = "";
       if (!all && S.loop) return quietTurn();       // nothing said: listen again quietly
+      if (!all && rec._stopped) return setMic("idle"); // the shopkeeper stopped it: no "आवाज़ साफ़ नहीं आई"
       deliver(all);
     };
     try { rec.start(); } catch { S.listening = false; setMic("idle"); }
@@ -861,7 +914,7 @@
     media.onstop = async () => {
       stream.getTracks().forEach((t) => t.stop()); ctx.close();
       S.listening = false; S.media = null; $("#live").textContent = "";
-      if (!spoke) { setMic("idle"); return S.loop ? quietTurn() : send("", { noAuto: true }); }
+      if (!spoke) { setMic("idle"); return S.loop ? quietTurn() : media._stopped ? null : send("", { noAuto: true }); }
       setMic("busy");
       const blob = new Blob(chunks, { type: media.mimeType || "audio/webm" });
       const fd = new FormData();
