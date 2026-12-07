@@ -868,6 +868,10 @@
   }
   // after a pause, how long to wait for the rest of the sentence (only while a sentence is being heard)
   const graceMs = () => (S.grace ? 0 : 1);
+  // A sentence that already ends like a finished command ("याद दिलाओ", "...उधार", "हाँ") is sent at once,
+  // without the extra listen that waits for the rest of it. "galle mein" or "Ramesh ko 200" still wait.
+  const DONE_END = /(?:^|\s)(दिलाओ|दिलाइए|दिलाना|दे दो|दीजिए|दिए|दिया|दिये|लिए|लिया|है|हैं|था|थे|करो|कीजिए|कर दो|लिखो|लिखिए|बताओ|बताइए|दिखाओ|भेजो|उधार|उधारी|जमा|बंद|रद्द|हटाओ|हाँ|हां|नहीं|ठीक|गया|गई|आहे|द्या|करा|सांगा|दाखवा|দাও|দিন|আছে|করো|বলো|দেখাও|ধার|জমা|dilao|dilaiye|de do|diye|diya|liye|liya|hai|hain|karo|likho|batao|dikhao|bhejo|udhaar|udhar|udhari|jama|band|cancel|haan|han|nahi|nahin|theek|thik|ok|okay)[\s।.!?]*$/iu;
+  const soundsDone = (txt) => DONE_END.test(txt) || isAnswer(txt);
   function browserListen(grace) {
     const rec = new SR();
     S.grace = !!grace;
@@ -897,7 +901,7 @@
       const said = finalText.trim();
       // a phone stops at the first small pause: keep what was heard and listen once more briefly,
       // so "galle mein ... 2000 hai" arrives as one sentence, not as "galle" and then "2000"
-      if (said && graceMs()) {
+      if (said && graceMs() && !soundsDone(((S.heard || "") + " " + said).trim())) {
         S.heard = (S.heard ? S.heard + " " : "") + said;
         return browserListen(true);
       }

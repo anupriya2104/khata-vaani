@@ -588,3 +588,9 @@ main { padding-bottom: 230px; }
 .tip-ic { font-size: 20px; line-height: 1.2; }
 .tip-ok { grid-column: 2; justify-self: end; border: 0; border-radius: 999px; background: var(--haldi); color: var(--binding);
   font: inherit; font-weight: 700; padding: 6px 18px; }
+/* hands-free / continuous listening stays visible on every tab */
+body:not([data-tab="talk"]) .dock:has(.mic.looping) .mic-hint {
+  display: block; position: absolute; right: 84px; bottom: 82px; max-width: 220px; text-align: right;
+  background: var(--card); border-radius: 12px; padding: 6px 10px; box-shadow: var(--shadow); color: var(--ink-2);
+}
+.dock { position: fixed; }
