@@ -794,6 +794,8 @@
     document.documentElement.lang = uiLang();
     document.title = t("app_name") === "Khata Vaani" ? "Khata Vaani" : `${t("app_name")} · Khata Vaani`;
     $$("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
+    // nav labels carry their own icon, so drop the emoji at the start of the text
+    $$(".nav-lbl").forEach((el) => { el.textContent = el.textContent.replace(/^[^\p{L}\p{N}]+/u, ""); });
     $$("[data-i18n-ph]").forEach((el) => { el.placeholder = t(el.dataset.i18nPh); });
     const L = LANGS.find((x) => x.code === S.lang);
     $("#langBtnText").textContent = L ? L.native : "Language";
@@ -1767,10 +1769,16 @@
 
   // ---------------------------------------------------------------- tabs, chips, settings
   function showTab(name) {
-    $$(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
+    const navName = name === "remind" ? "khata" : name;   // reminders live under खाते
+    $$(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === navName));
     $$(".tab").forEach((t) => t.classList.toggle("active", t.id === "tab-" + name));
+    document.body.dataset.tab = name;
+    window.scrollTo(0, 0);
   }
   $$(".tab-btn").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
+  $("#openRemind").addEventListener("click", () => showTab("remind"));
+  $("#remindBack").addEventListener("click", () => showTab("khata"));
+  document.body.dataset.tab = "talk";
   function renderEngine() {
     const L = LANGS.find((x) => x.code === S.lang);
     const stt = S.features.server_stt ? "Sarvam STT" : SR ? `browser STT (${speechLang()})` : "typing only";
