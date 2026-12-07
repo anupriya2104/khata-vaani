@@ -30,6 +30,7 @@ RECENT_SECONDS = 600      # a follow-up without a name refers to the customer of
 class Session:
     id: str
     lang: str = "hi"
+    spoke: bool = False             # a full sentence has set the reply language (Telugu / Kannada screen)
     state: str = "idle"
     pending: dict | None = None
     asking: str | None = None
@@ -477,7 +478,12 @@ def handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str | 
     rest, named = L.strip_wake(heard)
     if named and not rest:                      # just the app's name: "जी, बोलिए" (never "आवाज़ साफ़ नहीं आई")
         sess = get_session(sid)
-        lang = reply_lang if reply_lang in SUPPORTED_LANGS else (sess.lang or "hi")
+        if reply_lang in SUPPORTED_LANGS:
+            lang = reply_lang
+        elif reply_lang in SCREEN_ONLY:                  # Telugu / Kannada screen: English unless Hindi was spoken
+            lang = sess.lang if sess.lang in ("en", "hi") and sess.spoke else "en"
+        else:
+            lang = sess.lang or "hi"
         out = _resp(sess, render("wake_yes", lang), parsed=None)
         out["state"], out["heard"] = sess.state, heard
         return out
@@ -506,10 +512,12 @@ def _handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str |
         toks = set(normalize(text).split())
         if re.search(r"[\u0900-\u097F]", text) or len(toks & L.HINGLISH_MARKERS) >= (1 if short else 2):
             lang = "hi"
-        elif not short or sess.lang not in ("en", "hi"):
-            lang = "en"
-        else:
+        elif short and sess.spoke and sess.lang in ("en", "hi"):
             lang = sess.lang
+        else:
+            lang = "en"
+        if not short:
+            sess.spoke = True
     sess.lang = lang
 
     if not text:

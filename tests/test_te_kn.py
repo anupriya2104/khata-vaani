@@ -82,3 +82,30 @@ def test_english_gets_english_even_if_the_llm_says_hindi(lang, monkeypatch):
         dialog.reset_sessions()
         assert dialog.handle("tk", said, lang_hint=lang, reply_lang=lang)["reply"]["lang"] == want
         assert dialog.handle("tk", yes, lang_hint=lang, reply_lang=lang)["reply"]["lang"] == want
+
+
+# seen live: /api/utterance swapped te/kn for the shop's saved language (Hindi on the demo shop), so every reply
+# was Hindi. These go through the API, the way the phone sends it.
+FLOWS = [["Ramesh took 50 on credit", "yes", "no"], ["Khata Vaani Ramesh paid 100", "yes", "no"],
+         ["Anup took 200", "no", "cancel"], ["how much does Ramesh owe"], ["Ramesh limit 1000", "yes"],
+         ["2 Maggi 1 Parle G", "28", "10", "that's all", "cash", "yes"], ["Maggi 12 arrived", "yes"],
+         ["how much do I owe suppliers"], ["Khata Vaani"]]
+
+
+@pytest.mark.parametrize("lang", ["te", "kn"])
+@pytest.mark.parametrize("flow", FLOWS, ids=[f[0][:24] for f in FLOWS])
+def test_api_english_on_a_te_kn_screen_gets_english(lang, flow):
+    c = client()
+    c.post("/api/auth/demo")
+    for said in flow:
+        r = c.post("/api/utterance", json={"session_id": "f", "text": said, "lang": lang, "lang_hint": lang}).json()
+        assert r["reply"]["lang"] == "en" and not re.search(r"[ऀ-ॿ]", r["reply"]["text"]), (said, r["reply"])
+
+
+@pytest.mark.parametrize("lang", ["te", "kn"])
+def test_api_hindi_on_a_te_kn_screen_gets_hindi(lang):
+    c = client()
+    c.post("/api/auth/demo")
+    for said in ("रमेश को 50 उधार", "हाँ"):
+        r = c.post("/api/utterance", json={"session_id": "h", "text": said, "lang": lang, "lang_hint": lang}).json()
+        assert r["reply"]["lang"] == "hi", r["reply"]

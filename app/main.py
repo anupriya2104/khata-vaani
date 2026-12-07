@@ -444,7 +444,10 @@ def health(request: Request) -> dict:
 @app.post("/api/utterance")
 def utterance(u: Utterance) -> dict:
     # conversation state is kept per shop, so two shops can never continue each other's entry
-    lang = u.lang if u.lang in dialog.SUPPORTED_LANGS else (reminders.current_shop().get("lang") or "hi")
+    # a Telugu / Kannada screen is passed through as it is: the dialog then replies in what was spoken (English or
+    # Hindi). Swapping it for the shop's saved language forced every reply into Hindi on the demo shop.
+    lang = u.lang if (u.lang in dialog.SUPPORTED_LANGS or u.lang in dialog.SCREEN_ONLY) \
+        else (reminders.current_shop().get("lang") or "hi")
     return dialog.handle(f"{ledger.shop_id()}:{u.session_id}", u.text, u.lang_hint, lang)
 
 

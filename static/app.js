@@ -832,7 +832,10 @@
     if (changed && !(S.shop && S.shop.is_demo)) api("/api/me", { method: "PATCH", body: JSON.stringify({ lang: code }) }).catch(() => {});
     $("#langSheet").close();
     if ($("#settingsSheet").open) $("#settingsSheet").close();
-    stopListening(); stopSpeaking();
+    // stop hands-free too: otherwise its loop opens the mic again by itself, and the next tap (meant to start)
+    // stops it, so the first sentence in the new language was lost. Half-heard words are dropped as well.
+    pauseLoop(); stopListening(); stopSpeaking();
+    S.heard = ""; S.awake = 0;
     applyI18n();
     refreshAll();
     if (!changed && $("#chat").children.length) return;
