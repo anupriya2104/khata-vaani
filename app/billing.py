@@ -341,6 +341,20 @@ def _numish(t: str) -> bool:
     return t.isdigit() or t in L.NUMBER_WORDS or t in L.MULTIPLIERS or t in L.FIXED_FRACTIONS or t in L.FRACTION_PREFIX
 
 
+# "दो"/"do" also means "give", and Chrome hears English "two" in Hindi/Bengali as "टू"/"তু"/"টু": right before
+# goods each of these is the count 2 ("दो मैगी एक पारले जी" is 2 Maggi, 1 Parle-G)
+TWO_BEFORE_GOODS = L._n(["do", "दो", "dho", "टू", "तु", "তু", "টু", "too"])
+
+
+def two_before_goods(toks: list[str], products: list[dict]) -> list[str]:
+    out = list(toks)
+    for i, t in enumerate(toks[:-1]):
+        nxt = toks[i + 1]
+        if t in TWO_BEFORE_GOODS and not _numish(nxt) and nxt not in L.UNITS and match([nxt], products)[0]:
+            out[i] = "2"
+    return out
+
+
 def split_products(toks: list[str], products: list[dict]) -> list[list[str]]:
     """One piece naming two different goods without 'aur' in between ("2 maggi 1 parle g", which Tamil and
     Bengali speakers often say without 'and') -> one piece per product. When the count comes before the goods
@@ -383,7 +397,7 @@ def parse_items(text: str, products: list[dict] | None = None) -> dict:
     """-> {lines: [...], choices: [{toks, used, options, category}], unknown: [segment text]}"""
     products = products if products is not None else ledger.list_products()
     out = {"lines": [], "choices": [], "unknown": []}
-    pieces = [part for seg in segments(text) for part in split_products(seg, products)]
+    pieces = [part for seg in segments(text) for part in split_products(two_before_goods(seg, products), products)]
     for toks in pieces:
         body = [t for t in toks if t not in CASH_WORDS | UPI_WORDS | STOCK_IN_WORDS | STOCK_WORDS | STOCK_ADD | BILL_WORDS]
         if not body:
@@ -414,7 +428,7 @@ def parse_stock_in(text: str, products: list[dict] | None = None) -> dict:
     """'tata namak 1 kilo 20 packet aaya, cheeni 50 kilo' -> [{product, qty, cost}]"""
     products = products if products is not None else ledger.list_products()
     out = {"lines": [], "choices": [], "unknown": []}
-    for toks in (part for seg in segments(text) for part in split_products(seg, products)):
+    for toks in (part for seg in segments(text) for part in split_products(two_before_goods(seg, products), products)):
         body = [t for t in toks if t not in STOCK_IN_WORDS | STOCK_WORDS | STOCK_ADD]
         if not body:
             continue

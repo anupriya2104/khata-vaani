@@ -435,13 +435,13 @@
   const WAKE_RE = new RegExp("^\\s*(?:(?:ok|okay|hey|hello|arey?|अरे|ओके|हे|हेलो)\\s+)?(?:" + [
     "kh?aa?t+h?a*\\s*-?\\s*[vwb]a*[nr]+(?:i|ee|y)",
     "(?:ख|खा|का|क)(?:ता|त|टा|ट|था|थ|ठा)\\s*-?\\s*(?:वा|व|बा|ब|भा)(?:णी|नी|णि|नि|री|ली|ड़ी|णी)",
-    "(?:খাতা|খাটা|কাতা|খাটো|খতা)\\s*(?:বাণী|বানী|ভানী|বাণি|বানি)", "(?:காதா|கத்தா|கதா|காத்தா|கட்டா)\\s*(?:வாணி|வானி|பானி|வாணீ)",
+    "(?:খাতা|খাটা|কাতা|খাটো|খতা)\\s*(?:বাণী|বানী|ভানী|বাণি|বানি|মানি)", "(?:காதா|கத்தா|கதா|காத்தா|கட்டா|கத|காத)\\s*(?:வாணி|வானி|பானி|வாணீ)",
   ].join("|") + ")(?=$|[\\s,.!।:-])[\\s,.!।:-]*", "i");
   // without the name, only a real answer to the app's question is taken: a customer's "bhaiya ek Maggi dena"
   // while the app waits for "सही है?" must not change the entry
   const ANSWER_RE = new RegExp("^\\s*(?:" + [
-    "haa?n?|haan+|ha+|han|ji+|jee|yes|yeah|ok(?:ay)?|theek|thik|sahi|sab\\s*sahi|nahi+n?|nai|na+|no|mat|galat|badlo|badal|change|cancel|radd?|ruko|bas|done|upi|cash|nakad|naqad|udhaa?r|jama|haanji|likh\\w*|save|don'?t|dont|never|leave|chhod\\w*|rehne|jaane|wrong|correct|right|all\\s*good|not",
-    "हाँ|हां|हा|जी|ओके|ठीक|सही|सब\\s*सही|नहीं|नही|ना|मत|गलत|ग़लत|बदलो|बदल|रद्द|रुको|बस|नकद|उधार|जमा|यूपीआई|हो|होय|नको|बरोबर|बरं|लिख\\S*|छोड़\\S*|छोड\\S*|रहने|जाने|हटा\\S*|सब\\s*ठीक|लिहा|राहू|सोडा",
+    "haa?n?|haan+|ha+|han|ji+|jee|yes|yeah|ok(?:ay)?|theek|thik|sahi|sab\\s*sahi|nahi+n?|nai|na+|no|mat|galat|badlo|badal|change|cancel|radd?|ruko|bas|done|upi|cash|nakad|naqad|nagad|rokh?|udhaa?r|jama|haanji|likh\\w*|save|don'?t|dont|never|leave|chhod\\w*|rehne|jaane|wrong|correct|right|all\\s*good|not",
+    "हाँ|हां|हा|जी|ओके|ठीक|सही|सब\\s*सही|नहीं|नही|ना|मत|गलत|ग़लत|बदलो|बदल|रद्द|रुको|बस|नकद|नगद|कैश|रोख|उधार|जमा|यूपीआई|हो|होय|नको|बरोबर|बरं|लिख\\S*|छोड़\\S*|छोड\\S*|रहने|जाने|हटा\\S*|सब\\s*ठीक|लिहा|राहू|सोडा",
     "ஆமா|ஆம்|சரி|இல்லை|வேண்டாம்|ரத்து|போதும்|ரொக்கம்|கடன்|எழுது\\S*|விடு\\S*",
     "হ্যাঁ|হাঁ|হ্যা|না|ঠিক|বাতিল|ব্যস|নগদ|ধার|লিখ\\S*|ছেড়ে|থাক",
   ].join("|") + ")(?=$|[\\s,.!।?])", "i");
@@ -452,8 +452,10 @@
     if (ANSWER_RE.test(text)) return true;
     const words = text.trim().split(/\s+/).length;
     if (words <= 3 && $("#card").querySelector('.option-btn, [data-say="1"]')) return true;   // a choice card is open
-    return words <= 3 && /\d/.test(text);
+    // a short amount: "28", "২৮", "௨௮", "अट्ठाईस रुपये", "২৮ টাকা" (any script's digits, or a rupee word)
+    return words <= 3 && (/\p{Nd}/u.test(text) || AMOUNT_WORD_RE.test(text));
   }
+  const AMOUNT_WORD_RE = /(?:rupa|rupe|rs\b|₹|रुपय|रुपए|रुपये|रूपये|टाका|টাকা|ரூபா|ரூ\b)/i;
   const wakeOn = () => S.always;
   // A "खाता वाणी" session: after the name, every sentence counts for SESSION_MS after the last one acted on
   // (one customer after another). While the app is asking something, only an answer counts. Outside a session
@@ -461,7 +463,7 @@
   const SESSION_MS = 20000;
   const inSession = () => Date.now() < (S.sessionUntil || 0);
   const keepSession = () => { S.sessionUntil = Date.now() + SESSION_MS; S.lastWake = Date.now(); showWake(); };
-  const LOOKS_LIKE_WORK = /\d|udh|उधा|उधर|जमा|jama|diy|दिए|दिया|dey|बेच|bech|kharch|खर्च|aaye|आए|आये|गल्ल|galle|gale|बिल|bill|दुकान|dukaan/i;
+  const LOOKS_LIKE_WORK = /\p{Nd}|udh|उधा|उधर|जमा|jama|diy|दिए|दिया|dey|बेच|bech|kharch|खर्च|aaye|आए|आये|गल्ल|galle|gale|बिल|bill|दुकान|dukaan|ধার|টাকা|கடன்|ரூபாய்/iu;
   // The phone's speaker is loud: the mic can catch the app's own reply ("ठीक है, रद्द कर दिया") and send it back as
   // if the shopkeeper said it. A sentence of 3+ words made only of the last reply's words, heard within a few
   // seconds of it, is that echo and is dropped.

@@ -76,3 +76,30 @@ def test_on_a_customers_khata_in_every_language(lang, said, yes):
     talk(yes, lang=lang)
     amt = 28 if "maggi" in said else 200
     assert ledger.balance(ramesh["id"]) == before + amt
+
+
+# seen on a phone: "दो" before goods was lost, and Chrome hears English "two" as "टू" / "তু"
+@pytest.mark.parametrize("said,want", [
+    ("दो मैग्गी एक पारले-जी", [("Maggi", 2), ("Parle-G", 1)]),
+    ("दो मैगी एक पारले जी", [("Maggi", 2), ("Parle-G", 1)]),
+    ("तीन मैगी दो पारले जी", [("Maggi", 3), ("Parle-G", 2)]),
+    ("do maggi do parle g", [("Maggi", 2), ("Parle-G", 2)]),
+    ("তু ম্যাগি", [("Maggi", 2)]), ("टू मैगी", [("Maggi", 2)]), ("दो किलो चीनी", [("Cheeni", 2)]),
+    ("maggi do", [("Maggi", 1)]),                       # after the goods it is "give"
+])
+def test_two_before_goods_is_a_count(said, want):
+    from app import billing
+    got = [(l["name"], l["qty"]) for l in billing.parse_items(said)["lines"]]
+    assert [(n, q) for (n, q) in got if True] and len(got) == len(want), (said, got)
+    for (name, q), (part, wq) in zip(got, want):
+        assert part in name and q == wq, (said, got)
+
+
+@pytest.mark.parametrize("lang,lines", [
+    ("hi", ["दो मैग्गी एक पारले-जी", "२८", "१०", "बस", "नगद", "हाँ"]),
+    ("bn", ["তু ম্যাগি", "২৮ টাকা", "ব্যস", "নগদ", "হ্যাঁ"]),
+    ("ta", ["ரெண்டு மேகி", "௨௮", "போதும்", "ரொக்கம்", "ஆம்"]),
+])
+def test_bill_with_local_digits_and_nagad_saves(lang, lines):
+    r = talk(*lines, lang=lang)
+    assert r["changed"] and "Maggi" in r["reply"]["text"]
