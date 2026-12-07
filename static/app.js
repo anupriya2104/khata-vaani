@@ -129,7 +129,7 @@
       $("#card").querySelectorAll(".close-actions [data-say]").forEach((btn) => btn.addEventListener("click", () => {
         if (btn.disabled) return;
         if (btn.dataset.say === "okay") $("#card").querySelectorAll(".close-actions button").forEach((x) => { x.disabled = true; });
-        send(btn.dataset.say, { typed: true, button: true });
+        send(btn.dataset.say, { typed: true, button: true, label: btnLabel(btn) });
       }));
       scrollBottom(); return;
     }
@@ -245,7 +245,7 @@
     if (st === "bill_ask") {
       const need = (p.lines.find((l) => l.need) || {}).need;
       actions = `<form class="inline-input" data-kind="price"><input inputmode="decimal" placeholder="${need === "qty" ? esc(t("say_qty")) : "₹"}" aria-label="Amount">
-        <button class="ghost" type="submit">✓</button><button class="ghost" type="button" data-say="bill cancel">✕</button></form>`;
+        <button class="ghost" type="submit">✓</button><button class="ghost" type="button" data-say="bill cancel" aria-label="${esc(t("cancel"))}">✕</button></form>`;
     } else if (st === "bill") {
       actions = `<div class="actions"><button class="yes" data-say="bas">${t("bill_done")}</button><button data-say="bill cancel">${t("cancel")}</button></div>`;
     } else if (st === "bill_pay") {
@@ -254,7 +254,7 @@
         <button class="udhb" data-say="${cust ? "haan" : "udhaar"}">📒 ${t("udhaar")}${cust ? " · " + esc(cust) : ""}</button></div>
         <div class="cust-pick"><select id="billCust"><option value="">${t("pick_khata")}</option>
         ${S.customers.map((c) => `<option value="${esc(c.label)}">${esc(c.label)} · ${inr(c.balance)}</option>`).join("")}</select>
-        <button class="ghost" data-say="bill cancel">✕</button></div>`;
+        <button class="ghost" data-say="bill cancel" aria-label="${esc(t("cancel"))}">✕</button></div>`;
     } else if (st === "bill_confirm") {
       actions = `<div class="actions"><button class="yes" data-say="haan">${t("save_bill")}</button>
         <button class="no" data-say="nahi">${t("no_edit")}</button><button data-say="bill cancel">${t("cancel")}</button></div>`;
@@ -375,7 +375,14 @@
   }
 
   function bindSay(root) {
-    root.querySelectorAll("[data-say]").forEach((b) => b.addEventListener("click", () => send(b.dataset.say, { typed: true, button: true })));
+    root.querySelectorAll("[data-say]").forEach((b) => b.addEventListener("click", () =>
+      send(b.dataset.say, { typed: true, button: true, label: btnLabel(b) })));
+  }
+
+  // the words on a button (or its label when it is only a sign like ✕), to show as the shopkeeper's message
+  function btnLabel(b) {
+    const txt = (b.textContent || "").replace(/\s+/g, " ").trim();
+    return /[\p{L}\p{N}]/u.test(txt) ? txt : (b.getAttribute("aria-label") || "");
   }
 
   // ---------------------------------------------------------------- send utterance
@@ -384,7 +391,8 @@
     if (S.busy) return;
     stopSpeaking();
     const clean = (text || "").trim();
-    const mine = addMsg("user", clean || t("heard_nothing"), { typed: opts.typed });
+    // a button shows what it says on it, in the shop's language, not the command it sends ("bill cancel")
+    const mine = addMsg("user", opts.label || clean || t("heard_nothing"), { typed: opts.typed });
     setMic("busy");
     S.busy = true;
     try {
@@ -1570,7 +1578,7 @@
     }
   });
   $("#addManual").addEventListener("click", () => openForm(null));
-  $("#closeDay").addEventListener("click", () => { showTab("talk"); send("dukaan band", { typed: true, button: true }); });
+  $("#closeDay").addEventListener("click", () => { showTab("talk"); send("dukaan band", { typed: true, button: true, label: btnLabel($("#closeDay")) }); });
 
   // ---------------------------------------------------------------- tabs, chips, settings
   function showTab(name) {
