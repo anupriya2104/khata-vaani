@@ -512,3 +512,28 @@ button.yes.alt { background: #1d6b3a; }
 .buy-add #buyName { flex: 1; min-width: 0; }
 .buy-add #buyQty { width: 64px; }
 .buy-add input { font-size: 15px; padding: 8px; border-radius: 10px; border: 1px solid rgba(0,0,0,.15); }
+
+/* supplier khata */
+.sup-total { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; background: var(--card); border-radius: 14px; padding: 12px 14px; box-shadow: var(--shadow); margin: 8px 0; }
+.sup-total b { font-size: 26px; color: var(--sindoor); }
+.sup-total small { color: var(--muted); }
+.sup-due { background: var(--haldi-soft); border-radius: 12px; padding: 8px 12px; margin-bottom: 8px; display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 14px; }
+.sup-row .amt.debt { color: var(--sindoor); }
+.tag.due { background: var(--haldi-soft); color: #7a5300; border-radius: 8px; padding: 1px 6px; font-size: 12px; }
+.tag.overdue { background: var(--red-soft); color: var(--sindoor); border-radius: 8px; padding: 1px 6px; font-size: 12px; }
+.sup-detail { background: var(--card); border-radius: 14px; padding: 10px 12px; margin-top: -4px; box-shadow: var(--shadow); }
+.sup-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.sup-actions a { text-decoration: none; font-size: 14px; }
+.sup-rec, .sup-editf, .sup-form { display: flex; gap: 6px; align-items: center; margin: 6px 0; flex-wrap: wrap; }
+.sup-rec span { min-width: 84px; font-size: 14px; }
+.sup-rec input, .sup-editf input, .sup-form input { flex: 1; min-width: 90px; font-size: 15px; padding: 8px; border-radius: 10px; border: 1px solid rgba(0,0,0,.15); }
+.sup-hist { list-style: none; margin: 8px 0 0; padding: 0; font-size: 14px; }
+.sup-hist li { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 6px 0; border-top: 1px dashed rgba(0,0,0,.1); flex-wrap: wrap; }
+.sup-hist li > span { flex: 1 1 60%; }
+.sup-hist .pos { color: var(--green); } .sup-hist .debt { color: var(--sindoor); }
+.sup-hist li.undone { opacity: .5; text-decoration: line-through; }
+.sup-hist .link { border: none; background: none; color: var(--muted); font-size: 12px; text-decoration: underline; }
+.buy-send { display: flex; gap: 6px; align-items: center; }
+.buy-send select { font-size: 13px; padding: 4px; border-radius: 8px; max-width: 120px; }
+.buy-box .section-head { flex-wrap: wrap; gap: 6px; }
+.buy-box .buy-send { flex: 1 1 100%; justify-content: flex-end; }

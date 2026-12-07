@@ -74,6 +74,8 @@ def day_summary() -> dict:
     out["totals"] = totals(tx, s, out["galla"])
     out["stock"] = stock_day()
     out["entries"] = out["totals"]["count"]
+    from . import supplier                    # what was paid to wholesalers today, and what falls due
+    out["suppliers"] = supplier.today_summary()
     return out
 
 
@@ -244,6 +246,22 @@ def render_summary(d: dict, lang: str, speak: bool = False) -> str:
         if g.get("diff") is not None:
             key = "gok" if abs(g["diff"]) < 0.01 else ("gshort" if g["diff"] < 0 else "gextra")
             line += " " + t[key].format(c=m(g["counted"]), d=m(abs(g["diff"])))
+        parts.append(line)
+    sp = d.get("suppliers") or {}
+    if sp.get("paid_today") or sp.get("goods_today") or sp.get("due"):
+        from . import supplier
+        from .dates import show
+        L2 = lang if lang in supplier.TEXT else "hi"
+        line = supplier.tx("close", L2)
+        if sp.get("paid_today"):
+            line += supplier.tx("close_paid", L2, paid=m(sp["paid_today"]))
+        if sp.get("goods_today"):
+            line += supplier.tx("close_goods", L2, goods=m(sp["goods_today"]))
+        line += supplier.tx("close_owe", L2, owe=m(sp.get("owe_total") or 0))
+        for x in (sp.get("due") or [])[:2]:
+            line += supplier.tx("close_due", L2, name=x["name"], amt=m(x["amount"]), d=show(x["due_date"], L2))
+            if x.get("overdue"):
+                line = line.rstrip("।.") + supplier.tx("overdue", L2) + ("।" if L2 in ("hi", "bn") else ".")
         parts.append(line)
     if d["customers_owing"]:
         parts.append(t["total"].format(t=m(d["total_outstanding"]), n=d["customers_owing"]))

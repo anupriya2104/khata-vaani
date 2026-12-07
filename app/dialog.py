@@ -13,7 +13,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 
-from . import billing, closing, dates, galla, guard, hisaab, ledger, limits, llm, multi, poochho, reminders, vaada
+from . import billing, closing, dates, galla, guard, hisaab, ledger, limits, llm, multi, poochho, reminders, supplier, vaada
 from . import lexicon as L
 from .nlu import Parsed, _only_command_words, parse
 from .numbers import parse_numbers, valid_phone
@@ -44,6 +44,7 @@ class Session:
     vaada: dict | None = None       # promise to pay, being written
     multi: dict | None = None       # several entries said in one sentence
     limit: dict | None = None       # a credit limit being set or removed
+    sup: dict | None = None         # a supplier entry waiting for a yes (supplier khata)
     last_customer: dict | None = None   # {id, at}: "baaki 20 tareekh ko dega" right after an entry means this customer
     touched: float = field(default_factory=time.time)
 
@@ -85,6 +86,11 @@ def _resp(sess: Session, reply: dict, action: dict | None = None, changed: bool 
 def _pending_view(sess: Session) -> dict | None:
     if sess.bill is not None and sess.state.startswith("bill"):
         return _bill_view(sess)
+    if sess.state == "sup_confirm" and sess.sup:
+        u = sess.sup
+        return {"kind": "supplier", "what": u["kind"], "name": u["name"], "new": not u.get("sid"),
+                "lines": u.get("lines", []), "bill": u.get("bill"), "paid": u.get("paid"), "owe": u.get("owe"),
+                "amount": u.get("amount"), "due": u.get("due"), "before": u.get("before"), "after": u.get("after")}
     if sess.state in ("stock_confirm", "stock_choose") and sess.stock:
         return {"kind": "stock", "lines": sess.stock["lines"], "choice": _choice_view(sess.stock),
                 "damage": bool(sess.stock.get("damage"))}
@@ -139,7 +145,7 @@ def _clear(sess: Session) -> None:
     sess.state, sess.pending, sess.asking, sess.candidates = "idle", None, None, []
     sess.target, sess.dup, sess.phone_tries = None, None, 0
     sess.bill, sess.stock, sess.vaada, sess.multi, sess.new_hint = None, None, None, None, None
-    sess.limit = None
+    sess.limit, sess.sup = None, None
 
 
 def _resolve(p: Parsed, customers: list[dict]) -> tuple[str, object]:
@@ -526,6 +532,8 @@ def _handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str |
             return _resp(sess, _r("bill_help", lang, total=Money(_bill_total(sess.bill))), parsed=p)
     if state.startswith("bill") or state.startswith("stock_") or state == "confirm_void":
         return _shop_state(sess, p, text, lang, customers)
+    if state.startswith("sup_"):
+        return _sup_state(sess, p, text, lang, customers)
     if state == "offer_remind":
         return _on_offer_remind(sess, p, text, lang, customers)
     if state == "idle" and closing.is_close_request(text) and p.amount is None \
@@ -2162,6 +2170,9 @@ def handle_parsed(sess: Session, p: Parsed, text: str, lang: str, customers: lis
     kept = limits.strip_limit_tail(text)
     if kept and kept != text:                   # an entry that also says "limit 500": keep the entry
         text, p = kept, parse(kept, customers)
+    sup = _sup_idle(sess, p, text, lang, customers)   # supplier khata: "Sharma se 12 Maggi aaye, 1680 baaki"
+    if sup is not None:
+        return sup
     # khata se poochho: "is hafte kitna udhaar gaya?", "aaj kitna kharcha hua?" -- a question is answered
     # before the galla (which would take "kharcha" as a new expense) and before billing ("kitni cheeni biki?")
     asked = poochho.ask(text, customers, lang)
@@ -2328,3 +2339,123 @@ def _on_limit_confirm(sess: Session, p: Parsed, lang: str) -> dict:
         _clear(sess)
         return _resp(sess, render("limit_not_saved", lang), parsed=p)
     return _resp(sess, render("retry", lang), parsed=p)
+
+
+# ================================================================= supplier khata (what the shop owes wholesalers)
+def _sup_money(v, lang: str) -> str:
+    return money(v, _sl(lang))
+
+
+def _sup_items(lines: list[dict], lang: str) -> str:
+    return ", ".join(f"{l['name']} +{_qty(l['qty'], l['unit'], lang)}" for l in lines)
+
+
+def _sup_tx(key: str, lang: str, **kw) -> dict:
+    t = supplier.tx(key, _sl(lang), **kw)
+    return {"text": t, "speak": t, "lang": _sl(lang)}
+
+
+def _sup_balance(s: dict, lang: str) -> dict:
+    if s["balance"] <= 0:
+        if s.get("advance"):
+            return _sup_tx("advance", lang, name=s["name"], adv=_sup_money(s["advance"], lang))
+        return _sup_tx("bal_zero", lang, name=s["name"])
+    due = ""
+    if s.get("due_date"):
+        due = supplier.tx("bal_due", _sl(lang), d=dates.show(s["due_date"], _sl(lang)))
+        if s.get("overdue"):
+            due += supplier.tx("overdue", _sl(lang))
+    return _sup_tx("bal", lang, name=s["name"], bal=_sup_money(s["balance"], lang), due=due)
+
+
+def _sup_idle(sess: Session, p: Parsed, text: str, lang: str, customers: list[dict]) -> dict | None:
+    u = supplier.understand(text, customers)
+    if not u:
+        return None
+    sess.fails = 0
+    tab = {"type": "show_tab", "tab": "supplier"}
+    if u["kind"] == "ask":
+        if u["supplier"]:
+            return _resp(sess, _sup_balance(u["supplier"], lang), tab, parsed=p)
+        sups = [x for x in supplier.list_suppliers() if x["balance"] > 0]
+        if not sups:
+            return _resp(sess, _sup_tx("all_zero", lang), tab, parsed=p)
+        lines = ", ".join(f"{x['name']} {_sup_money(x['balance'], lang)}" for x in sups)
+        total = sum(x["balance"] for x in sups)
+        return _resp(sess, _sup_tx("all", lang, total=_sup_money(total, lang), lines=lines), tab, parsed=p)
+    if u["kind"] == "add":
+        made = supplier.create(u["name"], u.get("phone"))
+        return _resp(sess, _sup_tx("added", lang, name=made["name"]), tab, changed=True, parsed=p)
+    if u["kind"] == "pay":
+        s = u["supplier"]
+        if not u.get("amount"):
+            return _resp(sess, _sup_tx("pay_amt", lang, name=s["name"]), tab, parsed=p)
+        before = s["balance"] - s.get("advance", 0)
+        sess.sup = {"kind": "pay", "sid": s["id"], "name": s["name"], "amount": u["amount"], "transcript": text,
+                    "before": before, "after": round(before - u["amount"], 2)}
+        sess.state = "sup_confirm"
+        return _resp(sess, _sup_tx("pay", lang, name=s["name"], amt=_sup_money(u["amount"], lang),
+                                   b=_sup_money(max(before, 0), lang), a=_sup_money(max(before - u["amount"], 0), lang)),
+                     parsed=p)
+    # goods from a supplier, with or without a bill amount
+    products = ledger.list_products()
+    lines = billing.parse_stock_in(u["rest"], products)["lines"] if u["rest"] else []
+    lines = [l for l in lines if l.get("qty")]
+    if not lines and not u.get("bill"):
+        return None
+    if len(lines) == 1 and u.get("bill"):
+        lines[0]["cost"] = u["bill"]           # one item on the bill: its purchase price is remembered
+    s = u.get("supplier")
+    sess.sup = {"kind": "goods", "sid": s["id"] if s else None, "name": u["name"], "lines": lines,
+                "bill": u.get("bill"), "paid": u.get("paid") or 0, "owe": u.get("owe") or 0, "due": u.get("due"),
+                "transcript": text, "before": (s["balance"] if s else 0)}
+    sess.state = "sup_confirm"
+    return _resp(sess, _sup_goods_text(sess.sup, lang), parsed=p)
+
+
+def _sup_goods_text(u: dict, lang: str) -> dict:
+    L2 = _sl(lang)
+    parts = []
+    if u.get("bill"):
+        parts.append(supplier.tx("bill", L2, v=_sup_money(u["bill"], lang)))
+        if u.get("paid"):
+            parts.append(supplier.tx("paid", L2, v=_sup_money(u["paid"], lang)))
+        if u.get("owe"):
+            parts.append(supplier.tx("owe", L2, v=_sup_money(u["owe"], lang)))
+        if u.get("due") and u.get("owe"):
+            parts.append(supplier.tx("due", L2, d=dates.show(u["due"], L2)))
+    new = supplier.tx("new", L2) if not u.get("sid") else ""
+    money_txt = ", ".join(parts)
+    if u["lines"]:
+        return _sup_tx("goods", lang, name=u["name"], new=new, items=_sup_items(u["lines"], lang), money=money_txt or "—")
+    return _sup_tx("goods_noitems", lang, name=u["name"], new=new, money=money_txt)
+
+
+def _sup_state(sess: Session, p: Parsed, text: str, lang: str, customers: list[dict]) -> dict:
+    u = sess.sup
+    if not u or sess.state != "sup_confirm":
+        _clear(sess)
+        return _resp(sess, render("cancelled", lang), parsed=p)
+    if not (p.yes and not p.no):
+        _clear(sess)
+        if p.no or p.cancel or _only_command_words(text):
+            return _resp(sess, render("cancelled", lang), parsed=p)
+        return handle_parsed(sess, p, text, lang, customers)     # something new was said: do that instead
+    sid = u.get("sid") or supplier.create(u["name"])["id"]
+    if u["kind"] == "pay":
+        supplier.add_entry(sid, "paid", u["amount"], transcript=u["transcript"], lang=_sl(lang))
+    else:
+        for l in u["lines"]:
+            ledger.add_stock(l["product_id"], l["qty"], cost=l.get("cost"),
+                             note=f"{u['name']}: {u['transcript'][:180]}")
+        items = [{"name": l["name"], "qty": l["qty"], "unit": l["unit"], "cost": l.get("cost")} for l in u["lines"]]
+        if u.get("bill"):
+            supplier.add_entry(sid, "goods", u["bill"], due=u.get("due"), items=items, transcript=u["transcript"],
+                               lang=_sl(lang))
+        if u.get("paid"):
+            supplier.add_entry(sid, "paid", u["paid"], transcript=u["transcript"], lang=_sl(lang))
+    s = supplier.get(sid)
+    _clear(sess)
+    r = _sup_tx("saved", lang, name=s["name"], bal=_sup_money(s["balance"], lang)) if s["balance"] > 0 \
+        else _sup_tx("saved_zero", lang, name=s["name"])
+    return _resp(sess, r, {"type": "show_tab", "tab": "supplier"}, changed=True, parsed=p)

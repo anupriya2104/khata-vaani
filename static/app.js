@@ -139,6 +139,7 @@
       bindSay($("#card")); scrollBottom(); return;
     }
     if (p.kind === "stock") return renderStockCard(p);
+    if (p.kind === "supplier") return renderSupCard(p);
     if (p.kind === "confirm_void") return renderVoidCard(p);
     if (p.kind === "vaada") return renderVaadaCard(p);
     if (p.kind === "multi") return renderMultiCard(p);
@@ -280,6 +281,23 @@
     const sel = $("#billCust");
     if (sel) sel.addEventListener("change", () => { if (sel.value) send(`${sel.value} ke khate mein`, { typed: true, button: true }); });
     scrollBottom();
+  }
+  // a supplier entry waiting for "हाँ": goods on a supplier's bill, or a payment to a supplier
+  function renderSupCard(p) {
+    const row = (k, v, cls) => `<div class="item-line"><span>${esc(k)}</span> <b class="${cls || ""}">${v}</b></div>`;
+    let body = "";
+    if (p.what === "pay") {
+      body = row(t("sup_paid"), inr(p.amount), "pos") + row(t("sup_total_h"), `${inr(Math.max(p.before, 0))} → ${inr(Math.max(p.after, 0))}`);
+    } else {
+      body = p.lines.map((l) => `<div class="item-line"><b>${esc(l.name)}</b> +${esc(qtyTxt(l.qty, l.unit))}
+        <span class="muted">→ ${esc(qtyTxt(l.stock_before + l.qty, l.unit))}</span></div>`).join("");
+      if (p.bill) body += row(t("sup_bill"), inr(p.bill)) + (p.paid ? row(t("sup_paid"), inr(p.paid), "pos") : "")
+        + (p.owe ? row(t("sup_owe"), inr(p.owe), "debt") : "") + (p.due && p.owe ? row("⏰", esc(t("sup_due_on", { d: fmtDate(p.due) }))) : "");
+    }
+    $("#card").innerHTML = `<div class="receipt"><header><span class="who">🚚 ${esc(p.name)}${p.new ? ` <small>(${esc(t("sup_new"))})</small>` : ""}</span>
+      <span class="pill stock">${p.what === "pay" ? "−" : "+"}</span></header><div class="body">${body}</div>
+      <div class="actions"><button class="yes" data-say="haan">${t("yes_ok")}</button><button class="no" data-say="cancel">${t("cancel")}</button></div></div>`;
+    bindSay($("#card")); scrollBottom();
   }
   function renderStockCard(p) {
     // goods going out as damaged ("2 Maggi खराब") show minus and the reason, never "स्टॉक आया +2"
@@ -935,6 +953,7 @@
       renderQuestions(qs);
       api("/api/galla").then(renderGalla).catch(() => {});
       loadBuy();
+      loadSuppliers();
       api("/api/closings?limit=14").then((r) => renderClosings(r.closings)).catch(() => {});
       S.customers = custs;
       $("#totalDue").textContent = inr(sum.total_outstanding);
@@ -1307,6 +1326,84 @@
   }
   $("#stockSearch").addEventListener("input", renderProducts);
 
+  // ---------------------------------------------------------------- supplier khata: what the shop owes wholesalers
+  const supWithPhone = () => (S.sups || []).filter((x) => x.phone);
+  const waLink = (phone, text) => `https://wa.me/${phone ? "91" + phone : ""}?text=${encodeURIComponent(text)}`;
+  function loadSuppliers() { api("/api/suppliers").then(renderSuppliers).catch(() => {}); }
+  function supDueTag(x) {
+    if (!x.balance || !x.due_date) return "";
+    return x.overdue ? `<span class="tag overdue">⚠ ${esc(t("sup_overdue"))} · ${esc(fmtDate(x.due_date))}</span>`
+      : `<span class="tag due">⏰ ${esc(t("sup_due_on", { d: fmtDate(x.due_date) }))}</span>`;
+  }
+  function renderSuppliers(d) {
+    S.sups = d.suppliers || [];
+    const badge = $("#supDue");
+    if (badge) badge.textContent = d.due.length || "";
+    const head = $("#supHead");
+    if (!head) return;
+    head.innerHTML = `<div class="sup-total"><span>${esc(t("sup_total_h"))}</span><b>${inr(d.total)}</b>
+      <small>${esc(t("sup_count", { n: S.sups.length }))}</small></div>`;
+    $("#supDueBox").innerHTML = d.due.length ? `<div class="sup-due"><b>${esc(t("sup_due_h"))}</b> ${d.due.map((x) =>
+      `<span>${esc(x.name)} ${inr(x.balance)} · ${esc(x.overdue ? t("sup_overdue") : t("sup_due_on", { d: fmtDate(x.due_date) }))}</span>`).join("")}</div>` : "";
+    $("#supList").innerHTML = S.sups.length ? S.sups.map((x) => `<li class="row sup-row clickable" data-sid="${x.id}">
+        <div><span class="name">${esc(x.name)}</span> ${supDueTag(x)}
+        <span class="sub">${x.phone ? "📱 " + esc(x.phone) : ""}${x.upi ? " · UPI" : ""}</span></div>
+        <b class="amt ${x.balance ? "debt" : ""}">${x.balance ? inr(x.balance) : esc(t("sup_clear"))}</b></li>
+        <li class="sup-detail" id="supD${x.id}" hidden></li>`).join("")
+      : `<li class="empty">${esc(t("sup_none"))}</li>`;
+    $$("#supList [data-sid]").forEach((li) => li.addEventListener("click", () => openSupplier(+li.dataset.sid)));
+    if (S.supOpen) openSupplier(S.supOpen, true);
+  }
+  async function openSupplier(sid, keep) {
+    const box = $("#supD" + sid);
+    if (!box) return;
+    if (!keep && !box.hidden) { box.hidden = true; S.supOpen = null; return; }
+    $$(".sup-detail").forEach((b) => { if (b !== box) b.hidden = true; });
+    S.supOpen = sid;
+    const d = await api(`/api/suppliers/${sid}`).catch(() => null);
+    if (!d) return;
+    const x = d.supplier;
+    const open = (S.buyItems || []).filter((i) => !i.bought && !i.removed);
+    const upi = x.upi && x.balance ? `upi://pay?pa=${encodeURIComponent(x.upi)}&pn=${encodeURIComponent(x.name)}&am=${x.balance}&cu=INR` : "";
+    const rows = d.entries.map((e) => `<li class="${e.undone ? "undone" : ""}"><span>${esc(fmtDate(e.created_at.slice(0, 10)))} ·
+        ${esc(e.type === "goods" ? t("sup_goods") : t("sup_paid"))}${e.items.length ? " — " + esc(e.items.map((i) => `${i.name} ${qtyTxt(i.qty, i.unit)}`).join(", ")) : ""}
+        ${e.due_date && e.type === "goods" ? `<small>(${esc(t("sup_due_on", { d: fmtDate(e.due_date) }))})</small>` : ""}</span>
+        <b class="${e.type === "paid" ? "pos" : "debt"}">${e.type === "paid" ? "−" : "+"}${inr(e.amount)}</b>
+        ${e.undone ? `<small>${esc(t("sup_undone"))}</small>` : `<button type="button" class="link" data-undo="${e.id}">${esc(t("sup_undo"))}</button>`}</li>`).join("");
+    box.innerHTML = `<div class="sup-actions">
+        ${upi ? `<a class="ghost" href="${upi}">${esc(t("sup_pay_upi"))} ${inr(x.balance)}</a>` : ""}
+        ${x.phone && open.length ? `<a class="ghost" target="_blank" rel="noopener" href="${waLink(x.phone, buyText(open))}">${esc(t("sup_send_list"))}</a>` : ""}
+        ${x.phone ? `<a class="ghost" href="tel:${esc(x.phone)}">${esc(t("sup_call"))}</a>` : ""}</div>
+      <form class="sup-rec" data-kind="paid"><span>${esc(t("sup_pay_rec"))}</span><input type="number" inputmode="decimal" min="1" placeholder="₹" required><button class="ghost">${esc(t("sup_write"))}</button></form>
+      <form class="sup-rec" data-kind="goods"><span>${esc(t("sup_goods_rec"))}</span><input type="number" inputmode="decimal" min="1" placeholder="₹" required><button class="ghost">${esc(t("sup_write"))}</button></form>
+      <details class="sup-edit"><summary>${esc(t("sup_edit"))}</summary><form class="sup-editf">
+        <input name="phone" inputmode="tel" maxlength="14" value="${esc(x.phone || "")}" placeholder="${esc(t("sup_phone_ph"))}">
+        <input name="upi" maxlength="60" value="${esc(x.upi || "")}" placeholder="${esc(t("sup_upi_ph"))}"><button class="ghost">${esc(t("sup_save"))}</button></form></details>
+      <ul class="sup-hist">${rows || `<li class="empty">${esc(t("sup_clear"))}</li>`}</ul>`;
+    box.hidden = false;
+    box.querySelectorAll(".sup-rec").forEach((f) => f.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      const amount = +f.querySelector("input").value;
+      if (!(amount > 0)) return;
+      api(`/api/suppliers/${sid}/entries`, { method: "POST", body: JSON.stringify({ type: f.dataset.kind, amount }) })
+        .then(() => loadSuppliers()).catch((e) => toast(e.message));
+    }));
+    box.querySelector(".sup-editf").addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(ev.target);
+      api(`/api/suppliers/${sid}`, { method: "PATCH", body: JSON.stringify({ phone: fd.get("phone"), upi: fd.get("upi") }) })
+        .then(() => loadSuppliers()).catch((e) => toast(e.message));
+    });
+    box.querySelectorAll("[data-undo]").forEach((b) => b.addEventListener("click", () =>
+      api(`/api/suppliers/entries/${b.dataset.undo}/undo`, { method: "POST" }).then(() => loadSuppliers()).catch((e) => toast(e.message))));
+  }
+  $("#addSupplier").addEventListener("click", () => { const f = $("#supForm"); f.hidden = !f.hidden; if (!f.hidden) $("#supName").focus(); });
+  $("#supForm").addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    api("/api/suppliers", { method: "POST", body: JSON.stringify({ name: $("#supName").value, phone: $("#supPhone").value || null, upi: $("#supUpi").value || null }) })
+      .then(() => { ev.target.reset(); ev.target.hidden = true; loadSuppliers(); }).catch((e) => toast(e.message));
+  });
+
   // "कल क्या लाना है": made from the last 7 days of sales; the shopkeeper changes it freely
   function loadBuy() { api("/api/buylist").then(renderBuy).catch(() => {}); }
   const num = (v) => String(+(+v).toFixed(3));
@@ -1318,11 +1415,12 @@
     if (!box) return;
     const items = (d.items || []).filter((i) => !i.removed);
     const open = items.filter((i) => !i.bought);
+    S.buyItems = items;
     const why = (i) => i.sold != null
       ? t("buy_why", { d: d.days || 7, s: qtyTxt(i.sold, i.unit), l: qtyTxt(i.left || 0, i.unit) })
       : i.left != null ? t("buy_left", { l: qtyTxt(i.left, i.unit) }) : "";
     box.innerHTML = `<div class="section-head"><h2>${esc(t("buy_h"))}${open.length ? ` <span class="badge">${open.length}</span>` : ""}</h2>
-        ${open.length ? `<a class="ghost buy-share" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(buyText(open))}">${esc(t("buy_share"))}</a>` : ""}</div>
+        ${open.length ? `<span class="buy-send">${supWithPhone().length ? `<select id="buySup" aria-label="${esc(t("buy_send_to"))}"><option value="">${esc(t("sup_any"))}</option>${supWithPhone().map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("")}</select>` : ""}<a class="ghost buy-share" id="buyShare" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(buyText(open))}">${esc(t("buy_share"))}</a></span>` : ""}</div>
       <ul class="list buy-list">${items.length ? items.map((i) => `<li class="row buy-row${i.bought ? " done" : ""}${i.low ? " low" : ""}" data-bi="${i.id}">
         <label class="buy-tick"><input type="checkbox" data-bought ${i.bought ? "checked" : ""} aria-label="${esc(t("buy_bought"))}">
           <span><span class="name">${esc(i.name)}</span><span class="sub">${esc(i.bought ? "✓ " + t("buy_bought") : why(i))}</span></span></label>
@@ -1342,6 +1440,11 @@
       li.querySelectorAll("[data-step]").forEach((b) => b.addEventListener("click", () =>
         call(iid, "PATCH", { qty: Math.max(0, (+q.value || 0) + +b.dataset.step) })));
       li.querySelector("[data-x]").addEventListener("click", () => call(iid, "DELETE"));
+    });
+    const bs = $("#buySup");
+    if (bs) bs.addEventListener("change", () => {
+      const sup = (S.sups || []).find((x) => String(x.id) === bs.value);
+      $("#buyShare").href = waLink(sup && sup.phone, buyText(open));
     });
     $("#buyAdd").addEventListener("submit", (ev) => {
       ev.preventDefault();

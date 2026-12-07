@@ -50,6 +50,7 @@
     <button class="tab-btn active" data-tab="talk" role="tab" data-i18n="tab_talk">🎙 बोलो</button>
     <button class="tab-btn" data-tab="khata" role="tab"><span data-i18n="tab_khata">📒 खाते</span> <span id="qCount" class="badge"></span></button>
     <button class="tab-btn" data-tab="stock" role="tab"><span data-i18n="tab_stock">📦 स्टॉक</span> <span id="lowCount" class="badge"></span></button>
+    <button class="tab-btn" data-tab="supplier" role="tab"><span data-i18n="tab_sup">🚚 सप्लायर</span> <span id="supDue" class="badge"></span></button>
     <button class="tab-btn" data-tab="remind" role="tab"><span data-i18n="tab_remind">🔔 याद दिलाओ</span> <span id="remindCount" class="badge"></span></button>
     <button class="tab-btn" data-tab="bahi" role="tab" data-i18n="tab_bahi">🧾 बही</button>
   </nav>
@@ -78,6 +79,20 @@
       <ul class="list" id="productList"></ul>
       <div class="section-head"><h2 data-i18n="h_bills">आज के बिल</h2></div>
       <ul class="list" id="billList"></ul>
+    </section>
+
+    <section class="tab" id="tab-supplier">
+      <div class="sup-head" id="supHead"></div>
+      <div id="supDueBox"></div>
+      <div class="section-head"><h2 data-i18n="h_sup">सप्लायर</h2><button class="ghost" id="addSupplier" data-i18n="new_sup">+ नया सप्लायर</button></div>
+      <form class="sup-form" id="supForm" hidden>
+        <input id="supName" maxlength="60" required data-i18n-ph="sup_name_ph" placeholder="नाम">
+        <input id="supPhone" inputmode="tel" maxlength="14" data-i18n-ph="sup_phone_ph" placeholder="मोबाइल">
+        <input id="supUpi" maxlength="60" data-i18n-ph="sup_upi_ph" placeholder="UPI">
+        <button class="yes" data-i18n="sup_save">सेव</button>
+      </form>
+      <ul class="list" id="supList"></ul>
+      <p class="note" data-i18n="sup_note"></p>
     </section>
 
     <section class="tab" id="tab-remind">

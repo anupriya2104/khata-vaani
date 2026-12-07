@@ -332,7 +332,39 @@ BEGIN SELECT RAISE(ABORT, 'credit limits are append-only'); END;
 CREATE TRIGGER IF NOT EXISTS limits_no_delete BEFORE DELETE ON credit_limits
 BEGIN SELECT RAISE(ABORT, 'credit limits are append-only'); END;
 """
-SCHEMA = SCHEMA + STOCK_SCHEMA + HISAAB_SCHEMA + PROMISE_SCHEMA + GALLA_SCHEMA + CLOSING_SCHEMA + LIMIT_SCHEMA
+# Supplier khata (supplier.py): what the shop owes its wholesalers. Suppliers can be edited; entries are append-only.
+SUPPLIER_SCHEMA = """
+CREATE TABLE IF NOT EXISTS suppliers (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    shop_id      INTEGER NOT NULL REFERENCES shops(id),
+    name         TEXT NOT NULL,
+    phone        TEXT,
+    upi          TEXT,
+    created_at   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_suppliers_shop ON suppliers(shop_id);
+CREATE TABLE IF NOT EXISTS supplier_entries (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    shop_id       INTEGER NOT NULL REFERENCES shops(id),
+    supplier_id   INTEGER NOT NULL REFERENCES suppliers(id),
+    type          TEXT NOT NULL CHECK (type IN ('goods', 'paid', 'reversal')),
+    amount_paise  INTEGER NOT NULL CHECK (amount_paise >= 0),
+    effect_paise  INTEGER NOT NULL,               -- + the shop owes more, - the shop paid
+    due_date      TEXT,
+    items         TEXT,                           -- JSON [{name, qty, unit}] for goods that came with the bill
+    transcript    TEXT,
+    language      TEXT,
+    reverses_id   INTEGER REFERENCES supplier_entries(id),
+    created_at    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_supentries_supplier ON supplier_entries(shop_id, supplier_id);
+CREATE TRIGGER IF NOT EXISTS supentries_no_update BEFORE UPDATE ON supplier_entries
+BEGIN SELECT RAISE(ABORT, 'supplier entries are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS supentries_no_delete BEFORE DELETE ON supplier_entries
+BEGIN SELECT RAISE(ABORT, 'supplier entries are append-only'); END;
+"""
+SCHEMA = SCHEMA + STOCK_SCHEMA + HISAAB_SCHEMA + PROMISE_SCHEMA + GALLA_SCHEMA + CLOSING_SCHEMA + LIMIT_SCHEMA \
+    + SUPPLIER_SCHEMA
 
 EFFECT_SIGN = {"credit_given": 1, "credit_received": -1, "sale": 0}
 
@@ -493,6 +525,8 @@ def reset_demo(target_shop: int = DEMO_SHOP_ID) -> None:
         # Ledger, bills, stock, promises, customer feedback and galla are append-only: only the demo shop's own
         # rows are deleted, in one transaction, with the no-delete rule lifted for these statements alone.
         force_delete([
+            f"DELETE FROM supplier_entries WHERE shop_id = {s}",
+            f"DELETE FROM suppliers WHERE shop_id = {s}",
             f"DELETE FROM credit_limits WHERE shop_id = {s}",
             f"DELETE FROM expenses WHERE shop_id = {s}",
             f"DELETE FROM galla_counts WHERE shop_id = {s}",
@@ -1185,6 +1219,8 @@ def seed_catalogue(conn, target_shop: int = DEMO_SHOP_ID) -> None:
                         transcript, source, created_at, bill_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
                      (target_shop, None, "sale", total, 0, f"Bill #{bid} · {len(lines)} items", "hi", None, "bill", when, bid))
     conn.commit()
+    from . import supplier                  # two wholesalers with open bills
+    supplier.seed_demo(conn, target_shop)
 
 
 # the demo shop's last 7 days of sales: price a unit, and how many each day (oldest first)
