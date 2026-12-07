@@ -35,7 +35,7 @@
   const fmtDate = (iso) => {
     try {
       const L = (window.BK_LANGS || []).find((x) => x.code === S.lang);
-      return new Date(iso + "T00:00:00").toLocaleDateString((L && L.bcp) || "en-IN", { day: "numeric", month: "short", weekday: "short" });
+      return new Date(iso + "T00:00:00").toLocaleDateString((L && L.bcp) || "en-IN", { day: "numeric", month: "long", weekday: "short" });
     } catch { return iso; }
   };
   const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
@@ -64,9 +64,13 @@
     const d = new Date(iso);
     const today = new Date();
     const sameDay = d.toDateString() === today.toDateString();
-    return sameDay ? d.toLocaleTimeString("hi-IN", { hour: "2-digit", minute: "2-digit" })
-      : d.toLocaleDateString("hi-IN", { day: "numeric", month: "short" });
+    const L = (window.BK_LANGS || []).find((x) => x.code === S.lang);
+    const loc = (L && L.bcp) || "en-IN";
+    return sameDay ? d.toLocaleTimeString(loc, { hour: "numeric", minute: "2-digit" })
+      : d.toLocaleDateString(loc, { day: "numeric", month: "long" });
   }
+  // message previews: show a short link label instead of a long raw URL
+  const prevMsg = (m) => esc(m).replace(/https?:\/\/\S+/g, "🔗");
   let toastT;
   function toast(msg) {
     const t = $("#toast"); t.textContent = msg; t.classList.add("show");
@@ -193,8 +197,8 @@
         ${e.limit ? `<div class="guard limit" role="alert">${esc(t("lim_over", { limit: inr(e.limit.limit), new: inr(e.limit.new) }))}</div>` : ""}
         ${itemTxt ? `<div class="item-line">${esc(itemTxt)}</div>` : ""}
         ${e.customer_id || nc ? `<div class="bal-line">${t("balance")}: ${balHTML(e.old_balance)} <span class="arrow">→</span> ${balHTML(e.new_balance)}</div>` : ""}
-        <div class="conf ${conf < 70 ? "low" : ""}"><i style="width:${conf}%"></i></div>
-        <div class="conf-label">${t("confidence")} ${conf}%</div>
+        ${conf < 70 ? `<div class="conf low"><i style="width:${conf}%"></i></div>
+        <div class="conf-label">${t("confidence")} ${conf}%</div>` : ""}
         ${asking && !confirmBtns ? `<div class="asking">${esc(asking)}</div>` : ""}
       </div>
       ${input}
@@ -1210,7 +1214,7 @@
     if (!list.length) { ul.innerHTML = `<li class="empty">${t("no_customers")}</li>`; return; }
     ul.innerHTML = list.map((c) => `<li class="row clickable" data-cid="${c.id}">
       <div><div class="name">${esc(c.name)}${c.nickname ? ` <span class="muted">(${esc(c.nickname)})</span>` : ""}${c.verified ? "" : ` <span class="tag-new">${esc(t("new_account"))}</span>`} ${vaadaTag(c.promise)}${limTag(c)}</div>
-      <div class="sub">${c.phone ? "📱 " + esc(c.phone.slice(0, 5) + " " + c.phone.slice(5)) : `<button class="chip-add" data-addphone="${c.id}">${t("add_phone")}</button>`} · ${esc((LANGS.find((x) => x.code === c.lang) || {}).native || c.lang)}${c.last_at ? " · " + when(c.last_at) : ""}</div></div>
+      <div class="sub">${c.phone ? "📱 " + esc(c.phone.slice(0, 5) + " " + c.phone.slice(5)) : `<button class="chip-add" data-addphone="${c.id}">${t("add_phone")}</button>`} ${c.last_at ? " · " + when(c.last_at) : ""}</div></div>
       ${balHTML(c.balance)}</li>`).join("");
     ul.querySelectorAll("[data-cid]").forEach((li) => li.addEventListener("click", (ev) => {
       const add = ev.target.closest("[data-addphone]");
@@ -1273,7 +1277,7 @@
     ul.innerHTML = list.map((r) => `<li class="row remind-card" data-rid="${r.customer_id}">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="name">${esc(r.label)}${r.phone ? "" : ` <button class="chip-add no-phone" data-addphone="${r.customer_id}">📱 ${t("no_phone_tag")}</button>`}</span>${balHTML(r.balance)}</div>
       ${r.promise || ageTag(r) || limTag(r) ? `<div class="tags">${r.promise ? vaadaTag(r.promise) : ""} ${ageTag(r)}${limTag(r)}</div>` : ""}
-      <div class="msgprev ${r.lang === "ta" ? "ta" : ""}">${esc(r.message)}</div>
+      <div class="msgprev ${r.lang === "ta" ? "ta" : ""}">${prevMsg(r.message)}</div>
       <div class="btns"><a class="wa" href="${esc(r.whatsapp_url)}" target="_blank" rel="noopener"${r.phone ? "" : ` data-askphone="${r.customer_id}" data-label="${esc(r.label)}"`}>${t("wa_send")}</a>
       ${r.qr_url ? `<button class="ghost" data-share="${r.customer_id}">${t("share_qr")}</button>` : ""}
       <button class="ghost" data-copy="${esc(r.message)}">${t("copy")}</button></div>
@@ -1625,7 +1629,7 @@
       const c = d.customer, r = d.reminder;
       $("#custBody").innerHTML = `<div class="cust-head"><h2>${esc(c.label)}</h2>${balHTML(c.balance)}
         <div class="sub muted">${c.phone ? "📱 " + esc(c.phone) : t("no_phone")}</div></div>
-        ${c.balance > 0 ? `<div class="remind-card"><div class="msgprev ${r.lang === "ta" ? "ta" : ""}">${esc(r.message)}</div></div>` : ""}
+        ${c.balance > 0 ? `<div class="remind-card"><div class="msgprev ${r.lang === "ta" ? "ta" : ""}">${prevMsg(r.message)}</div></div>` : ""}
         ${vaadaBox(c, d)}
         <div class="cust-actions">
           ${c.balance > 0 ? `<a class="wa" href="${esc(r.whatsapp_url)}" target="_blank" rel="noopener"${c.phone ? "" : ` data-askphone="${c.id}" data-label="${esc(c.label)}"`}>${t("wa_reminder")}</a>` : ""}
@@ -1772,6 +1776,7 @@
     const stt = S.features.server_stt ? "Sarvam STT" : SR ? `browser STT (${speechLang()})` : "typing only";
     const nlu = S.features.llm ? `rules + ${S.features.llm_model}` : "built-in parser";
     $("#engine").textContent = `${L ? L.native : ""} · ${stt} · ${nlu}`;
+    $("#engine").hidden = true;
   }
   $("#settingsBtn").addEventListener("click", () => {
     const f = S.features;
