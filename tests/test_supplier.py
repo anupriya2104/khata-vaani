@@ -207,3 +207,18 @@ def test_a_payment_amount_is_corrected_and_a_customer_starts_fresh():
     r = talk("Sharma se 12 maggi aaye", "Ramesh ko 50 udhaar")
     assert r["state"] == "confirm" and "Ramesh" in r["reply"]["text"]
     assert sup("Sharma")["balance"] == 1500
+
+
+# seen on a phone: a bare "कब तक" after asking about a supplier got "आवाज़ साफ़ नहीं आई"
+def test_kab_tak_after_a_supplier_answers_for_that_supplier():
+    talk("Verma Traders se 10 maggi aaye 500 ka bill")
+    talk("haan")
+    r = talk("कब तक")
+    assert "Verma" in r["reply"]["text"] and "कोई तारीख तय नहीं" in r["reply"]["text"]
+    assert "Sharma" in talk("शर्मा को कब तक देना है")["reply"]["text"]       # "कब" with a name is a question too
+
+
+def test_kab_tak_after_a_customer_entry_is_not_about_the_supplier():
+    talk("Sharma ka kitna dena hai")
+    talk("रमेश को 50 उधार", "हाँ", "नहीं")
+    assert "Sharma" not in talk("कब तक")["reply"]["text"]
