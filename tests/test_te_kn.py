@@ -60,7 +60,7 @@ def test_screen_text_is_complete_with_the_same_placeholders():
     out = json.loads(run.stdout)
     en, langs = out["I"]["en"], {x["code"]: x for x in out["L"]}
     for code, script in (("te", "ఀ-౿"), ("kn", "ಀ-೿")):
-        assert langs[code]["ready"] and langs[code]["beta"] and langs[code]["bcp"] == "en-IN"
+        assert langs[code]["ready"] and langs[code]["beta"] and langs[code]["bcp"] == "hi-IN"
         block = out["I"][code]
         assert set(en) <= set(block), set(en) - set(block)
         for k, v in en.items():
@@ -119,3 +119,24 @@ def test_button_commands_keep_the_conversation_language(lang):
         dialog.reset_sessions()
         dialog.handle("b", said, lang_hint=lang, reply_lang=lang)
         assert dialog.handle("b", then, lang_hint=lang, reply_lang=lang)["reply"]["lang"] == "en", then
+
+
+@pytest.mark.parametrize("lang", ["te", "kn"])
+def test_hindi_recogniser_output_on_a_te_kn_screen(lang):
+    # the te/kn mic uses Chrome's Hindi recogniser: English "yes"/"no" arrive as "यस"/"नो" and must work as answers
+    # in the conversation's language; a Hinglish entry in Hindi script gets a Hindi reply
+    for seq, want in ((["Ramesh took 50 on credit", "यस", "नो"], "en"), (["खाता वाणी रमेश को 50 उधार", "यस", "नो"], "hi"),
+                      (["रमेश टुक 50 ऑन क्रेडिट", "यस"], "hi")):
+        dialog.reset_sessions()
+        for said in seq:
+            r = dialog.handle("d", said, lang_hint=lang, reply_lang=lang)
+            assert r["reply"]["lang"] == want, (said, r["reply"])
+            assert "नया खाता" not in r["reply"]["text"] and "new account" not in r["reply"]["text"], (said, r["reply"])
+
+
+@pytest.mark.parametrize("said", ["नो", "यस"])
+def test_english_yes_no_in_hindi_script_is_never_a_name(said):
+    dialog.reset_sessions()
+    dialog.handle("y", "रमेश को 50 उधार", reply_lang="hi")
+    r = dialog.handle("y", said, reply_lang="hi")
+    assert "नया खाता" not in r["reply"]["text"] and (r["changed"] or "बदलना" in r["reply"]["text"]), r["reply"]

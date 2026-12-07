@@ -19,7 +19,7 @@
   };
   store.set("bk_sid", S.sid);
 
-  const LANG_BCP = { hi: "hi-IN", en: "en-IN", ta: "ta-IN", mr: "mr-IN", bn: "bn-IN", te: "en-IN", kn: "en-IN" };  // te/kn beta: English speech
+  const LANG_BCP = { hi: "hi-IN", en: "en-IN", ta: "ta-IN", mr: "mr-IN", bn: "bn-IN", te: "hi-IN", kn: "hi-IN" };  // te/kn beta: Hindi recogniser (takes Hinglish, writes English words too)
   const LANGS = window.BK_LANGS;
   const I18N = window.BK_I18N;
   const uiLang = () => (I18N[S.lang] ? S.lang : "en");
@@ -442,10 +442,10 @@
       S.lastReply = { words: echoWords(res.reply.speak || res.reply.text), at: 0 };
       await speak(res.reply);
       S.lastReply.at = Date.now();
+      S.qState = res.state || "idle";               // what the app is waiting for now, whichever way it was asked
       if (S.loop && (!opts.typed || opts.button)) {   // a card button answers like a spoken word: go on listening
         S.silent = 0;
         S.awake = res.state && res.state !== "idle" ? ANSWER_WINDOW : 0;
-        S.qState = res.state || "idle";
         if (wakeOn()) keepSession();                 // the conversation goes on: next sentence needs no name
         S.lastWake = Date.now();
         return setTimeout(() => { if (S.loop && !S.busy) startListening(); }, 250);
@@ -474,7 +474,7 @@
   // while the app waits for "सही है?" must not change the entry
   const ANSWER_RE = new RegExp("^\\s*(?:" + [
     "haa?n?|haan+|ha+|han|ji+|jee|yes|yeah|ok(?:ay)?|theek|thik|sahi|sab\\s*sahi|nahi+n?|nai|na+|no|mat|galat|badlo|badal|change|cancel|radd?|ruko|bas|done|upi|cash|nakad|naqad|nagad|rokh?|udhaa?r|jama|haanji|likh\\w*|save|don'?t|dont|never|leave|chhod\\w*|rehne|jaane|wrong|correct|right|all\\s*good|not",
-    "हाँ|हां|हा|जी|ओके|ठीक|सही|सब\\s*सही|नहीं|नही|ना|मत|गलत|ग़लत|बदलो|बदल|रद्द|रुको|बस|नकद|नगद|कैश|रोख|उधार|जमा|यूपीआई|हो|होय|नको|बरोबर|बरं|लिख\\S*|छोड़\\S*|छोड\\S*|रहने|जाने|हटा\\S*|सब\\s*ठीक|लिहा|राहू|सोडा",
+    "हाँ|हां|हा|जी|ओके|यस|येस|नो|नॉट|राइट|करेक्ट|कैंसल|ठीक|सही|सब\\s*सही|नहीं|नही|ना|मत|गलत|ग़लत|बदलो|बदल|रद्द|रुको|बस|नकद|नगद|कैश|रोख|उधार|जमा|यूपीआई|हो|होय|नको|बरोबर|बरं|लिख\\S*|छोड़\\S*|छोड\\S*|रहने|जाने|हटा\\S*|सब\\s*ठीक|लिहा|राहू|सोडा",
     "ஆமா|ஆம்|சரி|இல்லை|வேண்டாம்|ரத்து|போதும்|ரொக்கம்|கடன்|எழுது\\S*|விடு\\S*",
     "হ্যাঁ|হাঁ|হ্যা|না|ঠিক|বাতিল|ব্যস|নগদ|ধার|লিখ\\S*|ছেড়ে|থাক",
   ].join("|") + ")(?=$|[\\s,.!।?])", "i");

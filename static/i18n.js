@@ -6,10 +6,10 @@ window.BK_LANGS = [
   { code: "ta", native: "தமிழ்", english: "Tamil", bcp: "ta-IN", sample: "“அனுப் 150 கடன்”", example: "“Anup 150 kadan”", ready: true, beta: true },
   { code: "mr", native: "मराठी", english: "Marathi", bcp: "mr-IN", sample: "“अनुपला दीडशे उधार”", example: "“Anupla deedshe udhaar”", ready: true, beta: true },
   { code: "bn", native: "বাংলা", english: "Bengali", bcp: "bn-IN", sample: "“অনুপকে দেড়শো টাকা ধার”", example: "“Anupke dedsho taka dhaar”", ready: true, beta: true },
-  // Telugu / Kannada (beta): the whole screen is translated; speech is heard in Indian English (Hinglish works
-  // too) until the parser learns Telugu and Kannada words, and replies come in English or Hindi
-  { code: "te", native: "తెలుగు", english: "Telugu", bcp: "en-IN", sample: "“Anup 150 credit” · English/हिंदी", example: "“Anup took 150 on credit”", ready: true, beta: true },
-  { code: "kn", native: "ಕನ್ನಡ", english: "Kannada", bcp: "en-IN", sample: "“Anup 150 credit” · English/हिंदी", example: "“Anup took 150 on credit”", ready: true, beta: true },
+  // Telugu / Kannada (beta): the whole screen is translated; speech goes to Chrome's Hindi recogniser, which takes
+  // Hinglish and English (the English one returned nothing for "Ramesh ko 50 udhaar"); replies in English or Hindi
+  { code: "te", native: "తెలుగు", english: "Telugu", bcp: "hi-IN", sample: "“Anup ko 150 udhaar” · हिंदी/English", example: "“Anup took 150 on credit”", ready: true, beta: true },
+  { code: "kn", native: "ಕನ್ನಡ", english: "Kannada", bcp: "hi-IN", sample: "“Anup ko 150 udhaar” · हिंदी/English", example: "“Anup took 150 on credit”", ready: true, beta: true },
 ];
 
 window.BK_I18N = {

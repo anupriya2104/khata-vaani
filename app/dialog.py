@@ -492,6 +492,10 @@ def handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str | 
     return out
 
 
+EN_WORDS_IN_DEVANAGARI = frozenset(normalize(w) for w in ("यस", "येस", "नो", "ओके", "ओके।", "राइट", "करेक्ट", "कॉरेक्ट",
+                                                          "कैंसल", "डन", "नॉट", "यप", "थैंक्यू"))
+
+
 def _handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str | None = None) -> dict:
     """reply_lang = the shop language picked in the app. When set, every reply is in that language,
     whatever language (or mix) the shopkeeper speaks. Without it, replies follow the detected language."""
@@ -511,7 +515,10 @@ def _handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str |
         # words -> Hindi, otherwise English; a short answer ("yes", "haan") keeps the language of the last turn
         toks = set(normalize(text).split())
         # a short Latin answer ("nahi", "haan", or a button's command) keeps the conversation's language
-        if re.search(r"[\u0900-\u097F]", text) or (not short and len(toks & L.HINGLISH_MARKERS) >= 2):
+        # English yes / no / ok as Chrome's Hindi recogniser writes them ("यस", "नो") are not Hindi either
+        english_in_deva = short and toks and toks <= EN_WORDS_IN_DEVANAGARI
+        if (re.search(r"[\u0900-\u097F]", text) and not english_in_deva) \
+                or (not short and len(toks & L.HINGLISH_MARKERS) >= 2):
             lang = "hi"
         elif short and sess.spoke and sess.lang in ("en", "hi"):
             lang = sess.lang
