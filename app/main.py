@@ -796,6 +796,8 @@ def hisaab_card(cid: int, request: Request) -> HTMLResponse:
         raise HTTPException(404, "customer not found")
     T = CARD_TEXT.get(c.get("lang") or "", CARD_TEXT["hi"])
     st = hisaab.status(cid, reminders.base_url())
+    if not st["active"] and not st["ever"]:
+        st = hisaab.turn_on(cid, reminders.base_url())      # the first card makes the link; a link turned off stays off
     if not st["active"]:
         return HTMLResponse(f"<!doctype html><meta charset=utf-8><p style='font:18px sans-serif;padding:24px'>{_h.escape(T['off'])}</p>",
                             status_code=409)

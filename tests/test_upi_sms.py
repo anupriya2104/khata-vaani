@@ -63,3 +63,15 @@ def test_an_unknown_sender_asks_whose_account():
 def test_in_every_language(lang, word):
     r = talk("You have received ₹310 from LAKSHMI via Google Pay. UPI Ref: 998877665544", lang=lang)
     assert r["state"] == "confirm" and r["reply"]["lang"] == lang
+
+
+def test_the_qr_card():
+    from app import hisaab
+    from tests.test_accounts import client
+    c = client()
+    c.post("/api/auth/demo")
+    r = c.get("/api/customers/4/card")                       # never had a link: the card makes one
+    assert r.status_code == 200 and "data:image/svg+xml" in r.text and "Ramesh" in r.text
+    assert hisaab.status(4, "http://x")["active"]
+    c.post("/api/customers/4/hisaab", json={"active": False})
+    assert c.get("/api/customers/4/card").status_code == 409     # turned off on purpose: stays off
