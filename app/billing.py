@@ -127,7 +127,8 @@ DONE_WORDS = L._n(["bas", "बस", "total", "टोटल", "kul", "कुल",
                    "finish", "done", "that's", "thats", "bus", "पूरा", "poora", "pura", "போதும்", "pothum", "podhum",
                    "அவ்வளவுதான்", "மொத்தம்", "झाले", "एवढेच", "एकूण", "ব্যস", "মোট", "এইটুকু"])
 BILL_WORDS = L._n(["bill", "बिल", "billing", "receipt", "रसीद", "பில்", "বিল"])
-SPLIT_RE = re.compile(r",|;|\+|\n|\b(?:and|aur|phir|plus)\b|और|फिर|आणि|आणखी|আর|এবং|மற்றும்|அப்புறம்", re.I)
+SPLIT_RE = re.compile(r",|;|\+|\n|\b(?:and|aur|phir|plus|aani|ani|matrum|mattrum|maththum|apram|appuram|ar|aar|ebong)\b"
+                      r"|और|फिर|आणि|आणखी|আর|এবং|மற்றும்|அப்புறம்", re.I)
 COUNT_UNITS = {"packet": 1, "piece": 1, "bottle": 1, "dozen": 12, "bori": 1}
 BASE = {"kg": ("g", 1000), "g": ("g", 1), "l": ("ml", 1000), "ml": ("ml", 1)}
 
@@ -336,11 +337,54 @@ def segments(text: str) -> list[list[str]]:
     return out
 
 
+def _numish(t: str) -> bool:
+    return t.isdigit() or t in L.NUMBER_WORDS or t in L.MULTIPLIERS or t in L.FIXED_FRACTIONS or t in L.FRACTION_PREFIX
+
+
+def split_products(toks: list[str], products: list[dict]) -> list[list[str]]:
+    """One piece naming two different goods without 'aur' in between ("2 maggi 1 parle g", which Tamil and
+    Bengali speakers often say without 'and') -> one piece per product. When the count comes before the goods
+    ("2 maggi"), the count in front of the second product moves with it."""
+    if len(toks) < 2 or not products:
+        return [toks]
+    ids = []
+    for t in toks:
+        if _numish(t) or t in L.UNITS or t in NOT_GOODS or phonetic_key(t) in _GENERIC:
+            ids.append(set())
+            continue
+        ids.append({p["id"] for p in match([t], products)[0]})
+    starts, cur = [], None
+    for i, ps in enumerate(ids):
+        if not ps:
+            continue
+        if cur is not None and ps & cur:
+            cur = cur & ps
+            continue
+        starts.append(i)
+        cur = ps
+    if len(starts) < 2:
+        return [toks]
+    count_first = any(_numish(t) for t in toks[:starts[0]])
+    cuts, prev = [], starts[0]
+    for st in starts[1:]:
+        c = st
+        if count_first:
+            while c - 1 > prev and toks[c - 1] in L.UNITS and not toks[c - 1].isdigit():
+                c -= 1                                   # "1 packet parle g": the unit ...
+            if c - 1 > prev and _numish(toks[c - 1]):
+                c -= 1                                   # ... and one number go with it
+        cuts.append(c)
+        prev = st
+    bounds = [0] + cuts + [len(toks)]
+    return [toks[a:b] for a, b in zip(bounds, bounds[1:]) if toks[a:b]]
+
+
 def parse_items(text: str, products: list[dict] | None = None) -> dict:
     """-> {lines: [...], choices: [{toks, used, options, category}], unknown: [segment text]}"""
     products = products if products is not None else ledger.list_products()
     out = {"lines": [], "choices": [], "unknown": []}
-    for toks in segments(text):
+    pieces = [part for seg in segments(text) for part in split_products(seg, products)]
+    for toks in pieces:
         body = [t for t in toks if t not in CASH_WORDS | UPI_WORDS | STOCK_IN_WORDS | STOCK_WORDS | STOCK_ADD | BILL_WORDS]
         if not body:
             continue
@@ -370,7 +414,7 @@ def parse_stock_in(text: str, products: list[dict] | None = None) -> dict:
     """'tata namak 1 kilo 20 packet aaya, cheeni 50 kilo' -> [{product, qty, cost}]"""
     products = products if products is not None else ledger.list_products()
     out = {"lines": [], "choices": [], "unknown": []}
-    for toks in segments(text):
+    for toks in (part for seg in segments(text) for part in split_products(seg, products)):
         body = [t for t in toks if t not in STOCK_IN_WORDS | STOCK_WORDS | STOCK_ADD]
         if not body:
             continue
