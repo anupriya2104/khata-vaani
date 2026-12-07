@@ -401,7 +401,9 @@
       if (res.changed) refreshAll(true);
       S.busy = false;
       setMic("idle");
+      S.lastReply = { words: echoWords(res.reply.speak || res.reply.text), at: 0 };
       await speak(res.reply);
+      S.lastReply.at = Date.now();
       if (S.loop && !opts.typed) {          // a short gap so the mic does not catch the end of the reply
         S.silent = 0;
         S.awake = res.state && res.state !== "idle" ? ANSWER_WINDOW : 0;
@@ -452,7 +454,20 @@
   const inSession = () => Date.now() < (S.sessionUntil || 0);
   const keepSession = () => { S.sessionUntil = Date.now() + SESSION_MS; S.lastWake = Date.now(); showWake(); };
   const LOOKS_LIKE_WORK = /\d|udh|उधा|उधर|जमा|jama|diy|दिए|दिया|dey|बेच|bech|kharch|खर्च|aaye|आए|आये|गल्ल|galle|gale|बिल|bill|दुकान|dukaan/i;
+  // The phone's speaker is loud: the mic can catch the app's own reply ("ठीक है, रद्द कर दिया") and send it back as
+  // if the shopkeeper said it. A sentence of 3+ words made only of the last reply's words, heard within a few
+  // seconds of it, is that echo and is dropped.
+  const echoWords = (txt) => String(txt || "").toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean);
+  function isEcho(text) {
+    const r = S.lastReply;
+    if (!r || !r.words.length || !r.at || Date.now() - r.at > 8000) return false;
+    const heard = echoWords(text);
+    if (heard.length < 3) return false;
+    const said = new Set(r.words);
+    return heard.every((w) => said.has(w));
+  }
   function deliver(text) {
+    if (text && isEcho(text)) { S.lastReply = null; return S.loop ? quietTurn(true) : setMic("idle"); }
     const m = text ? text.match(WAKE_RE) : null;
     if (m && !(S.loop && wakeOn())) {                      // hands-free off: the name is just dropped
       const rest = text.slice(m[0].length).trim();
@@ -533,7 +548,7 @@
     else if (a.type === "remind_list") { showTab("remind"); highlightReminders(a.customer_ids); }
     else if (a.type === "whatsapp_self") addSelfSummary(a);
     else if (a.type === "shop_close") closeShop();
-    else if (a.type === "answer") addAnswerTable(a);
+    else if (a.type === "answer") { addAnswerTable(a); if (a.buy) loadBuy(); }
   }
   // khata se poochho: the spoken answer, and a short table under it (numbers come from the server)
   function addAnswerTable(a) {
@@ -866,6 +881,7 @@
         api("/api/questions")]);
       renderQuestions(qs);
       api("/api/galla").then(renderGalla).catch(() => {});
+      loadBuy();
       api("/api/closings?limit=14").then((r) => renderClosings(r.closings)).catch(() => {});
       S.customers = custs;
       $("#totalDue").textContent = inr(sum.total_outstanding);
@@ -939,6 +955,7 @@
     const who = x.who ? (x.kind === "expense" ? catLabel(x.who) : x.who) : "";
     const cls = x.kind === "credit_received" ? "green" : (x.kind === "credit_given" || x.kind === "expense") ? "red" : "";
     const day = new Date(x.at).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+    if (x.reason && x.reason !== "count") x = { ...x, note: t("dmg_" + x.reason) };
     const method = x.kind === "bill" && x.method === "part" ? `${txMethod(x.paid_method)} ${inr(x.paid)} + ${t("udhaar")} ${inr(x.due)}` : txMethod(x.method);
     return `<div class="tx-row${x.cancelled ? " tx-x" : ""}" data-kind="${esc(x.kind)}" data-method="${esc(x.kind === "bill" && x.method === "part" ? "part" : x.method || "")}">
       <div class="tx-top"><span><small class="muted">${day} ${esc(x.time)}</small> <b>${esc(txKind(x))}</b>${who ? " · " + esc(who) : ""}</span>
@@ -1236,6 +1253,52 @@
     }));
   }
   $("#stockSearch").addEventListener("input", renderProducts);
+
+  // "कल क्या लाना है": made from the last 7 days of sales; the shopkeeper changes it freely
+  function loadBuy() { api("/api/buylist").then(renderBuy).catch(() => {}); }
+  const num = (v) => String(+(+v).toFixed(3));
+  function buyText(items) {
+    return `🛒 ${t("buy_h")}\n` + items.map((i) => `• ${i.name} — ${qtyTxt(i.qty, i.unit)}`).join("\n");
+  }
+  function renderBuy(d) {
+    const box = $("#buyBox");
+    if (!box) return;
+    const items = (d.items || []).filter((i) => !i.removed);
+    const open = items.filter((i) => !i.bought);
+    const why = (i) => i.sold != null
+      ? t("buy_why", { d: d.days || 7, s: qtyTxt(i.sold, i.unit), l: qtyTxt(i.left || 0, i.unit) })
+      : i.left != null ? t("buy_left", { l: qtyTxt(i.left, i.unit) }) : "";
+    box.innerHTML = `<div class="section-head"><h2>${esc(t("buy_h"))}${open.length ? ` <span class="badge">${open.length}</span>` : ""}</h2>
+        ${open.length ? `<a class="ghost buy-share" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(buyText(open))}">${esc(t("buy_share"))}</a>` : ""}</div>
+      <ul class="list buy-list">${items.length ? items.map((i) => `<li class="row buy-row${i.bought ? " done" : ""}${i.low ? " low" : ""}" data-bi="${i.id}">
+        <label class="buy-tick"><input type="checkbox" data-bought ${i.bought ? "checked" : ""} aria-label="${esc(t("buy_bought"))}">
+          <span><span class="name">${esc(i.name)}</span><span class="sub">${esc(i.bought ? "✓ " + t("buy_bought") : why(i))}</span></span></label>
+        <span class="buy-qty"><button type="button" data-step="-1" aria-label="−">−</button><input type="number" inputmode="decimal" min="0" step="1" value="${num(i.qty)}" data-qty aria-label="${esc(i.name)}"><small>${esc(UNIT_T(i.unit || ""))}</small><button type="button" data-step="1" aria-label="+">+</button></span>
+        <button type="button" class="buy-x" data-x aria-label="${esc(t("buy_remove"))}">✕</button></li>`).join("")
+        : `<li class="empty">${esc(t("buy_none"))}</li>`}</ul>
+      <form class="buy-add" id="buyAdd"><input id="buyName" maxlength="80" placeholder="${esc(t("buy_add_ph"))}" aria-label="${esc(t("buy_add_ph"))}">
+        <input id="buyQty" type="number" inputmode="decimal" min="0" step="1" placeholder="1" aria-label="qty"><button class="ghost">${esc(t("buy_add"))}</button></form>
+      <p class="note">${esc(t("buy_note", { d: d.days || 7 }))}</p>`;
+    const call = (iid, method, body) => api(`/api/buylist/items/${iid}`, { method, body: body && JSON.stringify(body) })
+      .then(renderBuy).catch((e) => toast(e.message));
+    box.querySelectorAll("[data-bi]").forEach((li) => {
+      const iid = +li.dataset.bi;
+      const q = li.querySelector("[data-qty]");
+      li.querySelector("[data-bought]").addEventListener("change", (ev) => call(iid, "PATCH", { bought: ev.target.checked }));
+      q.addEventListener("change", () => call(iid, "PATCH", { qty: Math.max(0, +q.value || 0) }));
+      li.querySelectorAll("[data-step]").forEach((b) => b.addEventListener("click", () =>
+        call(iid, "PATCH", { qty: Math.max(0, (+q.value || 0) + +b.dataset.step) })));
+      li.querySelector("[data-x]").addEventListener("click", () => call(iid, "DELETE"));
+    });
+    $("#buyAdd").addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      const name = $("#buyName").value.trim();
+      if (!name) return;
+      const qty = +$("#buyQty").value || null;
+      api("/api/buylist/items", { method: "POST", body: JSON.stringify({ name, qty }) }).then(renderBuy)
+        .catch((e) => toast(e.message));
+    });
+  }
   function renderBills(list) {
     const ul = $("#billList");
     if (!list.length) { ul.innerHTML = `<li class="empty">${t("no_bills")}</li>`; return; }
@@ -1286,15 +1349,39 @@
       $("#pUnit").value = editing.unit; $("#pSize").value = editing.size || ""; $("#pSizeUnit").value = editing.size_unit || "";
       $("#pLow").value = editing.low_stock; $("#pAliases").value = editing.aliases || "";
       $("#pCount").placeholder = String(editing.stock);
-      api(`/api/products/${pid}/moves`).then((ms) => {
-        $("#pMoves").innerHTML = `<div class="moves"><b>${t("history")}</b>${ms.slice(0, 12).map((m) => `<div><span>${when(m.created_at)} · ${esc(t("mv_" + m.kind))}${m.bill_id ? " #" + m.bill_id : ""}</span>
-          <b class="${m.qty < 0 ? "red" : "green"}">${m.qty > 0 ? "+" : ""}${+(+m.qty).toFixed(3)}</b></div>`).join("")}</div>`;
-      }).catch(() => {});
+      loadMoves(pid);
     }
     syncUnit();
     $("#productSheet").showModal();
     if (focusStock) $("#pQtyIn").focus();
   }
+  // every stock change of one item, newest first: what happened, why, and what was left after it
+  function loadMoves(pid) {
+    const p = (S.products || []).find((x) => x.id === pid);
+    $("#pDamageBox").hidden = !p;
+    api(`/api/products/${pid}/moves`).then((ms) => {
+      const n = (v) => String(+(+v).toFixed(3));
+      const what = (m) => (m.reason && m.reason !== "count" ? t("dmg_" + m.reason) : m.reason === "count" ? t("mv_count") : t("mv_" + m.kind))
+        + (m.bill_id ? ` · ${t("tx_bill")} ${m.bill_id}` : "");
+      $("#pMoves").innerHTML = !ms.length ? `<div class="moves"><b>${t("history")}</b><div class="sub muted">${t("mv_none")}</div></div>`
+        : `<div class="moves"><b>${t("history")}</b><div class="mv-head"><span></span><span>${t("mv_change")}</span><span>${t("st_left")}</span></div>`
+          + ms.map((m) => `<div class="mv-row${m.undone ? " tx-x" : ""}"><span><small class="muted">${when(m.created_at)}</small> ${esc(what(m))}${m.cost ? ` <small class="muted">${inr(m.cost)}</small>` : ""}</span>
+            <b class="${m.qty < 0 ? "red" : "green"}">${m.qty > 0 ? "+" : ""}${n(m.qty)}</b><b>${p && p.counted ? n(m.after) : "?"}</b></div>`).join("")
+          + "</div>";
+    }).catch(() => {});
+  }
+  $("#dSave").addEventListener("click", async () => {
+    if (!editing) return;
+    const qty = parseFloat($("#dQty").value);
+    if (!(qty > 0)) { $("#dQty").focus(); return; }
+    try {
+      const r = await api(`/api/products/${editing.id}/damage`, { method: "POST", body: JSON.stringify({ qty, reason: $("#dReason").value }) });
+      toast(`✓ ${r.product.label}: ${qtyTxt(Math.max(r.product.stock, 0), r.product.unit)}`);
+      $("#dQty").value = ""; editing = r.product; $("#pCount").placeholder = String(r.product.stock);
+      await refreshAll(true);
+      loadMoves(r.product.id);
+    } catch (e) { toast(e.message); }
+  });
   $("#addProduct").addEventListener("click", () => openProduct(null));
   $("#productForm").addEventListener("submit", async (ev) => {
     ev.preventDefault();

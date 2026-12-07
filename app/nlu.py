@@ -26,7 +26,9 @@ HINDI_CASE = L._n(["ne", "ko", "ka", "ke", "ki", "se", "ने", "को", "क�
 TO_PARTICLES = L._n(["ko", "को", "ku", "kku", "க்கு", "to"])
 NE_PARTICLES = L._n(["ne", "ने"])
 EXTRA_GIVEN = L._n(["add", "write", "jodo", "जोड़ो", "daal", "daalo", "dalo"])
-TAMIL_SUFFIXES = ("ukku", "kku", "ku", "kitta", "kitte", "oda", "ode", "idam", "க்கு", "கிட்ட", "இடம்", "ோட")
+# longest first: "சுனிதாவுக்கு" -> "சுனிதா", "ரமேஷுக்கு" -> "ரமேஷ்", "லட்சுமிக்கு" -> "லட்சுமி"
+TAMIL_SUFFIXES = ("ukku", "kku", "ku", "kitta", "kitte", "oda", "ode", "idam", "வுக்கு", "யுக்கு", "ுக்கு", "க்கு",
+                  "கிட்ட", "இடம்", "ோட")
 
 # Vaada (promise to pay): "Ramesh bola 15 tareekh ko dega", "Anup will pay next Monday"
 PROMISE_VERBS = L._n(["dega", "degi", "denge", "dengi", "dunga", "dungi", "dunge", "doonga", "doongi", "chukayega", "chukaega",
