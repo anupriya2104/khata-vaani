@@ -1628,7 +1628,7 @@
           <button class="ghost" id="editLimit">${c.limit ? t("lim_change") : t("lim_set")}</button></div>
         <div class="hisaab-box"><div class="name">🔗 ${t("hisaab")}</div><div class="sub">${t("hisaab_note")}</div>
           <div class="cust-actions">${d.hisaab.active
-            ? `<button class="ghost" id="hShare">${t("hisaab_share")}</button><button class="ghost" id="hCopy">${t("copy_link")}</button><button class="ghost danger" id="hOff">${t("hisaab_off")}</button>`
+            ? `<button class="ghost" id="hShare">${t("hisaab_share")}</button><button class="ghost" id="hCopy">${t("copy_link")}</button><a class="ghost" target="_blank" rel="noopener" href="/api/customers/${cid}/card">${t("hisaab_card")}</a><button class="ghost danger" id="hOff">${t("hisaab_off")}</button>`
             : d.hisaab.ever ? `<span class="sub">${t("hisaab_is_off")}</span> <button class="ghost" id="hOn">${t("hisaab_on")}</button>`
             : `<button class="ghost" id="hShare">${t("hisaab_share")}</button>`}</div></div>
         <ul class="list ledger">${d.entries.map((e) => `<li class="row ${e.type === "reversal" ? "reversal" : e.reversed_by ? "reversed" : ""}">
