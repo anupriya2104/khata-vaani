@@ -26,3 +26,28 @@ body:not([data-tab="talk"]):not([data-tab="khata"]) .summary { display: none; }
 .today { justify-content: space-between; text-align: center; border-top: 1px solid rgba(29,39,64,.08); padding-top: 8px; }
 .today > div { flex: 1; white-space: nowrap; }
 .today small { font-size: 11.5px; }
+
+/* ---------------------------------------------------------------- one button style (UI cleanup) */
+/* every button: same corner, same height, text on one line, centred */
+.actions button, .primary, .ghost, .wa, .yes, .no {
+  border-radius: 12px; min-height: 44px; padding: 8px 14px; font-size: 15px; font-weight: 700; line-height: 1.2;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-align: center;
+}
+.ghost { background: #fff; border: 1px solid rgba(29,39,64,.14); color: var(--ink); }
+.ghost:active, .wa:active, .actions button:active { transform: scale(.98); }
+.wa { box-shadow: 0 2px 0 rgba(0,0,0,.08); }
+.danger { color: var(--sindoor); border-color: rgba(200,54,29,.45); }
+/* small "add / new" buttons next to a heading: light pills in the brand colour */
+.section-head .ghost, .head-btns .ghost {
+  min-height: 36px; padding: 4px 12px; font-size: 14px; border-radius: 999px;
+  color: var(--binding); border-color: rgba(122,31,18,.22); background: #fff;
+}
+.head-btns { gap: 8px; }
+/* rows of buttons share the width evenly; the main action takes a bigger share */
+.remind-card .btns > *, .cust-actions > * { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.remind-card .btns > .wa, .cust-actions > .wa { flex-grow: 1.6; }
+.remind-card .btns [data-copy] { flex: 0 0 auto; }
+/* customer page: WhatsApp gets its own full row, the rest share the row below */
+.cust-actions { flex-wrap: wrap; }
+.cust-actions > .wa { flex: 1 1 100%; }
+.cust-actions > * { overflow: visible; text-overflow: clip; }
