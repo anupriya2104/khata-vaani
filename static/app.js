@@ -1427,7 +1427,7 @@
     const upi = x.upi && x.balance ? `upi://pay?pa=${encodeURIComponent(x.upi)}&pn=${encodeURIComponent(x.name)}&am=${x.balance}&cu=INR` : "";
     const rows = d.entries.map((e) => `<li class="${e.undone ? "undone" : ""}"><span>${esc(fmtDate(e.created_at.slice(0, 10)))} ·
         ${esc(e.type === "goods" ? t("sup_goods") : t("sup_paid"))}${e.items.length ? " — " + esc(e.items.map((i) => `${i.name} ${qtyTxt(i.qty, i.unit)}`).join(", ")) : ""}
-        ${e.due_date && e.type === "goods" ? `<small>(${esc(t("sup_due_on", { d: fmtDate(e.due_date) }))})</small>` : ""}</span>
+        ${e.due_date && e.type === "goods" && !(x.balance && e.due_date === x.due_date) ? `<small>(${esc(t("sup_due_on", { d: fmtDate(e.due_date) }))})</small>` : ""}</span>
         <b class="${e.type === "paid" ? "pos" : "debt"}">${e.type === "paid" ? "−" : "+"}${inr(e.amount)}</b>
         ${e.undone ? `<small>${esc(t("sup_undone"))}</small>` : `<button type="button" class="link" data-undo="${e.id}">${esc(t("sup_undo"))}</button>`}</li>`).join("");
     box.innerHTML = `<div class="sup-actions">
