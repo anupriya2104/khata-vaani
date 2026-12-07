@@ -189,6 +189,7 @@
       <div class="body">
         <div class="amount-big ${e.amount == null ? "missing" : ""}${g ? " unusual" : ""}">${e.amount == null ? t("amount_q") : inr(e.amount)}</div>
         ${gText ? `<div class="guard" role="alert">${esc(gText)}</div>` : ""}
+        ${e.limit ? `<div class="guard limit" role="alert">${esc(t("lim_over", { limit: inr(e.limit.limit), new: inr(e.limit.new) }))}</div>` : ""}
         ${itemTxt ? `<div class="item-line">${esc(itemTxt)}</div>` : ""}
         ${e.customer_id || nc ? `<div class="bal-line">${t("balance")}: ${balHTML(e.old_balance)} <span class="arrow">→</span> ${balHTML(e.new_balance)}</div>` : ""}
         <div class="conf ${conf < 70 ? "low" : ""}"><i style="width:${conf}%"></i></div>
@@ -300,7 +301,7 @@
         <span class="mnum">${i + 1}</span>
         <span class="mname">${esc(l.label || "?")}${l.new ? ` <span class="tag-new">${esc(t("new_account"))}</span>` : ""}
           <small>${l.type ? esc(typeLabel(l.type)) : `<b class="mq">${esc(t("m_type_q"))}</b>`}</small>
-          ${g ? `<small class="mguard">${esc(g)}</small>` : ""}</span>
+          ${g ? `<small class="mguard">${esc(g)}</small>` : ""}${l.limit ? `<small class="mguard">${esc(t("lim_tag"))}</small>` : ""}</span>
         <span class="mamt ${cls}">${sign}${inr(l.amount)}</span></li>`;
     }).join("");
     let actions;
@@ -1102,11 +1103,19 @@
       catch (e) { toast(e.message); }
     }));
   }
+  // credit limit: a tag when someone already owes more than their limit
+  function limTag(c) {
+    return c.limit && c.balance > c.limit ? ` <span class="tag-limit">${esc(t("lim_tag"))}</span>` : "";
+  }
+  function ageTag(r) {
+    if (!r.age_days || r.age === "new") return "";
+    return `<span class="tag-age age${r.age}">${esc(t("age_days", { n: r.age_days }))}</span>`;
+  }
   function renderCustomers(list) {
     const ul = $("#custList");
     if (!list.length) { ul.innerHTML = `<li class="empty">${t("no_customers")}</li>`; return; }
     ul.innerHTML = list.map((c) => `<li class="row clickable" data-cid="${c.id}">
-      <div><div class="name">${esc(c.name)}${c.nickname ? ` <span class="muted">(${esc(c.nickname)})</span>` : ""}${c.verified ? "" : ` <span class="tag-new">${esc(t("new_account"))}</span>`} ${vaadaTag(c.promise)}</div>
+      <div><div class="name">${esc(c.name)}${c.nickname ? ` <span class="muted">(${esc(c.nickname)})</span>` : ""}${c.verified ? "" : ` <span class="tag-new">${esc(t("new_account"))}</span>`} ${vaadaTag(c.promise)}${limTag(c)}</div>
       <div class="sub">${c.phone ? "📱 " + esc(c.phone.slice(0, 5) + " " + c.phone.slice(5)) : `<button class="chip-add" data-addphone="${c.id}">${t("add_phone")}</button>`} · ${esc((LANGS.find((x) => x.code === c.lang) || {}).native || c.lang)}${c.last_at ? " · " + when(c.last_at) : ""}</div></div>
       ${balHTML(c.balance)}</li>`).join("");
     ul.querySelectorAll("[data-cid]").forEach((li) => li.addEventListener("click", (ev) => {
@@ -1169,7 +1178,7 @@
     if (!list.length) { ul.innerHTML = `<li class="empty">${t("nobody_owes")}</li>`; return; }
     ul.innerHTML = list.map((r) => `<li class="row remind-card" data-rid="${r.customer_id}">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="name">${esc(r.label)}${r.phone ? "" : ` <button class="chip-add no-phone" data-addphone="${r.customer_id}">📱 ${t("no_phone_tag")}</button>`}</span>${balHTML(r.balance)}</div>
-      ${r.promise ? `<div>${vaadaTag(r.promise)}</div>` : ""}
+      ${r.promise || ageTag(r) || limTag(r) ? `<div class="tags">${r.promise ? vaadaTag(r.promise) : ""} ${ageTag(r)}${limTag(r)}</div>` : ""}
       <div class="msgprev ${r.lang === "ta" ? "ta" : ""}">${esc(r.message)}</div>
       <div class="btns"><a class="wa" href="${esc(r.whatsapp_url)}" target="_blank" rel="noopener"${r.phone ? "" : ` data-askphone="${r.customer_id}" data-label="${esc(r.label)}"`}>${t("wa_send")}</a>
       ${r.qr_url ? `<button class="ghost" data-share="${r.customer_id}">${t("share_qr")}</button>` : ""}
@@ -1434,6 +1443,8 @@
           ${c.balance > 0 && r.qr_url ? `<button class="ghost" id="custShare">${t("share_qr")}</button>` : ""}
           <button class="ghost" id="editPhone">${c.phone ? t("change_phone") : t("add_phone")}</button>
         </div>
+        <div class="limit-row"><span>${esc(t("lim_label"))}: <b>${c.limit ? inr(c.limit) : esc(t("lim_none"))}</b>${limTag(c)}</span>
+          <button class="ghost" id="editLimit">${c.limit ? t("lim_change") : t("lim_set")}</button></div>
         <div class="hisaab-box"><div class="name">🔗 ${t("hisaab")}</div><div class="sub">${t("hisaab_note")}</div>
           <div class="cust-actions">${d.hisaab.active
             ? `<button class="ghost" id="hShare">${t("hisaab_share")}</button><button class="ghost" id="hCopy">${t("copy_link")}</button><button class="ghost danger" id="hOff">${t("hisaab_off")}</button>`
@@ -1442,6 +1453,16 @@
         <ul class="list ledger">${d.entries.map((e) => `<li class="row ${e.type === "reversal" ? "reversal" : e.reversed_by ? "reversed" : ""}">
           <div><div class="name">${esc(typeLabel(e.type))}${e.item ? " · " + esc(e.item) : ""}</div><div class="sub">#${e.id} · ${when(e.created_at)}</div>${markHTML(e.customer_mark)}</div>
           <span class="amt ${e.effect > 0 ? "due" : e.effect < 0 ? "adv" : "zero"}">${e.effect > 0 ? "+" : e.effect < 0 ? "−" : ""}${inr(e.amount)}</span></li>`).join("") || `<li class="empty">${t("no_entries")}</li>`}</ul>`;
+      $("#editLimit").addEventListener("click", async () => {
+        const v = prompt(t("lim_prompt", { name: c.label }), c.limit ? String(c.limit) : "");
+        if (v === null) return;
+        const n = Number(String(v).replace(/[^\d.]/g, ""));
+        if (String(v).trim() && !(n >= 0)) return toast(t("lim_bad"));
+        try {
+          await api(`/api/customers/${cid}/limit`, { method: "POST", body: JSON.stringify({ limit: n || null }) });
+          toast(n ? t("lim_saved", { limit: inr(n) }) : t("lim_removed")); refreshAll(); openCustomer(cid);
+        } catch (e) { toast(e.message); }
+      });
       $("#editPhone").addEventListener("click", async () => {
         if (!c.phone) return askPhone({ cid, label: c.label });
         const v = (prompt(t("phone_prompt"), c.phone || "") || "").replace(/\D/g, "");

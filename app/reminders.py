@@ -10,7 +10,7 @@ import contextvars
 import os
 from urllib.parse import quote
 
-from . import accounts, dates, ledger, vaada
+from . import accounts, dates, ledger, limits, vaada
 from .replies import money
 
 # set per request by the web layer, so pay links point at the address the shop actually uses
@@ -22,6 +22,23 @@ TEMPLATES = {
     "ta": "வணக்கம் {name} 🙏\n{shop} கடையில் உங்கள் கணக்கில் {bal} மீதி உள்ளது.\nவசதிப்படும்போது செலுத்துங்கள். நன்றி!",
     "mr": "नमस्कार {name} 🙏\n{shop} मध्ये तुमच्या खात्यावर {bal} बाकी आहे.\nसोयीनुसार लवकर भरावे ही विनंती. धन्यवाद!",
     "bn": "নমস্কার {name} 🙏\n{shop}-এ আপনার খাতায় {bal} বাকি আছে।\nসুবিধামতো মিটিয়ে দেবেন। ধন্যবাদ!",
+}
+# The longer udhaar stays unpaid, the clearer the request, always respectful (keys: limits.bucket()).
+TONE = {
+    "15": {
+        "hi": "नमस्ते {name} जी 🙏\n{shop} में आपके खाते में {bal} बाकी है, जो {days} दिनों से चल रहा है।\nकृपया इस हफ्ते चुका दीजिए। धन्यवाद!",
+        "en": "Namaste {name} ji 🙏\nYour balance at {shop} is {bal}, pending for {days} days.\nPlease clear it this week. Thank you!",
+        "ta": "வணக்கம் {name} 🙏\n{shop} கடையில் உங்கள் கணக்கில் {bal} மீதி, {days} நாட்களாக நிலுவையில் உள்ளது.\nஇந்த வாரத்திற்குள் செலுத்துங்கள். நன்றி!",
+        "mr": "नमस्कार {name} 🙏\n{shop} मध्ये तुमच्या खात्यावर {bal} बाकी आहे, {days} दिवसांपासून.\nकृपया या आठवड्यात भरावे. धन्यवाद!",
+        "bn": "নমস্কার {name} 🙏\n{shop}-এ আপনার খাতায় {bal} বাকি, {days} দিন ধরে।\nদয়া করে এই সপ্তাহে মিটিয়ে দিন। ধন্যবাদ!",
+    },
+    "30": {
+        "hi": "नमस्ते {name} जी 🙏\n{shop} में आपके खाते में {bal} पिछले {days} दिनों से बाकी है।\nकृपया इसे जल्द, इस हफ्ते के अंदर चुका दें, ताकि आगे का उधार चलता रहे। आपके सहयोग के लिए धन्यवाद।",
+        "en": "Namaste {name} ji 🙏\nYour balance of {bal} at {shop} has been pending for {days} days.\nPlease clear it within this week, so that credit can continue. Thank you for your cooperation.",
+        "ta": "வணக்கம் {name} 🙏\n{shop} கடையில் உங்கள் கணக்கில் {bal} {days} நாட்களாக நிலுவையில் உள்ளது.\nகடன் தொடர, தயவுசெய்து இந்த வாரத்திற்குள் செலுத்துங்கள். உங்கள் ஒத்துழைப்புக்கு நன்றி.",
+        "mr": "नमस्कार {name} 🙏\n{shop} मध्ये तुमच्या खात्यावर {bal} मागील {days} दिवसांपासून बाकी आहे.\nउधार पुढे चालू राहावे म्हणून कृपया या आठवड्यात भरावे. सहकार्याबद्दल धन्यवाद.",
+        "bn": "নমস্কার {name} 🙏\n{shop}-এ আপনার খাতায় {bal} গত {days} দিন ধরে বাকি।\nধার চালু রাখতে দয়া করে এই সপ্তাহের মধ্যে মিটিয়ে দিন। সহযোগিতার জন্য ধন্যবাদ।",
+    },
 }
 PAY_LINE = {
     "hi": "UPI: {upi}\nQR से भुगतान: {link}",
@@ -65,11 +82,16 @@ def base_url() -> str:
     return os.environ.get("PUBLIC_BASE_URL", "").strip() or BASE_URL.get() or "http://localhost:3000"
 
 
-def draft(c: dict) -> dict:
+def draft(c: dict, since: str | None = None) -> dict:
     lang = c.get("lang") if c.get("lang") in TEMPLATES else "hi"
     shop = current_shop()
-    msg = TEMPLATES[lang].format(name=c["name"], shop=shop.get("shop_name") or shop_name(),
-                                 bal=money(c["balance"], lang))
+    if since is None and c["balance"] > 0:
+        since = limits.unpaid_since({c["id"]: c["balance"]}).get(c["id"])
+    days = limits.age_days(since)
+    tone = limits.bucket(days)
+    tpl = TONE.get(tone, {}).get(lang) or TEMPLATES[lang]       # 7+ days and newer: the polite note
+    msg = tpl.format(name=c["name"], shop=shop.get("shop_name") or shop_name(), bal=money(c["balance"], lang),
+                     days=days)
     promise = vaada.active(c["id"]) if c["balance"] > 0 else None
     if promise:
         due_left = min(promise["amount"] - promise["paid_total"], c["balance"])
@@ -88,6 +110,7 @@ def draft(c: dict) -> dict:
     phone = c.get("phone")
     link = f"https://wa.me/91{phone}?text={quote(msg)}" if phone else f"https://wa.me/?text={quote(msg)}"
     return {"customer_id": c["id"], "label": c["label"], "balance": c["balance"], "lang": lang, "phone": phone,
+            "unpaid_since": since, "age_days": days, "age": tone, "limit": c.get("limit"),
             "message": msg, "whatsapp_url": link, "upi_id": shop.get("upi_id"), "pay_url": pay_url,
             "qr_url": f"/api/customers/{c['id']}/qr.png" if pay_url else None,
             "promise": {"id": promise["id"], "amount": promise["amount"], "due": promise["due_date"],
@@ -98,6 +121,14 @@ PROMISE_ORDER = {"due_today": 0, "missed": 1, "open": 2}
 
 
 def all_drafts() -> list[dict]:
-    """Promises due today come first, then missed promises, then everyone else by balance."""
-    out = [draft(c) for c in ledger.list_customers() if c["balance"] > 0]
-    return sorted(out, key=lambda d: (PROMISE_ORDER.get((d["promise"] or {}).get("status"), 3), -d["balance"]))
+    """Promises due today and missed promises come first; then everyone by how long their oldest udhaar
+    has been unpaid (30+, 15+, 7+ days, newer), then by balance."""
+    owing = [c for c in ledger.list_customers() if c["balance"] > 0]
+    since = limits.unpaid_since({c["id"]: c["balance"] for c in owing})
+    lims = limits.all_map()
+    out = []
+    for c in owing:
+        c["limit"] = lims.get(c["id"])
+        out.append(draft(c, since.get(c["id"])))
+    return sorted(out, key=lambda d: (PROMISE_ORDER.get((d["promise"] or {}).get("status"), 3),
+                                      -(d["age_days"] or 0), -d["balance"]))

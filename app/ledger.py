@@ -315,7 +315,24 @@ BEGIN SELECT RAISE(ABORT, 'day closings are append-only'); END;
 CREATE TRIGGER IF NOT EXISTS closings_no_delete BEFORE DELETE ON day_closings
 BEGIN SELECT RAISE(ABORT, 'day closings are append-only'); END;
 """
-SCHEMA = SCHEMA + STOCK_SCHEMA + HISAAB_SCHEMA + PROMISE_SCHEMA + GALLA_SCHEMA + CLOSING_SCHEMA
+# Credit limits ("Ramesh ki limit 1000"): append-only, the newest row for a customer is the limit;
+# a row with no amount means the limit was removed.
+LIMIT_SCHEMA = """
+CREATE TABLE IF NOT EXISTS credit_limits (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    shop_id      INTEGER NOT NULL REFERENCES shops(id),
+    customer_id  INTEGER NOT NULL REFERENCES customers(id),
+    limit_paise  INTEGER CHECK (limit_paise IS NULL OR limit_paise > 0),
+    source       TEXT,
+    created_at   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_limits_customer ON credit_limits(shop_id, customer_id);
+CREATE TRIGGER IF NOT EXISTS limits_no_update BEFORE UPDATE ON credit_limits
+BEGIN SELECT RAISE(ABORT, 'credit limits are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS limits_no_delete BEFORE DELETE ON credit_limits
+BEGIN SELECT RAISE(ABORT, 'credit limits are append-only'); END;
+"""
+SCHEMA = SCHEMA + STOCK_SCHEMA + HISAAB_SCHEMA + PROMISE_SCHEMA + GALLA_SCHEMA + CLOSING_SCHEMA + LIMIT_SCHEMA
 
 EFFECT_SIGN = {"credit_given": 1, "credit_received": -1, "sale": 0}
 
@@ -476,6 +493,7 @@ def reset_demo(target_shop: int = DEMO_SHOP_ID) -> None:
         # Ledger, bills, stock, promises, customer feedback and galla are append-only: only the demo shop's own
         # rows are deleted, in one transaction, with the no-delete rule lifted for these statements alone.
         force_delete([
+            f"DELETE FROM credit_limits WHERE shop_id = {s}",
             f"DELETE FROM expenses WHERE shop_id = {s}",
             f"DELETE FROM galla_counts WHERE shop_id = {s}",
             f"DELETE FROM day_closings WHERE shop_id = {s}",
@@ -1075,7 +1093,7 @@ def seed_demo(conn, target_shop: int = DEMO_SHOP_ID) -> None:
         (2, "credit_received", 150, None, None, None, 5),
         (3, "credit_given", 700, "cheeni", 10, "kg", 15),
         (3, "credit_given", 200, "chai patti", 1, "packet", 3),
-        (4, "credit_given", 410, "arisi", 5, "kg", 8),
+        (4, "credit_given", 410, "arisi", 5, "kg", 34),   # 30+ days unpaid: the firmest reminder
         (4, "credit_received", 100, None, None, None, 2),
         (None, "sale", 90, "sabun", 3, "piece", 1),
     ]

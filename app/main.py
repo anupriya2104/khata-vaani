@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import accounts, db, dialog, guard, hisaab, kharid, ledger, llm, pinlock, reminders, speech, vaada
+from . import accounts, db, dialog, guard, hisaab, kharid, ledger, limits, llm, pinlock, reminders, speech, vaada
 from .numbers import valid_phone
 from .replies import money
 
@@ -611,9 +611,11 @@ def void(bid: int) -> dict:
 def customers() -> list[dict]:
     out = ledger.list_customers()
     live = vaada.active_map()
+    lims = limits.all_map()
     for c in out:
         p = live.get(c["id"]) if c["balance"] > 0 else None
         c["promise"] = {"status": p["status"], "due": p["due_date"], "amount": p["amount"]} if p else None
+        c["limit"] = lims.get(c["id"])
     return out
 
 
@@ -623,10 +625,24 @@ def customer(cid: int) -> dict:
     if not c:
         raise HTTPException(404, "customer not found")
     a = vaada.active(cid)
+    c["balance"] = ledger.balance(cid)
+    c["limit"] = limits.get(cid)
     return {"customer": c, "entries": _marked(ledger.list_entries(cid, 200)), "reminder": reminders.draft(c),
             "hisaab": hisaab.status(cid, reminders.base_url()),
             "promise": a, "promise_record": vaada.record(cid),
             "promises": [p for p in vaada.for_customer(cid) if p["status"] not in ("replaced",)][-10:]}
+
+
+class LimitIn(BaseModel):
+    limit: float | None = Field(default=None, ge=0, le=10_000_000)
+
+
+@app.post("/api/customers/{cid}/limit")
+def set_limit(cid: int, body: LimitIn) -> dict:
+    """Credit limit from the customer's page; 0 or empty removes it (a new row: limits are append-only)."""
+    if not ledger.get_customer(cid):
+        raise HTTPException(404, "customer not found")
+    return {"limit": limits.set_limit(cid, body.limit or None, source="form")}
 
 
 class PromiseIn(BaseModel):

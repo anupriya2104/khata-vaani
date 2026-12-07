@@ -782,6 +782,74 @@ T.update({
 })
 FALLBACK = {"mr": "hi", "ta": "en", "bn": "en", "hi": "en", "en": "hi"}
 
+# Credit limits (app/limits.py)
+T.update({
+    "limit_warn": {
+        "hi": "ध्यान दें: {name} की उधार लिमिट {limit} है, इससे {new} हो जाएगा। फिर भी लिखना है तो 'हाँ', नहीं तो 'नहीं'।",
+        "en": "Note: {name}'s credit limit is {limit}; this takes it to {new}. Say 'yes' to write it anyway, or 'no'.",
+        "mr": "लक्ष द्या: {name} यांची उधार मर्यादा {limit} आहे, यामुळे {new} होईल. तरीही लिहायचे तर 'हो', नाहीतर 'नाही'.",
+        "bn": "খেয়াল করুন: {name}-এর ধারের সীমা {limit}, এতে {new} হয়ে যাবে। তবুও লিখতে 'হ্যাঁ', না হলে 'না' বলুন।",
+        "ta": "கவனிக்கவும்: {name} கடன் வரம்பு {limit}, இதனால் {new} ஆகும். இருந்தாலும் எழுத 'ஆமாம்', வேண்டாமென்றால் 'இல்லை'."},
+    "limit_ask_set": {
+        "hi": "{name} की उधार लिमिट {limit} रख दूँ?", "en": "Set {name}'s credit limit to {limit}?",
+        "mr": "{name} यांची उधार मर्यादा {limit} ठेवू?", "bn": "{name}-এর ধারের সীমা {limit} রাখব?",
+        "ta": "{name} கடன் வரம்பை {limit} ஆக வைக்கவா?"},
+    "limit_ask_remove": {
+        "hi": "{name} की उधार लिमिट ({limit}) हटा दूँ?", "en": "Remove {name}'s credit limit ({limit})?",
+        "mr": "{name} यांची उधार मर्यादा ({limit}) काढू?", "bn": "{name}-এর ধারের সীমা ({limit}) তুলে দেব?",
+        "ta": "{name} கடன் வரம்பை ({limit}) நீக்கவா?"},
+    "limit_saved": {
+        "hi": "ठीक है। {name} की उधार लिमिट अब {limit} है।", "en": "Done. {name}'s credit limit is now {limit}.",
+        "mr": "ठीक आहे. {name} यांची उधार मर्यादा आता {limit} आहे.", "bn": "ঠিক আছে। {name}-এর ধারের সীমা এখন {limit}।",
+        "ta": "சரி. {name} கடன் வரம்பு இப்போது {limit}."},
+    "limit_over_now": {
+        "hi": " अभी {bal} बाकी है, जो लिमिट से ज़्यादा है।", "en": " They owe {bal} now, which is over the limit.",
+        "mr": " आत्ता {bal} बाकी आहे, जे मर्यादेपेक्षा जास्त आहे.", "bn": " এখন {bal} বাকি, যা সীমার বেশি।",
+        "ta": " இப்போது {bal} மீதி, இது வரம்பை விட அதிகம்."},
+    "limit_removed": {
+        "hi": "{name} की उधार लिमिट हटा दी।", "en": "{name}'s credit limit is removed.",
+        "mr": "{name} यांची उधार मर्यादा काढली.", "bn": "{name}-এর ধারের সীমা তুলে দেওয়া হল।",
+        "ta": "{name} கடன் வரம்பு நீக்கப்பட்டது."},
+    "limit_is": {
+        "hi": "{name} की उधार लिमिट {limit} है, अभी {bal} बाकी है।", "en": "{name}'s credit limit is {limit}; they owe {bal}.",
+        "mr": "{name} यांची उधार मर्यादा {limit} आहे, आत्ता {bal} बाकी आहे.", "bn": "{name}-এর ধারের সীমা {limit}, এখন {bal} বাকি।",
+        "ta": "{name} கடன் வரம்பு {limit}, இப்போது {bal} மீதி."},
+    "limit_none": {
+        "hi": "{name} की कोई उधार लिमिट नहीं है।", "en": "{name} has no credit limit.",
+        "mr": "{name} यांची कोणतीही उधार मर्यादा नाही.", "bn": "{name}-এর কোনো ধারের সীমা নেই।",
+        "ta": "{name} க்கு கடன் வரம்பு இல்லை."},
+    "limit_no_such": {
+        "hi": "{name} नाम का कोई खाता नहीं मिला। पहले उनका उधार लिखिए, फिर लिमिट बोलिए।",
+        "en": "No account found for {name}. Write their first udhaar, then set the limit.",
+        "mr": "{name} नावाचे खाते सापडले नाही. आधी त्यांची उधारी लिहा, मग लिमिट सांगा.",
+        "bn": "{name} নামে কোনো খাতা পাওয়া যায়নি। আগে ওনার বাকি লিখুন, তারপর লিমিট বলুন।",
+        "ta": "{name} பெயரில் கணக்கு இல்லை. முதலில் அவர்களின் கடனை எழுதுங்கள், பிறகு வரம்பு சொல்லுங்கள்."},
+    "limit_which": {
+        "hi": "किसकी लिमिट? नाम के साथ बोलिए, जैसे 'रमेश की लिमिट 1000'।",
+        "en": "Whose limit? Say it with the name, like 'Ramesh limit 1000'.",
+        "mr": "कोणाची मर्यादा? नावासह बोला, उदा. 'रमेशची लिमिट 1000'.",
+        "bn": "কার সীমা? নাম সহ বলুন, যেমন 'রমেশের লিমিট 1000'।",
+        "ta": "யாருடைய வரம்பு? பெயருடன் சொல்லுங்கள், உதா: 'Ramesh limit 1000'."},
+    "limit_not_saved": {
+        "hi": "ठीक है, नहीं लिखा। लिमिट वैसी ही है।", "en": "Okay, not written. The limit stays as it is.",
+        "mr": "ठीक आहे, लिहिले नाही. मर्यादा तशीच आहे.", "bn": "ঠিক আছে, লেখা হয়নি। সীমা আগের মতোই।",
+        "ta": "சரி, எழுதவில்லை. வரம்பு அப்படியே உள்ளது."},
+    "multi_limit_warn": {
+        "hi": "ध्यान दें: 'लिमिट पार' वाला ग्राहक अपनी उधार लिमिट से ऊपर जाएगा। ",
+        "en": "Note: the customer marked 'over limit' goes past their credit limit. ",
+        "mr": "लक्ष द्या: 'मर्यादा पार' असलेले ग्राहक त्यांच्या उधार मर्यादेच्या वर जातील. ",
+        "bn": "খেয়াল করুন: 'সীমা পার' লেখা খদ্দের তাঁর ধারের সীমা ছাড়িয়ে যাবেন। ",
+        "ta": "கவனிக்கவும்: 'வரம்பு மீறல்' உள்ள வாடிக்கையாளர் கடன் வரம்பைத் தாண்டுவார். "},
+    "limit_which_of": {
+        "hi": "इस नाम के {n} खाते हैं: {options}। पहचान के साथ बोलिए, जैसे '{ex} की लिमिट 1000'।",
+        "en": "There are {n} accounts with this name: {options}. Say it with the nickname, like '{ex} limit 1000'.",
+        "mr": "या नावाची {n} खाती आहेत: {options}. ओळखीसह बोला, उदा. '{ex} ची लिमिट 1000'.",
+        "bn": "এই নামে {n}টি খাতা: {options}। পরিচয় সহ বলুন, যেমন '{ex}-এর লিমিট 1000'।",
+        "ta": "இந்தப் பெயரில் {n} கணக்குகள்: {options}. அடையாளத்துடன் சொல்லுங்கள், உதா: '{ex} limit 1000'."},
+    "multi_limit_tag": {"hi": " (लिमिट पार)", "en": " (over limit)", "mr": " (मर्यादा पार)", "bn": " (সীমা পার)",
+                        "ta": " (வரம்பு மீறல்)"},
+})
+
 # Khata se poochho (app/poochho.py): answers to questions about the shop. {p} is the period ("इस हफ्ते").
 T.update({
     "q_title": {"hi": "{p}", "en": "{p}", "mr": "{p}", "bn": "{p}", "ta": "{p}"},

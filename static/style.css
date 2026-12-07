@@ -469,6 +469,16 @@ button.yes.alt { background: #1d6b3a; }
   box-shadow: 0 4px 14px rgba(0,0,0,.08); }
 .wake-banner b { font-size: 1.6rem; color: #8a1c0c; }
 .wake-banner .wake-say { font-size: 1rem; opacity: .85; }
+/* credit limit and how old the udhaar is */
+.tag-limit { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 10px; background: #fde2df; color: #a3261a; margin-left: 4px; white-space: nowrap; }
+.tag-age { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 10px; white-space: nowrap; }
+.tag-age.age7 { background: #fff1c7; color: #7a5a00; }
+.tag-age.age15 { background: #ffe0b8; color: #8a4500; }
+.tag-age.age30 { background: #fde2df; color: #a3261a; }
+.remind-card .tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0; }
+.limit-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 10px 0; padding: 8px 10px; border: 1px dashed rgba(122,31,18,.2); border-radius: 10px; }
+.guard.limit { background: #fde2df; color: #a3261a; }
+
 
 .damage-box { margin: 14px 0 6px; padding: 12px; border-radius: 12px; background: #fdf1ee; border: 1px solid #f3c9bf; }
 .damage-row { display: flex; gap: 8px; margin: 8px 0 4px; }

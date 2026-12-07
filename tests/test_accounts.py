@@ -22,6 +22,7 @@ def _wipe_real_shops():
             ledger.db().execute(f"DELETE FROM {t}")
         ledger.db().commit()
     ledger.force_delete([
+        "DELETE FROM credit_limits WHERE shop_id != 1",
         "DELETE FROM expenses WHERE shop_id != 1", "DELETE FROM galla_counts WHERE shop_id != 1",
         "DELETE FROM day_closings WHERE shop_id != 1",
         "DELETE FROM feedback_resolutions WHERE shop_id != 1", "DELETE FROM entry_feedback WHERE shop_id != 1",

@@ -162,10 +162,16 @@ def test_real_shop_pin_change_remove_and_forgot():
 
 
 def test_pins_are_stored_hashed():
+    # Exact, not by chance: the stored value IS the salted PBKDF2 of the PIN (hex can contain "4826" by luck,
+    # which made the old "4826 not in hash+salt" check fail about once in a few hundred runs).
+    import hashlib
     c = demo()
     c.post("/api/pin/set", json={"new_pin": "4826"})
-    row = ledger.db().execute("SELECT * FROM pin_locks").fetchone()
-    assert "4826" not in (row["pin_hash"] + row["salt"]) and len(row["pin_hash"]) == 64
+    rows = ledger.db().execute("SELECT * FROM pin_locks").fetchall()
+    assert rows and all(len(r["pin_hash"]) == 64 and len(bytes.fromhex(r["salt"])) == 16 for r in rows)
+    assert all(r["pin_hash"] != "4826" for r in rows)                    # never the PIN itself
+    assert any(r["pin_hash"] == hashlib.pbkdf2_hmac("sha256", b"4826", bytes.fromhex(r["salt"]),
+                                                    pinlock.ITERATIONS).hex() for r in rows)
 
 
 def test_installable_app_files_need_no_login():
