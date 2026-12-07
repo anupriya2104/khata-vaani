@@ -694,6 +694,12 @@ T.update({
         "ta": "கடை மூடுவதற்கு முன் இந்தப் பதிவை முடியுங்கள் — ", "mr": "दुकान बंद करण्याआधी ही नोंद पूर्ण करा — ",
         "bn": "দোকান বন্ধের আগে এই এন্ট্রিটা শেষ করুন — ",
     },
+    "entry_first": {
+        "hi": "पहले यह एंट्री पूरी कीजिए, फिर लिमिट बोलिए — ", "en": "First finish this entry, then say the limit — ",
+        "ta": "முதலில் இந்தப் பதிவை முடியுங்கள், பிறகு வரம்பு சொல்லுங்கள் — ",
+        "mr": "आधी ही नोंद पूर्ण करा, मग लिमिट सांगा — ",
+        "bn": "আগে এই এন্ট্রিটা শেষ করুন, তারপর লিমিট বলুন — ",
+    },
     "same_or_new": {
         "hi": "{name} नाम का खाता पहले से है: {options}। वही हैं, या नई {new}? नंबर बोलिए या 'नया'।",
         "en": "There is already an account named {name}: {options}. Same person, or a new {new}? Say the number or 'new'.",
@@ -739,6 +745,13 @@ T.update({
         "hi": "{name} कितने खराब हुए? जैसे '{name} 2 पैकेट खराब'।", "en": "How many {name} were damaged? Like '{name} 2 packets damaged'.",
         "ta": "{name} எத்தனை சேதம்? '{name} 2 பாக்கெட் கெட்டுப்போச்சு' போல.", "mr": "{name} किती खराब झाले? जसे '{name} 2 पाकीट खराब'.",
         "bn": "{name} কতগুলো নষ্ট হল? যেমন '{name} 2 প্যাকেট নষ্ট'।",
+    },
+    "damage_none": {
+        "hi": "{names} का स्टॉक पहले से 0 है, हटाने को कुछ नहीं। माल आए तो बोलिए, जैसे '{first} 12 आए'।",
+        "en": "{names} is already at 0 in stock, nothing to take out. When goods arrive, say '{first} 12 arrived'.",
+        "ta": "{names} ஸ்டாக் ஏற்கனவே 0, நீக்க எதுவும் இல்லை. சரக்கு வந்தால் '{first} 12 வந்தது' என்று சொல்லுங்கள்.",
+        "mr": "{names} चा स्टॉक आधीच 0 आहे, काढायला काही नाही. माल आला की सांगा, जसे '{first} 12 आले'.",
+        "bn": "{names}-এর স্টক আগেই 0, বাদ দেওয়ার কিছু নেই। মাল এলে বলুন, যেমন '{first} 12 এল'।",
     },
     "damage_only": {
         "hi": " (स्टॉक में सिर्फ़ {left} था, उतना ही हटेगा)", "en": " (only {left} was in stock, so only that is removed)",

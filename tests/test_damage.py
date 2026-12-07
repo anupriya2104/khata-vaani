@@ -115,3 +115,15 @@ def test_english_replies_give_english_examples():
     from app import galla
     t = galla.TEXT["en"]
     assert all("galle" not in v and "kharcha" not in v for v in t.values())
+
+
+@pytest.mark.parametrize("stock_after", [0, -4])     # -4: more was sold than the book had
+def test_damage_when_stock_is_already_zero_says_nothing_to_remove(stock_after):
+    p = prod("Maggi")
+    ledger.add_stock(p["id"], stock_after - p["stock"], note="test", kind="adjust")
+    assert prod("Maggi")["stock"] == stock_after
+    r = talk("दो मैगी खराब हो गए")
+    t = r["reply"]["text"]
+    assert "पहले से 0" in t and "-4" not in t and r["state"] == "idle"
+    assert prod("Maggi")["stock"] == stock_after          # nothing written
+    assert "। ।" not in talk("हाँ")["reply"]["text"]

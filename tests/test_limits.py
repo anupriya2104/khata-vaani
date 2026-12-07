@@ -244,6 +244,7 @@ def test_a_limit_sentence_is_not_a_correction_to_a_pending_entry():
     bal = ledger.balance(cid("Ramesh"))
     r = talk("Ramesh ki limit 1000")
     assert r["state"] != "limit_confirm" and not r.get("changed")
+    assert "पहले यह एंट्री पूरी कीजिए" in r["reply"]["text"] and "दुकान बंद" not in r["reply"]["text"]
     assert ledger.balance(cid("Ramesh")) == bal and limits.all_map() == {}
     talk("radd karo")
     assert talk("Ramesh ki limit 1000")["state"] == "limit_confirm"
