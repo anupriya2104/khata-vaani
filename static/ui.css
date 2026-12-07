@@ -166,3 +166,34 @@ a.ghost, a.wa { text-decoration: none; }
 #entryList > .row { background: transparent; box-shadow: none; border: 0; border-radius: 0; margin: 0;
   border-bottom: 1px solid rgba(29,39,64,.08); }
 #entryList > .row:last-child { border-bottom: 0; }
+
+/* ---------------------------------------------------------------- narrow phones / long words (UI cleanup) */
+.top { gap: 8px; }
+.brand { min-width: 0; flex: 1 1 auto; }
+.brand > div { min-width: 0; }
+.top h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 22px; }
+.top .shop { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.top-actions { flex: none; gap: 6px; }
+.lang-btn { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+/* a heading with buttons: heading on its own line when space is short, buttons under it */
+.section-head { flex-wrap: wrap; gap: 6px 8px; }
+.section-head h2 { white-space: nowrap; }
+.head-btns { flex-wrap: nowrap; }
+/* customer page bar: long words may take two short lines instead of running over */
+.cp-bar > * { white-space: normal; font-size: 14px; line-height: 1.15; padding: 6px 8px; overflow: hidden; }
+@media (max-width: 380px) {
+  .top { padding-left: 12px; padding-right: 10px; }
+  .top h1 { font-size: 19px; }
+  .brand { gap: 8px; }
+  .brand-mark { width: 36px; height: 36px; font-size: 20px; }
+  .lang-btn { padding: 5px 9px; font-size: 13px; }
+  .icon-btn, .avatar-btn { width: 34px; height: 34px; font-size: 16px; }
+}
+@media (max-width: 380px) {
+  .lang-btn { font-size: 0; gap: 0; }          /* drops the 🌐, keeps the language name */
+  .lang-btn #langBtnText { font-size: 13px; }
+}
+@media (max-width: 380px) {
+  html:lang(en) .top h1 { font-size: 20px; letter-spacing: 0; }
+  html:lang(ta) .top h1, html:lang(bn) .top h1 { font-size: 19px; }
+}
