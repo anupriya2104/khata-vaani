@@ -123,3 +123,29 @@ a.ghost, a.wa { text-decoration: none; }
 .buy-add { margin-top: 8px; padding-top: 10px; border-top: 1px dashed rgba(29,39,64,.15); }
 .buy-add input { height: 42px; background: #fff; border-color: rgba(29,39,64,.18); }
 .buy-add .ghost { min-height: 42px; color: var(--binding); border-color: rgba(122,31,18,.25); }
+
+/* ---------------------------------------------------------------- सप्लायर (UI cleanup) */
+/* total: same white card as the customers' balance card */
+.sup-total { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 2px 10px; background: #fff;
+  border-radius: var(--r); border: 1px solid rgba(29,39,64,.06); margin: 10px 0 8px; }
+.sup-total span { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
+.sup-total b { font-size: 30px; line-height: 1.1; }
+.sup-total small { justify-self: end; padding-bottom: 4px; }
+.sup-due { border: 1px solid rgba(240,168,28,.35); }
+/* a row opens into its details: both read as one card, with a chevron that turns */
+.sup-row .amt::after { content: "›"; display: inline-block; margin-left: 8px; color: var(--muted); transition: transform .15s; }
+.sup-row:has(+ .sup-detail:not([hidden])) { border-radius: var(--r) var(--r) 0 0; margin-bottom: 0; box-shadow: none; }
+.sup-row:has(+ .sup-detail:not([hidden])) .amt::after { transform: rotate(90deg); }
+.sup-detail { background: #fff; margin-top: 0; border-radius: 0 0 var(--r) var(--r); border-top: 1px solid rgba(29,39,64,.08);
+  padding: 12px 14px; margin-bottom: 10px; }
+/* "दिए / माल का बिल" forms: label, amount, button in a neat grid */
+.sup-rec { display: grid; grid-template-columns: 92px 1fr auto; gap: 8px; margin: 0 0 8px; }
+.sup-rec span { min-width: 0; color: var(--ink-2); font-weight: 600; }
+.sup-rec input, .sup-editf input { height: 42px; padding: 0 10px; background: #fff; border-color: rgba(29,39,64,.18); min-width: 0; }
+.sup-rec .ghost { min-height: 42px; color: var(--binding); border-color: rgba(122,31,18,.25); }
+.sup-actions .ghost { flex: 1 1 0; min-height: 40px; font-size: 14px; }
+.sup-edit summary { cursor: pointer; list-style: none; font-size: 14px; font-weight: 700; color: var(--ink-2); padding: 4px 0; }
+.sup-edit summary::-webkit-details-marker { display: none; }
+.sup-hist li { border-top: 1px solid rgba(29,39,64,.08); padding: 8px 0; }
+.sup-row:has(+ .sup-detail:not([hidden])), .sup-detail { background: #fff; box-shadow: var(--shadow); }
+.sup-detail:not([hidden]) { margin-top: -8px; }
