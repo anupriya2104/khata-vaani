@@ -49,3 +49,11 @@ def test_yaad_dilao_alone_is_not_a_name():
         assert p.intent == "remind" and p.customer is None, t
     p = parse("रमेश को याद दिलाओ", [])
     assert p.intent == "remind" and p.customer
+
+
+def test_yaad_dilao_misheard():
+    from app.lexicon import fix_stt
+    from app.nlu import parse
+    for t in ["मत दिलाओ।", "यार दिलाओ", "बात दिलाओ", "रमेश को मत दिलाओ"]:
+        assert parse(fix_stt(t), []).intent == "remind", t
+    assert fix_stt("उसको मत दो") == "उसको मत दो"
