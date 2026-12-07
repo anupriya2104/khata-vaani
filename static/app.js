@@ -1339,7 +1339,10 @@
       <div><div class="name">${esc(p.label)}${p.low ? `<span class="tag-low">${t("low")}</span>` : ""}</div>
       <div class="sub">${esc(p.category)}${p.brand ? " · " + esc(p.brand) : ""}</div></div>
       <div style="display:flex;align-items:center"><div class="stock-qty ${p.low ? "low" : ""}">${p.counted === false
-        ? `<small>${esc(t("not_counted"))}</small>` : `<b>${+(+p.stock).toFixed(3)}</b><small>${esc(UNIT_T(p.unit))}</small>`}</div>
+        ? `<small>${esc(t("not_counted"))}</small>` : (p.stock < 0
+          // more was sold than the book showed: never a minus on screen, ask for a count instead
+          ? `<b>0</b><small class="recount">${esc(t("recount"))}</small>`
+          : `<b>${+(+p.stock).toFixed(3)}</b><small>${esc(UNIT_T(p.unit))}</small>`)}</div>
       <button class="plus" data-plus="${p.id}" aria-label="${esc(t("p_stock_in"))}">+</button></div></li>`).join("");
     ul.querySelectorAll("[data-pid]").forEach((li) => li.addEventListener("click", (ev) => {
       const plus = ev.target.closest("[data-plus]");

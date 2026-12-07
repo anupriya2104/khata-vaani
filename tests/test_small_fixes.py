@@ -1,0 +1,42 @@
+"""Small fixes before the freeze: a bill on a khata checks the credit limit; an exclamation is not a name."""
+import pytest
+
+from app import dialog, ledger, limits
+
+
+@pytest.fixture(autouse=True)
+def fresh_db():
+    ledger.reset_demo()
+    dialog.reset_sessions()
+    yield
+
+
+def talk(*lines, lang="hi"):
+    out = None
+    for line in lines:
+        out = dialog.handle("fx", line, reply_lang=lang)
+    return out
+
+
+def ramesh():
+    return next(c for c in ledger.list_customers() if c["name"] == "Ramesh")
+
+
+def test_a_bill_on_a_khata_warns_past_the_limit():
+    limits.set_limit(ramesh()["id"], 1000)
+    r = talk("2 maggi 28 rupaye aur 10 parle g 100 rupaye", "bas", "Ramesh ke khate mein")
+    assert r["state"] == "bill_confirm" and "लिमिट ₹1,000" in r["reply"]["text"] and "₹1,028" in r["reply"]["text"]
+    talk("haan")
+    assert ledger.balance(ramesh()["id"]) == 1028
+
+
+def test_a_bill_under_the_limit_says_nothing():
+    limits.set_limit(ramesh()["id"], 5000)
+    r = talk("2 maggi 28 rupaye", "bas", "Ramesh ke khate mein")
+    assert "लिमिट" not in r["reply"]["text"]
+
+
+@pytest.mark.parametrize("said", ["हद हो गई, रमेश को 100 उधार", "यार, रमेश को 100 उधार"])
+def test_an_exclamation_is_not_a_name(said):
+    r = talk(said)
+    assert r["state"] == "confirm" and "Ramesh (chai stall)" in r["reply"]["text"]

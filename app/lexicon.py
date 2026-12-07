@@ -392,6 +392,9 @@ BENGALI_SUFFIXES = tuple(normalize(x) for x in ("দের", "কে", "ের",
 TO_SUFFIXES = {"mr": (normalize("ला"), normalize("ना")), "bn": (normalize("কে"),)}
 
 
+# "हद हो गई, रमेश को 100 उधार": an exclamation in front of the entry, never a customer's name
+FILLER = FILLER | _n(["हद", "हद्द", "गई", "गयी", "यार", "अरे", "बाप", "रे"])
+
 # "all / everything": part of "सब सही", "सगळं बरोबर", "all correct", never a customer's name
 FILLER = FILLER | _n(["सगळं", "सगळ", "सगळा", "सगळी", "सगळ्या", "sagla", "sagle", "सारे", "सारा", "saare", "saara",
                       "everything", "every", "all", "সবই", "সবকিছু", "எல்லாமே", "ellame", "எல்லா"])

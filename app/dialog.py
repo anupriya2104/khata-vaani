@@ -1469,6 +1469,12 @@ def _bill_readback(sess, p, lang, prefix=None) -> dict:
     if odd:
         warn = _r("guard_bill", lang, lines=", ".join(_line_text(l, lang) for l in odd))
         warn["speak"] = _r("guard_bill", lang, lines=", ".join(_line_text(l, lang, True) for l in odd))["speak"]
+    # a bill put on a khata goes past that customer's credit limit: say so before the "हाँ", like an udhaar entry
+    lim = limits.check("credit_given", due, pay.get("customer_id")) if due > 0 else None
+    if lim:
+        lw = render("limit_warn", lang, name=name, limit=Money(lim["limit"]), new=Money(lim["new"]))
+        lw["text"] += " "
+        warn = _join_r(warn, lw) if warn else lw
     return _resp(sess, _join_r(prefix, warn, r), parsed=p)
 
 
