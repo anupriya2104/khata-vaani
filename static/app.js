@@ -488,7 +488,12 @@
   const SESSION_MS = 20000;
   const inSession = () => Date.now() < (S.sessionUntil || 0);
   const keepSession = () => { S.sessionUntil = Date.now() + SESSION_MS; S.lastWake = Date.now(); showWake(); };
-  const LOOKS_LIKE_WORK = /\d|udh|उधा|उधर|जमा|jama|diy|दिए|दिया|dey|बेच|bech|kharch|खर्च|aaye|आए|आये|गल्ल|galle|gale|बिल|bill|दुकान|dukaan/i;
+  const LOOKS_LIKE_WORK = /\p{Nd}|udh|उधा|उधर|जमा|jama|diy|दिए|दिया|dey|बेच|bech|kharch|खर्च|aaye|आए|आये|गल्ल|galle|gale|बिल|bill|दुकान|dukaan|ধার|টাকা|கடன்|ரூபாய்|याद|yaad|हिसाब|hisa|बाकी|baak|baki|कितन|kitn|स्टॉक|stock|सप्लाय|suppl|लिख|likh|रद्द|cancel|आठवण|बाकी|মনে|বাকি|নিনைவ|நினைவ|மீதி|remind/iu;
+  // a known customer's name in the sentence also means it was probably meant for the app
+  const namesCustomer = (text) => {
+    const low = String(text || "").toLowerCase();
+    return (S.customers || []).some((c) => c.name && c.name.length > 2 && low.includes(c.name.toLowerCase()));
+  };
   // The phone's speaker is loud: the mic can catch the app's own reply ("ठीक है, रद्द कर दिया") and send it back as
   // if the shopkeeper said it. A sentence of 3+ words made only of the last reply's words, heard within a few
   // seconds of it, is that echo and is dropped.
@@ -533,11 +538,19 @@
     return ignored(text, true);
   }
   function ignored(text, hint) {
-    addMsg("sys", "🔇 " + t("wake_ignored", { s: text.length > 40 ? text.slice(0, 40) + "…" : text }));
+    const short = text.length > 40 ? text.slice(0, 40) + "…" : text;
     showWake();
-    if (hint && LOOKS_LIKE_WORK.test(text) && Date.now() - (S.hintAt || 0) > 60000) {
+    // Customer chatter: just a passing line, nothing kept in the chat.
+    if (!(hint && (LOOKS_LIKE_WORK.test(text) || namesCustomer(text)))) {
+      $("#live").textContent = "🔇 " + short;
+      setTimeout(() => { if ($("#live").textContent === "🔇 " + short) $("#live").textContent = ""; }, 2500);
+      return quietTurn(true);
+    }
+    // Sounds like work for the app: say how to say it, with their own words as the example.
+    addMsg("sys", "🔇 " + t("wake_ignored", { s: short }));
+    if (Date.now() - (S.hintAt || 0) > 15000) {
       S.hintAt = Date.now();
-      return speak({ speak: t("wake_hint"), lang: S.lang }).then(() => quietTurn(true));
+      return speak({ speak: t("wake_hint_s", { s: text.replace(/[।.!?]+$/u, "") }), lang: S.lang }).then(() => quietTurn(true));
     }
     return quietTurn(true);
   }
