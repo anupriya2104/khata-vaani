@@ -163,3 +163,16 @@ def test_the_screen():
     assert c.patch(f"/api/suppliers/{sid}", json={"upi": "verma2@upi"}).json()["upi"] == "verma2@upi"
     assert c.post(f"/api/suppliers/{sid}/entries", json={"type": "gift", "amount": 1}).status_code == 422
     assert c.get("/api/suppliers/9999").status_code == 404
+
+
+@pytest.mark.parametrize("heard,owe,qty", [
+    ("वर्मा ट्रेडर्स से 12 मई आए 1680 का बिल 1000 दिए", 680, 12),     # Maggi heard as मई (May): not a due date
+    ("शर्मा ट्रेडर्स से पारा मैगी आए 1680 का बिल 1000 दिए", 680, 12),  # बारह heard as पारा
+    ("शर्मा का दुम 12 मॅगी आले 16 सो अस्सी बाकी", 1680, 12),            # कडून heard as "का दुम", सौ as सो
+    ("Sharma kadun 12 Maggi aale, सोळाशे ऐंशी बाकी", 1680, 12),         # Marathi 1680 in words
+])
+def test_what_the_phone_mishears(heard, owe, qty):
+    r = talk(heard)
+    assert r["state"] == "sup_confirm", r["reply"]["text"]
+    pend = r["pending"]
+    assert pend["owe"] == owe and pend["due"] is None and pend["lines"][0]["qty"] == qty

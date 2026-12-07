@@ -191,7 +191,7 @@ SUP_WORDS = L._n(["supplier", "suppliers", "wholesaler", "wholesalers", "wholesa
                   "சப்ளையர்", "சப்ளையர்கள்", "மொத்த", "সাপ্লায়ার", "পাইকার", "মহাজন"])
 BIZ_WORDS = L._n(["traders", "trader", "trading", "agency", "agencies", "enterprises", "distributors", "mart", "bhandar",
                   "wholesale", "ट्रेडर्स", "ट्रेडर", "एजेंसी", "भंडार", "एंटरप्राइजेज", "होलसेल"])
-ARRIVE = L._n(["aaye", "aaya", "aayi", "aai", "aye", "aya", "ayi", "mila", "mile", "aagaye", "aagaya", "arrived", "came",
+ARRIVE = L._n(["aaye", "aaya", "aayi", "aai", "aale", "aali", "ale", "aye", "aya", "ayi", "mila", "mile", "aagaye", "aagaya", "arrived", "came",
                "received", "delivered", "delivery", "आए", "आये", "आया", "आई", "आयी", "मिला", "मिले", "आले", "आला", "आली",
                "मिळाले", "मिळाला", "வந்தது", "வந்துச்சு", "வந்தன", "এল", "এসেছে", "পেলাম"])
 PAID = L._n(["diye", "diya", "diyе", "dediye", "dediya", "paid", "pay", "bheje", "bheja", "chukaye", "chukaya",
@@ -209,6 +209,9 @@ FROM = L._n(["se", "से", "kadun", "कडून", "kadoon", "from", "இர�
 GLUE = L._n(["ka", "ki", "ke", "का", "की", "के", "rs", "rupaye", "rupay", "रुपये", "रुपए", "रुपया", "taka", "টাকা",
              "ரூபாய்", "रुपये", "रु", "₹", "ko", "को", "ला", "la", "से", "se", "हैं", "है", "hai", "hain", "चे", "ची",
              "चा", "আর", "and", "aur", "और", "आणि"])
+DUE_CUE = L._n(["tak", "तक", "tareekh", "tarikh", "तारीख", "tarik", "din", "दिन", "mein", "में", "baad", "बाद", "hafte",
+                "हफ्ते", "हफ़्ते", "week", "mahine", "महीने", "month", "by", "till", "due", "पर्यंत", "आत", "दिवसांत",
+                "க்குள்", "நாளில்", "மধ্যে", "মধ্যে", "দিনে", "ko", "को"])
 CASH_ALL = L._n(["cash", "nakad", "nagad", "नकद", "नक़द", "रोख", "ரொக்கம்", "নগদ"])
 
 
@@ -312,7 +315,7 @@ def understand(text: str, customers: list[dict] | None = None) -> dict | None:
         used = set(range(cut + 1))
     due = None
     found = dates.find_due(toks)
-    if found and s & ARRIVE | s & OWE | s & BILLW:
+    if found and s & DUE_CUE:            # "15 din mein", "Friday tak" -- but not "12 मई आए" (Maggi heard as May)
         due, dused = found[0].isoformat(), found[1]
         used |= dused
     money, mused = _money(toks, used)

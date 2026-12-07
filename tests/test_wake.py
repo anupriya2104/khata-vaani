@@ -41,3 +41,10 @@ def test_the_name_alone_keeps_an_open_question_open():
     r = dialog.handle("w", "खटवानी", reply_lang="hi")
     assert r["state"] == "confirm"
     assert dialog.handle("w", "haan", reply_lang="hi")["state"] == "offer_receipt"
+
+
+def test_pata_vani_is_the_wake_word():
+    from app import lexicon as L
+    assert L.strip_wake("पता वाणी") == ("", True)
+    assert L.strip_wake("पता वाणी शर्मा को 680 दिए") == ("शर्मा को 680 दिए", True)
+    assert L.strip_wake("वाणी को 200 उधार")[1] is False          # a customer called Vani stays a name

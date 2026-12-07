@@ -450,9 +450,11 @@
   // 2 minutes the mic sleeps (battery, privacy); one tap wakes it.
   // Chrome spells the name many ways: "खाता वाणी", "खटवानी", "खटाबरी", "कथा वाणी", "khatavani", "khata vani"…
   // first part: खाता/खटा/खट/खाट/कथा/काता (+ Latin kha-ta / khat), second: वाणी/वानी/बानी/बरी/वनी (+ vani/wani/bani)
+  const BARE_WAKE = /^\s*(?:वाणी|वानी|बानी|वाणि|vani|vaani|wani)[\s,.!।:-]+/i;
+  const PARTICLE_NEXT = /^(?:को|ने|का|की|के|से|ko|ne|ka|ki|ke|se|ला|ने|चे|ची|चा)(?:\s|$)/i;
   const WAKE_RE = new RegExp("^\\s*(?:(?:ok|okay|hey|hello|arey?|अरे|ओके|हे|हेलो)\\s+)?(?:" + [
     "kh?aa?t+h?a*\\s*-?\\s*[vwb]a*[nr]+(?:i|ee|y)",
-    "(?:ख|खा|का|क)(?:ता|त|टा|ट|था|थ|ठा)\\s*-?\\s*(?:वा|व|बा|ब|भा)(?:णी|नी|णि|नि|री|ली|ड़ी|णी)",
+    "(?:ख|खा|का|क|प|पा)(?:ता|त|टा|ट|था|थ|ठा)\\s*-?\\s*(?:वा|व|बा|ब|भा)(?:णी|नी|णि|नि|री|ली|ड़ी|णी)",
     "(?:খাতা|খাটা|কাতা|খাটো|খতা)\\s*(?:বাণী|বানী|ভানী|বাণি|বানি)", "(?:காதா|கத்தா|கதா|காத்தா|கட்டா)\\s*(?:வாணி|வானி|பானி|வாணீ)",
   ].join("|") + ")(?=$|[\\s,.!।:-])[\\s,.!।:-]*", "i");
   // without the name, only a real answer to the app's question is taken: a customer's "bhaiya ek Maggi dena"
@@ -494,7 +496,13 @@
   }
   function deliver(text) {
     if (text && isEcho(text)) { S.lastReply = null; return S.loop ? quietTurn(true) : setMic("idle"); }
-    const m = text ? text.match(WAKE_RE) : null;
+    let m = text ? text.match(WAKE_RE) : null;
+    // the phone often drops "खाता" and writes only "वाणी शर्मा से ...": while waiting for the name, that counts,
+    // unless "वाणी" is a customer's name ("वाणी को 200 उधार")
+    if (!m && text && S.loop && wakeOn() && !inSession() && !(S.awake > 0)) {
+      const b = text.match(BARE_WAKE);
+      if (b && !PARTICLE_NEXT.test(text.slice(b[0].length))) m = b;
+    }
     if (m && !(S.loop && wakeOn())) {                      // hands-free off: the name is just dropped
       const rest = text.slice(m[0].length).trim();
       if (rest) return send(rest);
@@ -992,12 +1000,23 @@
         ${g.expected != null ? row(t("g_expected"), inr(g.expected)) : ""}
         ${g.diff != null ? `<div class="mark ${Math.abs(g.diff) < 0.01 ? "mark-ok" : "mark-wrong"}">${Math.abs(g.diff) < 0.01 ? t("g_match") : g.diff < 0 ? t("g_short", { d: inr(-g.diff) }) : t("g_extra", { d: inr(g.diff) })}</div>` : ""}
         ${stockHTML(d.stock)}
+        ${supCloseHTML(d.suppliers)}
         <div class="dc-sec">👥 ${t("sec_udhaar")}</div>
         ${row(t("total_due"), `${inr(T.outstanding || 0)} <small class="muted">${t("dc_owing_n", { n: T.customers_owing || 0 })}</small>`)}
         ${d.overdue.length ? `<div class="dc-sub">${t("owing_longest")}</div>` + d.overdue.map((o) => `<div class="dc-row"><span>${esc(o.label)} <small class="muted">${t("days_n", { n: o.days })}</small></span><b class="red">${inr(o.balance)}</b></div>`).join("") : ""}
         ${d.questions ? `<div class="mark mark-wrong">❓ ${t("questions")}: ${d.questions}</div>` : ""}
         <div class="sub muted">${t("dc_count")}: ${T.count || 0}</div>
       </div>`;
+  }
+  // suppliers on the closing card: paid today, goods on a bill today, what is owed, what falls due
+  function supCloseHTML(sp) {
+    if (!sp || !(sp.paid_today || sp.goods_today || sp.owe_total)) return "";
+    const r = (k, v, cls) => `<div class="dc-row"><span>${k}</span><b class="${cls || ""}">${v}</b></div>`;
+    return `<div class="dc-sec">🚚 ${t("h_sup")}</div>
+      ${sp.paid_today ? r(t("sup_paid"), inr(sp.paid_today), "green") : ""}
+      ${sp.goods_today ? r(t("sup_goods"), inr(sp.goods_today)) : ""}
+      ${r(t("sup_total_h"), inr(sp.owe_total), sp.owe_total ? "red" : "")}
+      ${(sp.due || []).map((x) => `<div class="dc-row"><span>${esc(x.name)} <small class="muted">${esc(x.overdue ? "⚠ " + t("sup_overdue") : t("sup_due_on", { d: fmtDate(x.due_date) }))}</small></span><b class="red">${inr(x.amount)}</b></div>`).join("")}`;
   }
   // today's stock as a plain table: morning | came in | sold | left, sold items first
   function stockHTML(st) {

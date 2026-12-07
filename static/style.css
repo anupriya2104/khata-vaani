@@ -534,6 +534,6 @@ button.yes.alt { background: #1d6b3a; }
 .sup-hist li.undone { opacity: .5; text-decoration: line-through; }
 .sup-hist .link { border: none; background: none; color: var(--muted); font-size: 12px; text-decoration: underline; }
 .buy-send { display: flex; gap: 6px; align-items: center; }
-.buy-send select { font-size: 13px; padding: 4px; border-radius: 8px; max-width: 120px; }
+.buy-send select { font-size: 14px; padding: 6px; border-radius: 8px; max-width: 170px; }
 .buy-box .section-head { flex-wrap: wrap; gap: 6px; }
 .buy-box .buy-send { flex: 1 1 100%; justify-content: flex-end; }
