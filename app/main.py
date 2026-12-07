@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import accounts, db, dialog, guard, hisaab, kharid, ledger, limits, llm, pinlock, reminders, speech, vaada
+from . import accounts, db, dialog, guard, hisaab, kharid, ledger, limits, llm, pinlock, reminders, speech, supplier, vaada
 from .numbers import valid_phone
 from .replies import money
 
@@ -538,6 +538,76 @@ def product_damage(pid: int, body: DamageIn) -> dict:
 @app.get("/api/products/{pid}/moves")
 def product_moves(pid: int) -> list[dict]:
     return ledger.stock_moves(pid, 100)
+
+
+# ----------------------------------------------------------------- supplier khata: what the shop owes wholesalers
+class SupplierIn(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    phone: str | None = Field(default=None, max_length=20)
+    upi: str | None = Field(default=None, max_length=60)
+
+
+class SupplierEdit(BaseModel):
+    name: str | None = Field(default=None, max_length=60)
+    phone: str | None = Field(default=None, max_length=20)
+    upi: str | None = Field(default=None, max_length=60)
+
+
+class SupplierEntryIn(BaseModel):
+    type: str = Field(pattern="^(goods|paid)$")
+    amount: float = Field(gt=0, lt=10_000_000)
+    due_date: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+
+
+@app.get("/api/suppliers")
+def suppliers_list() -> dict:
+    sups = supplier.list_suppliers()
+    return {"suppliers": sups, "total": round(sum(x["balance"] for x in sups), 2),
+            "due": [x for x in sups if x["balance"] > 0 and x["due_days"] is not None and x["due_days"] <= 2]}
+
+
+@app.post("/api/suppliers")
+def suppliers_add(body: SupplierIn) -> dict:
+    try:
+        return supplier.create(body.name, body.phone, body.upi)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+
+
+@app.get("/api/suppliers/{sid}")
+def supplier_one(sid: int) -> dict:
+    s = supplier.get(sid)
+    if not s:
+        raise HTTPException(404, "supplier not found")
+    return {"supplier": s, "entries": supplier.entries(sid)}
+
+
+@app.patch("/api/suppliers/{sid}")
+def supplier_edit(sid: int, body: SupplierEdit) -> dict:
+    try:
+        return supplier.update(sid, body.phone, body.upi, body.name)
+    except KeyError:
+        raise HTTPException(404, "supplier not found")
+
+
+@app.post("/api/suppliers/{sid}/entries")
+def supplier_entry(sid: int, body: SupplierEntryIn) -> dict:
+    try:
+        return supplier.add_entry(sid, body.type, body.amount, due=body.due_date, lang="hi")
+    except KeyError:
+        raise HTTPException(404, "supplier not found")
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+
+
+@app.post("/api/suppliers/entries/{eid}/undo")
+def supplier_undo(eid: int) -> dict:
+    try:
+        return supplier.undo(eid)
+    except KeyError:
+        raise HTTPException(404, "entry not found")
+    except ValueError as e:
+        raise HTTPException(409, str(e))
 
 
 # ----------------------------------------------------------------- kal kya lana hai: the shopping list
