@@ -510,6 +510,7 @@
     return heard.every((w) => said.has(w));
   }
   function deliver(text) {
+    dbg("deliver: " + (text || "(empty)").slice(0, 50));
     if (text && isEcho(text)) { S.lastReply = null; return S.loop ? quietTurn(true) : setMic("idle"); }
     let m = text ? text.match(WAKE_RE) : null;
     // the phone often drops "खाता" and writes only "वाणी शर्मा से ...": while waiting for the name, that counts,
@@ -528,15 +529,18 @@
       keepSession();
       const rest = text.slice(m[0].length).trim();
       if (rest) { S.awake = 0; return send(rest); }
-      S.awake = ANSWER_WINDOW + 1;                         // just the name: "जी?" and listen for the command
+      S.awake = ANSWER_WINDOW + 1; S.qState = "idle";      // just the name: "जी?" and listen for the command
       setMic("listening");
       return speak({ speak: t("wake_yes"), lang: S.lang }).then(() => { if (S.loop && !S.busy) startListening(); });
     }
     if (S.awake > 1) { S.awake = 0; keepSession(); return send(text); }   // right after a tap or the name alone
     if (S.awake > 0) {                                     // the app asked something
       if (isAnswer(text)) { S.awake = 0; keepSession(); return send(text); }
-      // only an offer is open ("send a receipt?"): within the session the next entry simply goes on
-      if (inSession() && /^offer_/.test(S.qState || "")) { S.awake = 0; keepSession(); return send(text); }
+      // within the session, the next entry simply goes on unless a real question is open ("सही है?"): an offer
+      // ("send a receipt?") or no question at all (right after the name alone) does not block it
+      if (inSession() && (!S.qState || S.qState === "idle" || /^offer_/.test(S.qState))) {
+        S.awake = 0; keepSession(); return send(text);
+      }
       return ignored(text, false);                         // not an answer: the question stays open
     }
     if (inSession()) { keepSession(); return send(text); } // next customer, same session
@@ -891,30 +895,42 @@
     }
     S.rec = rec; S.listening = true; setMic("listening");
     rec.lang = speechLang(); rec.interimResults = true; rec.maxAlternatives = 1; rec.continuous = false;
-    let finalText = "", errored = false;
+    let finalText = "", lastInterim = "", errored = false;
+    dbg("start " + rec.lang + (grace ? " (rest)" : ""));
+    rec.onaudiostart = () => dbg("mic on");
+    rec.onspeechstart = () => dbg("speech");
     rec.onresult = (ev) => {
       let interim = "";
       for (let i = ev.resultIndex; i < ev.results.length; i++) {
         const r = ev.results[i];
         if (r.isFinal) finalText += r[0].transcript; else interim += r[0].transcript;
       }
+      if (interim.trim()) lastInterim = interim.trim();
       if ((finalText + interim).trim()) rec._got = true;
+      dbg((finalText ? "final: " + finalText : "heard: " + interim).slice(0, 60));
       $("#live").textContent = ((S.heard ? S.heard + " " : "") + finalText + " " + interim).trim();
     };
     rec.onerror = (ev) => {
+      dbg("error: " + ev.error);
       if (ev.error === "not-allowed" || ev.error === "service-not-allowed") { errored = true; toast(t("mic_perm")); }
       else if (ev.error === "network") { errored = true; toast(t("sr_network")); }
       else if (ev.error === "language-not-supported") { errored = true; toast(t("sr_lang")); }
+      else if (ev.error === "audio-capture") { errored = true; toast(t("mic_taken")); }   // another app has the mic
     };
     rec.onend = () => {
       S.listening = false; S.rec = null; setMic("idle"); $("#live").textContent = "";
+      dbg("end" + (finalText ? "" : lastInterim ? " (no final, using: " + lastInterim + ")" : ""));
       if (errored) { S.heard = ""; pauseLoop(); return; }
-      const said = finalText.trim();
+      // laptop Chrome often ends a turn without a "final" result: what it showed in grey is what was said
+      // ("Catawani" stood on the screen and was then thrown away). A stop by the shopkeeper still drops it.
+      const said = (finalText || (rec._stopped ? "" : lastInterim)).trim();
       // a phone stops at the first small pause: keep what was heard and listen once more briefly,
       // so "galle mein ... 2000 hai" arrives as one sentence, not as "galle" and then "2000"
       if (said && graceMs()) {
         S.heard = (S.heard ? S.heard + " " : "") + said;
-        return browserListen(true);
+        // not straight from onend: laptop Chrome refuses a new start inside the old one's end, and the words
+        // already heard were then lost (the mic went red right after "Catawani")
+        return setTimeout(() => browserListen(true), 120);
       }
       const all = ((S.heard || "") + " " + said).trim();
       S.heard = "";
@@ -922,7 +938,30 @@
       if (!all && rec._stopped) return setMic("idle"); // the shopkeeper stopped it: no "आवाज़ साफ़ नहीं आई"
       deliver(all);
     };
-    try { rec.start(); } catch { S.listening = false; setMic("idle"); }
+    try { rec.start(); S.startFails = 0; } catch (e) {
+      dbg("start failed: " + (e && e.name));
+      S.listening = false; S.rec = null; setMic("idle");
+      // never lose what was already heard; otherwise try again shortly (a few times) in hands-free
+      if (S.heard) { const all = S.heard; S.heard = ""; return deliver(all); }
+      S.startFails = (S.startFails || 0) + 1;
+      if (S.loop && S.startFails <= 3) setTimeout(() => { if (S.loop && !S.busy && !S.listening) startListening(); }, 500);
+    }
+  }
+  // ?debug=1 (remembered): a small strip with what the browser's speech engine reports, to see why words are missed
+  const DEBUG = (() => { try { const q = new URLSearchParams(location.search).get("debug");
+    if (q !== null) localStorage.setItem("bk_debug", q === "0" ? "" : "1"); return !!localStorage.getItem("bk_debug"); } catch { return false; } })();
+  function dbg(msg) {
+    if (!DEBUG) return;
+    let el = document.getElementById("sttDebug");
+    if (!el) {
+      el = document.createElement("pre"); el.id = "sttDebug";
+      el.style.cssText = "position:fixed;left:4px;bottom:150px;z-index:9999;max-width:70vw;margin:0;padding:4px 6px;" +
+        "font:11px/1.3 monospace;background:rgba(0,0,0,.72);color:#9f9;border-radius:6px;pointer-events:none;white-space:pre-wrap";
+      document.body.appendChild(el);
+    }
+    const st = `loop=${S.loop ? 1 : 0} awake=${S.awake || 0} sess=${Date.now() < (S.sessionUntil || 0) ? 1 : 0} q=${S.qState || "-"}`;
+    S.dbgLines = [...(S.dbgLines || []).slice(-7), new Date().toTimeString().slice(3, 8) + " " + msg];
+    el.textContent = S.dbgLines.join("\n") + "\n" + st;
   }
   async function recordForServer() {
     let stream;
