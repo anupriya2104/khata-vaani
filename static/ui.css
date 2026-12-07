@@ -149,3 +149,20 @@ a.ghost, a.wa { text-decoration: none; }
 .sup-hist li { border-top: 1px solid rgba(29,39,64,.08); padding: 8px 0; }
 .sup-row:has(+ .sup-detail:not([hidden])), .sup-detail { background: #fff; box-shadow: var(--shadow); }
 .sup-detail:not([hidden]) { margin-top: -8px; }
+
+/* ---------------------------------------------------------------- बही (UI cleanup) */
+/* closing the day is the main action on this screen: one solid button */
+.close-day.ghost { background: var(--ink); color: #fff; border-color: var(--ink); min-height: 50px; font-size: 16px; border-radius: 14px; margin: 6px 0 12px; }
+/* galla card: white, header without the dashed receipt look, three equal buttons on one line */
+.galla-card { background: #fff; border-radius: var(--r); box-shadow: var(--shadow); border: 1px solid rgba(29,39,64,.06); overflow: hidden; }
+.galla-card header { background: transparent; border-bottom: 1px solid rgba(29,39,64,.08); }
+.galla-card .pill { background: var(--paper-2); color: var(--ink-2); font-weight: 600; }
+.galla-card .body .sub { font-size: 14px; color: var(--ink-2); }
+.galla-card .actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.galla-card .actions button { min-width: 0; padding: 6px 4px; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  color: var(--binding); border-color: rgba(122,31,18,.22); background: #fff; }
+/* the entries: one card with thin lines between rows, like a real ledger page */
+#entryList { gap: 0; background: #fff; border-radius: var(--r); box-shadow: var(--shadow); border: 1px solid rgba(29,39,64,.06); overflow: hidden; }
+#entryList > .row { background: transparent; box-shadow: none; border: 0; border-radius: 0; margin: 0;
+  border-bottom: 1px solid rgba(29,39,64,.08); }
+#entryList > .row:last-child { border-bottom: 0; }
