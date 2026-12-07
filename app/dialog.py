@@ -506,7 +506,7 @@ def _handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str |
         # "Ramesh ki limit 1000" is never a correction to a half-done entry ("1000 received"): ask about
         # the entry first; after a receipt / reminder offer it simply starts the limit
         if state in ("confirm", "ask_field", "choose_customer") and sess.pending:
-            return _advance(sess, lang, p, prefix=render("answer_first", lang))
+            return _advance(sess, lang, p, prefix=render("entry_first", lang))
         if state in ("offer_receipt", "offer_remind", "confirm_phone"):
             _clear(sess)
             return _limit_idle(sess, p, text, lang, customers)
