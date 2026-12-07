@@ -67,3 +67,18 @@ def test_screen_text_is_complete_with_the_same_placeholders():
             assert sorted(re.findall(r"\{\w+\}", v)) == sorted(re.findall(r"\{\w+\}", block[k])), (code, k)
         native = sum(1 for v in block.values() if re.search(f"[{script}]", v))
         assert native > 0.9 * len(block), (code, native)
+
+
+@pytest.mark.parametrize("lang", ["te", "kn"])
+def test_english_gets_english_even_if_the_llm_says_hindi(lang, monkeypatch):
+    # seen live: "Temes took 50 on credit" on a Kannada screen got a Hindi reply (the LLM tagged it Hindi)
+    from app import llm
+
+    def says_hindi(p, customers):
+        p.language = "hi"
+        return p
+    monkeypatch.setattr(llm, "enhance", says_hindi)
+    for said, yes, want in (("Temes took 50 on credit", "Yes", "en"), ("Ramesh ko 50 udhaar", "haan", "hi")):
+        dialog.reset_sessions()
+        assert dialog.handle("tk", said, lang_hint=lang, reply_lang=lang)["reply"]["lang"] == want
+        assert dialog.handle("tk", yes, lang_hint=lang, reply_lang=lang)["reply"]["lang"] == want

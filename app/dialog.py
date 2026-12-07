@@ -499,8 +499,17 @@ def _handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str |
         lang = lang_hint
     if reply_lang in SUPPORTED_LANGS:
         lang = reply_lang
-    elif reply_lang in SCREEN_ONLY and lang not in SUPPORTED_LANGS:
-        lang = "en"                    # Telugu / Kannada screen (beta): replies in English unless Hindi is spoken
+    elif reply_lang in SCREEN_ONLY:
+        # Telugu / Kannada screen (beta): reply in what was spoken. Decided from the words themselves, not from
+        # the parser's guess (the LLM can tag "Ramesh took 50 on credit" as Hindi): Devanagari or Hinglish
+        # words -> Hindi, otherwise English; a short answer ("yes", "haan") keeps the language of the last turn
+        toks = set(normalize(text).split())
+        if re.search(r"[\u0900-\u097F]", text) or len(toks & L.HINGLISH_MARKERS) >= (1 if short else 2):
+            lang = "hi"
+        elif not short or sess.lang not in ("en", "hi"):
+            lang = "en"
+        else:
+            lang = sess.lang
     sess.lang = lang
 
     if not text:
