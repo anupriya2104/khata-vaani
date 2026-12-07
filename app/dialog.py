@@ -510,7 +510,8 @@ def _handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str |
         # the parser's guess (the LLM can tag "Ramesh took 50 on credit" as Hindi): Devanagari or Hinglish
         # words -> Hindi, otherwise English; a short answer ("yes", "haan") keeps the language of the last turn
         toks = set(normalize(text).split())
-        if re.search(r"[\u0900-\u097F]", text) or len(toks & L.HINGLISH_MARKERS) >= (1 if short else 2):
+        # a short Latin answer ("nahi", "haan", or a button's command) keeps the conversation's language
+        if re.search(r"[\u0900-\u097F]", text) or (not short and len(toks & L.HINGLISH_MARKERS) >= 2):
             lang = "hi"
         elif short and sess.spoke and sess.lang in ("en", "hi"):
             lang = sess.lang

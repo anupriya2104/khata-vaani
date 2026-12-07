@@ -109,3 +109,13 @@ def test_api_hindi_on_a_te_kn_screen_gets_hindi(lang):
     for said in ("रमेश को 50 उधार", "हाँ"):
         r = c.post("/api/utterance", json={"session_id": "h", "text": said, "lang": lang, "lang_hint": lang}).json()
         assert r["reply"]["lang"] == "hi", r["reply"]
+
+
+@pytest.mark.parametrize("lang", ["te", "kn"])
+def test_button_commands_keep_the_conversation_language(lang):
+    # seen live: the ✕ button sends "nahi"; on a Kannada screen after English it answered "ठीक है" in Hindi
+    for said, then in (("Ramesh took 50 on credit", "nahi"), ("Ramesh took 50 on credit", "bill cancel"),
+                       ("Ramesh took 50 on credit", "haan")):
+        dialog.reset_sessions()
+        dialog.handle("b", said, lang_hint=lang, reply_lang=lang)
+        assert dialog.handle("b", then, lang_hint=lang, reply_lang=lang)["reply"]["lang"] == "en", then

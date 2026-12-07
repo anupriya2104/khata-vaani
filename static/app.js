@@ -442,9 +442,10 @@
       S.lastReply = { words: echoWords(res.reply.speak || res.reply.text), at: 0 };
       await speak(res.reply);
       S.lastReply.at = Date.now();
-      if (S.loop && !opts.typed) {          // a short gap so the mic does not catch the end of the reply
+      if (S.loop && (!opts.typed || opts.button)) {   // a card button answers like a spoken word: go on listening
         S.silent = 0;
         S.awake = res.state && res.state !== "idle" ? ANSWER_WINDOW : 0;
+        S.qState = res.state || "idle";
         if (wakeOn()) keepSession();                 // the conversation goes on: next sentence needs no name
         S.lastWake = Date.now();
         return setTimeout(() => { if (S.loop && !S.busy) startListening(); }, 250);
@@ -465,7 +466,7 @@
   const BARE_WAKE = /^\s*(?:वाणी|वानी|बानी|वाणि|vani|vaani|wani)[\s,.!।:-]+/i;
   const PARTICLE_NEXT = /^(?:को|ने|का|की|के|से|ko|ne|ka|ki|ke|se|ला|ने|चे|ची|चा)(?:\s|$)/i;
   const WAKE_RE = new RegExp("^\\s*(?:(?:ok|okay|hey|hello|arey?|अरे|ओके|हे|हेलो)\\s+)?(?:" + [
-    "kh?aa?t+h?a*\\s*-?\\s*[vwb]a*[nr]+(?:i|ee|y)",
+    "[kcgq]h?[aou]{1,2}t+h?[aeo]*(?:\\s+a)?\\s*-?\\s*[vwb]a*[nr]+(?:i|ee|y|e)",   // Khata Vaani, Catawani, Kata Vani, Cut a Vani
     "(?:ख|खा|का|क|प|पा)(?:ता|त|टा|ट|था|थ|ठा)\\s*-?\\s*(?:वा|व|बा|ब|भा)(?:णी|नी|णि|नि|री|ली|ड़ी|णी)",
     "(?:খাতা|খাটা|কাতা|খাটো|খতা)\\s*(?:বাণী|বানী|ভানী|বাণি|বানি|মানি)", "(?:காதா|கத்தா|கதா|காத்தா|கட்டா|கத|காத)\\s*(?:வாணி|வானி|பானி|வாணீ)",
   ].join("|") + ")(?=$|[\\s,.!।:-])[\\s,.!।:-]*", "i");
@@ -534,6 +535,8 @@
     if (S.awake > 1) { S.awake = 0; keepSession(); return send(text); }   // right after a tap or the name alone
     if (S.awake > 0) {                                     // the app asked something
       if (isAnswer(text)) { S.awake = 0; keepSession(); return send(text); }
+      // only an offer is open ("send a receipt?"): within the session the next entry simply goes on
+      if (inSession() && /^offer_/.test(S.qState || "")) { S.awake = 0; keepSession(); return send(text); }
       return ignored(text, false);                         // not an answer: the question stays open
     }
     if (inSession()) { keepSession(); return send(text); } // next customer, same session
@@ -569,7 +572,10 @@
   function quietTurn(ignored) {
     showWake();
     if (wakeOn()) {
-      if (!ignored && S.awake > 0) S.awake -= 1;           // the answer window closes after a quiet turn
+      // "any sentence" (right after a tap or the name alone) closes after a quiet turn; an open question
+      // ("सही है?") stays answerable until it is answered or the mic sleeps: a pause before "हाँ" is normal
+      // (only a turn that began after the tap: a tap near the end of an empty turn must not be undone by it)
+      if (!ignored && S.awake > ANSWER_WINDOW && (S.listenAt || 0) > (S.tapAt || 0)) S.awake = ANSWER_WINDOW;
       if (Date.now() - (S.lastWake || 0) > WAKE_SLEEP_MS) { S.awake = 0; pauseLoop(); toast(t("wake_sleep")); return; }
       setMic("idle");
       return setTimeout(() => { if (S.loop && !S.busy && !S.speaking) startListening(); }, 300);
@@ -865,6 +871,7 @@
   }
   function startListening() {
     if (S.listening || S.busy) return;
+    S.listenAt = Date.now();
     stopSpeaking();
     if (S.features.server_stt && window.MediaRecorder && navigator.mediaDevices) return recordForServer();
     if (SR) return browserListen();
@@ -1902,7 +1909,19 @@
   // ---------------------------------------------------------------- input wiring
   $("#mic").addEventListener("click", () => {
     if (S.speaking) { stopSpeaking(); return startListening(); }
-    if (S.listening) { pauseLoop(); return stopListening(); }     // a tap while listening pauses everything
+    if (S.listening) {
+      // hands-free already listening: a tap means "I want to say something" -- take the next sentence without
+      // the name and keep listening. A second tap within 1.5 s stops it (it used to stop on the first tap, so a
+      // shopkeeper tapping to speak switched the mic off and the sentence was lost)
+      if (S.loop && Date.now() - (S.tapAt || 0) > 1500) {
+        S.tapAt = Date.now();
+        S.awake = ANSWER_WINDOW + 1; S.lastWake = Date.now(); keepSession(); showWake();
+        setMic("listening"); toast(t("wake_yes"));
+        return;
+      }
+      S.tapAt = 0; pauseLoop(); return stopListening();
+    }
+    S.tapAt = Date.now();
     if (S.always) {
       const first = !S.loop;
       S.loop = true; S.silent = 0; S.awake = ANSWER_WINDOW + 1; S.lastWake = Date.now();

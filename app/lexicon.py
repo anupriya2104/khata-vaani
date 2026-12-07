@@ -484,10 +484,10 @@ QUESTION_RULES = [
 # The app's name, said first to get its attention in hands-free mode. Chrome writes it many ways ("खटवानी",
 # "खटाबरी", "कथा वाणी", "khatavani"). Kept in step with WAKE_RE in static/app.js.
 WAKE_RE = re.compile(r"^\s*(?:(?:ok|okay|hey|hello|arey?|अरे|ओके|हे|हेलो)\s+)?(?:"
-                     r"kh?aa?t+h?a*\s*-?\s*[vwb]a*[nr]+(?:i|ee|y)"
+                     r"[kcgq]h?[aou]{1,2}t+h?[aeo]*(?:\s+a)?\s*-?\s*[vwb]a*[nr]+(?:i|ee|y|e)"   # Khata Vaani, Catawani, Kata Vani, Cut a Vani, Katha Bani
                      r"|(?:ख|खा|का|क|प|पा)(?:ता|त|टा|ट|था|थ|ठा)\s*-?\s*(?:वा|व|बा|ब|भा)(?:णी|नी|णि|नि|री|ली|ड़ी)"
-                     r"|(?:খাতা|খাটা|কাতা|খাটো|খতা)\s*(?:বাণী|বানী|ভানী|বাণি|বানি)"
-                     r"|(?:காதா|கத்தா|கதா|காத்தா|கட்டா)\s*(?:வாணி|வானி|பானி|வாணீ)"
+                     r"|(?:খাতা|খাটা|কাতা|খাটো|খতা)\s*(?:বাণী|বানী|ভানী|বাণি|বানি|মানি)"
+                     r"|(?:காதா|கத்தா|கதா|காத்தா|கட்டா|கத|காத)\s*(?:வாணி|வானி|பானி|வாணீ)"
                      r")(?=$|[\s,.!।:-])[\s,.!।:-]*", re.I)
 
 

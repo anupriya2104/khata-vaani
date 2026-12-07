@@ -2,6 +2,7 @@
 import pytest
 
 from app import dialog, ledger
+from app import lexicon as L
 from app.lexicon import fix_stt
 
 
@@ -142,3 +143,16 @@ def test_galle_heard_as_gale(heard, fixed):
                                          ("art gallery", "art gallery"), ("आर्ट", "आर्ट")])
 def test_aath_heard_as_art(heard, fixed):
     assert fix_stt(heard) == fixed
+
+
+# Chrome (en-IN) writes the app's name many ways; ordinary words must not wake it
+@pytest.mark.parametrize("said,rest", [("Catawani yes", "yes"), ("Cut a Vani yes", "yes"), ("Katha Bani Anup", "Anup"),
+                                       ("Kata Vani ramesh ko 50", "ramesh ko 50"), ("khatta wani no", "no"),
+                                       ("খাতা মানি ২৮", "২৮"), ("கதவாணி", "")])
+def test_wake_word_spellings(said, rest):
+    assert L.strip_wake(said) == (rest, True)
+
+
+@pytest.mark.parametrize("said", ["Ramesh took 50", "cat", "got a van", "katha sunao", "Kata 50", "cotton"])
+def test_not_the_wake_word(said):
+    assert L.strip_wake(said) == (said, False)
