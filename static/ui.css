@@ -51,3 +51,40 @@ body:not([data-tab="talk"]):not([data-tab="khata"]) .summary { display: none; }
 .cust-actions { flex-wrap: wrap; }
 .cust-actions > .wa { flex: 1 1 100%; }
 .cust-actions > * { overflow: visible; text-overflow: clip; }
+
+/* ---------------------------------------------------------------- customer page (UI cleanup) */
+#custSheet { width: min(520px, 100%); max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0 auto; border-radius: 0;
+  padding: 0 16px 24px; background: var(--paper); }
+#custSheet .sheet-close { position: sticky; top: 0; right: auto; left: 0; display: block; z-index: 3;
+  margin: 0 -16px; padding: 10px 12px; background: var(--paper); }
+#custSheet .sheet-close button { width: 40px; height: 40px; font-size: 0; background: #fff; box-shadow: var(--shadow); }
+#custSheet .sheet-close button::before { content: "←"; font-size: 20px; color: var(--binding); }
+.cp-head { text-align: center; padding: 4px 0 14px; }
+.cp-avatar { width: 64px; height: 64px; margin: 0 auto 8px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--haldi-soft); color: var(--binding); font-size: 28px; font-weight: 800; }
+.cp-head h2 { margin: 0; font-size: 21px; }
+.cp-phone { font-size: 14px; color: var(--muted); margin-top: 2px; }
+.link-btn { border: 0; background: none; color: var(--binding); font: inherit; font-size: 13px; font-weight: 700; padding: 0 0 0 6px; text-decoration: underline; }
+.cp-bal { margin-top: 10px; display: flex; flex-direction: column; align-items: center; }
+.cp-bal .amt { font-size: 34px; line-height: 1.1; }
+.cp-bal small { font-size: 12px; color: var(--muted); }
+/* WhatsApp + QR stay at the bottom of the screen while scrolling */
+.cp-bar { position: sticky; bottom: 0; z-index: 2; margin: 0 -16px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+  background: linear-gradient(to top, var(--paper) 80%, rgba(251,245,230,0)); order: 99; }
+#custBody { display: flex; flex-direction: column; }
+.cp-msg { margin: 6px 0 4px; background: #fff; border-radius: var(--r); padding: 10px 14px; box-shadow: var(--shadow); }
+.cp-msg summary { cursor: pointer; font-weight: 700; color: var(--ink-2); list-style: none; }
+.cp-msg summary::-webkit-details-marker { display: none; }
+.cp-msg summary::after { content: "›"; float: right; transition: transform .15s; }
+.cp-msg[open] summary::after { transform: rotate(90deg); }
+.cp-msg .msgprev { white-space: pre-line; background: #eef7ee; border-radius: 10px; padding: 8px 10px; font-size: 14px; margin-top: 8px; }
+/* वादा, limit and link: plain white cards in one style */
+#custBody .vaada-box, #custBody .limit-row, #custBody .hisaab-box {
+  background: #fff; border: 0; border-radius: var(--r); box-shadow: var(--shadow); padding: 12px 14px; margin: 8px 0;
+}
+.cp-sub { margin: 16px 2px 6px; font-size: 16px; }
+.cp-bar { flex-wrap: nowrap; }
+.cp-bar > .wa { flex: 1.6 1 0; }
+.cp-bar > .ghost { flex: 1 1 0; }
+a.ghost, a.wa { text-decoration: none; }
+.vform input { height: 44px; border: 1px solid rgba(29,39,64,.18); border-radius: 10px; padding: 0 10px; font: inherit; background: #fff; }

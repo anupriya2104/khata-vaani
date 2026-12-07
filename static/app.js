@@ -1651,7 +1651,7 @@
         <label><span>${esc(t("v_when_q"))}</span><input type="date" id="vDue" min="${todayISO()}" required></label>
         <label><span>${esc(t("v_amount_opt"))}</span><input type="number" id="vAmt" min="1" step="0.01" inputmode="decimal" max="${c.balance}"></label>
         <button class="primary" type="submit">${esc(t("v_save"))}</button></form>
-        <div class="sub muted">${esc(t("v_hint", { name: c.name }))}</div>` : ""}
+        ` : ""}
       ${past ? `<div class="vpast-list">${past}</div>` : ""}
     </div>`;
   }
@@ -1659,15 +1659,21 @@
     try {
       const d = await api(`/api/customers/${cid}`);
       const c = d.customer, r = d.reminder;
-      $("#custBody").innerHTML = `<div class="cust-head"><h2>${esc(c.label)}</h2>${balHTML(c.balance)}
-        <div class="sub muted">${c.phone ? "📱 " + esc(c.phone) : t("no_phone")}</div></div>
-        ${c.balance > 0 ? `<div class="remind-card"><div class="msgprev ${r.lang === "ta" ? "ta" : ""}">${prevMsg(r.message)}</div></div>` : ""}
-        ${vaadaBox(c, d)}
-        <div class="cust-actions">
-          ${c.balance > 0 ? `<a class="wa" href="${esc(r.whatsapp_url)}" target="_blank" rel="noopener"${c.phone ? "" : ` data-askphone="${c.id}" data-label="${esc(c.label)}"`}>${t("wa_reminder")}</a>` : ""}
-          ${c.balance > 0 && r.qr_url ? `<button class="ghost" id="custShare">${t("share_qr")}</button>` : ""}
-          <button class="ghost" id="editPhone">${c.phone ? t("change_phone") : t("add_phone")}</button>
+      const initial = (c.name || c.label || "?").trim().charAt(0).toUpperCase();
+      $("#custBody").innerHTML = `<div class="cust-head cp-head">
+          <div class="cp-avatar" aria-hidden="true">${esc(initial)}</div>
+          <h2>${esc(c.label)}</h2>
+          <div class="cp-phone">${c.phone ? "📱 " + esc(c.phone) : esc(t("no_phone"))}
+            <button class="link-btn" id="editPhone">${c.phone ? t("change_phone") : t("add_phone")}</button></div>
+          <div class="cp-bal">${balHTML(c.balance)}<small>${esc(t("balance"))}</small></div>
         </div>
+        ${c.balance > 0 ? `<div class="cust-actions cp-bar">
+          <a class="wa" href="${esc(r.whatsapp_url)}" target="_blank" rel="noopener"${c.phone ? "" : ` data-askphone="${c.id}" data-label="${esc(c.label)}"`}>${t("wa_reminder")}</a>
+          ${r.qr_url ? `<button class="ghost" id="custShare">${t("share_qr")}</button>` : ""}
+        </div>
+        <details class="cp-msg"><summary>💬 ${esc(t("msg_preview"))}</summary>
+          <div class="msgprev ${r.lang === "ta" ? "ta" : ""}">${prevMsg(r.message)}</div></details>` : ""}
+        ${vaadaBox(c, d)}
         <div class="limit-row"><span>${esc(t("lim_label"))}: <b>${c.limit ? inr(c.limit) : esc(t("lim_none"))}</b>${limTag(c)}</span>
           <button class="ghost" id="editLimit">${c.limit ? t("lim_change") : t("lim_set")}</button></div>
         <div class="hisaab-box"><div class="name">🔗 ${t("hisaab")}</div><div class="sub">${t("hisaab_note")}</div>
@@ -1675,6 +1681,7 @@
             ? `<button class="ghost" id="hShare">${t("hisaab_share")}</button><button class="ghost" id="hCopy">${t("copy_link")}</button><a class="ghost" target="_blank" rel="noopener" href="/api/customers/${cid}/card">${t("hisaab_card")}</a><button class="ghost danger" id="hOff">${t("hisaab_off")}</button>`
             : d.hisaab.ever ? `<span class="sub">${t("hisaab_is_off")}</span> <button class="ghost" id="hOn">${t("hisaab_on")}</button>`
             : `<button class="ghost" id="hShare">${t("hisaab_share")}</button><a class="ghost" target="_blank" rel="noopener" href="/api/customers/${cid}/card">${t("hisaab_card")}</a>`}</div></div>
+        <h3 class="cp-sub">${esc(t("h_bahi"))}</h3>
         <ul class="list ledger">${d.entries.map((e) => `<li class="row ${e.type === "reversal" ? "reversal" : e.reversed_by ? "reversed" : ""}">
           <div><div class="name">${esc(typeLabel(e.type))}${e.item ? " · " + esc(e.item) : ""}</div><div class="sub">#${e.id} · ${when(e.created_at)}</div>${markHTML(e.customer_mark)}</div>
           <span class="amt ${e.effect > 0 ? "due" : e.effect < 0 ? "adv" : "zero"}">${e.effect > 0 ? "+" : e.effect < 0 ? "−" : ""}${inr(e.amount)}</span></li>`).join("") || `<li class="empty">${t("no_entries")}</li>`}</ul>`;
