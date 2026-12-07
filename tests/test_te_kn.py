@@ -1,6 +1,7 @@
 """Telugu / Kannada (beta): the screen is translated; speech is English or Hindi and replies follow it."""
 import json
 import re
+import shutil
 import subprocess
 
 import pytest
@@ -52,7 +53,11 @@ def test_short_answers_and_welcome_and_closing(lang):
 def test_screen_text_is_complete_with_the_same_placeholders():
     src = "global.window={};eval(require('fs').readFileSync('static/i18n.js','utf8'));" \
           "process.stdout.write(JSON.stringify({L:window.BK_LANGS,I:window.BK_I18N}))"
-    out = json.loads(subprocess.run(["node", "-e", src], capture_output=True, text=True, check=True).stdout)
+    if not shutil.which("node"):
+        pytest.skip("node is not installed")
+    # encoding: Windows would read node's output as cp1252 and break on Telugu / Kannada text
+    run = subprocess.run(["node", "-e", src], capture_output=True, encoding="utf-8", errors="replace", check=True)
+    out = json.loads(run.stdout)
     en, langs = out["I"]["en"], {x["code"]: x for x in out["L"]}
     for code, script in (("te", "ఀ-౿"), ("kn", "ಀ-೿")):
         assert langs[code]["ready"] and langs[code]["beta"] and langs[code]["bcp"] == "en-IN"
