@@ -962,8 +962,9 @@ def welcome(lang: str = "hi") -> dict:
            "mr": "नमस्कार! माइक दाबून बोला, जसे: 'अनुपला दोनशे रुपये उधार' किंवा 'रमेशने पाचशे दिले'.",
            "bn": "নমস্কার! মাইক টিপে বলুন, যেমন: 'অনুপকে দুশো টাকা ধার' বা 'রমেশ পাঁচশো টাকা দিল'।",
            # Telugu / Kannada (beta): the screen is in the language, the voice is English or Hindi for now
-           "te": "నమస్కారం! మైక్ నొక్కి English లేదా హిందీలో చెప్పండి, ఉదా: 'Anup took 200 on credit' లేదా 'Ramesh paid 500'.",
-           "kn": "ನಮಸ್ಕಾರ! ಮೈಕ್ ಒತ್ತಿ English ಅಥವಾ ಹಿಂದಿಯಲ್ಲಿ ಹೇಳಿ, ಉದಾ: 'Anup took 200 on credit' ಅಥವಾ 'Ramesh paid 500'."}
+           # (Hindi / Hinglish: the mic uses Chrome's Hindi recogniser, which mangles whole English sentences)
+           "te": "నమస్కారం! మైక్ నొక్కి హిందీ / హింగ్లిష్‌లో చెప్పండి, ఉదా: 'Anup ko 200 udhaar' లేదా 'Ramesh ne 500 diye'.",
+           "kn": "ನಮಸ್ಕಾರ! ಮೈಕ್ ಒತ್ತಿ ಹಿಂದಿ / ಹಿಂಗ್ಲಿಷ್‌ನಲ್ಲಿ ಹೇಳಿ, ಉದಾ: 'Anup ko 200 udhaar' ಅಥವಾ 'Ramesh ne 500 diye'."}
     text = msg.get(lang, msg["hi"])
     return {"text": text, "speak": text, "lang": lang if lang in msg else "hi"}
 

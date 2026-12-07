@@ -156,3 +156,10 @@ def test_wake_word_spellings(said, rest):
 @pytest.mark.parametrize("said", ["Ramesh took 50", "cat", "got a van", "katha sunao", "Kata 50", "cotton"])
 def test_not_the_wake_word(said):
     assert L.strip_wake(said) == (said, False)
+
+
+# English said into the Hindi recogniser (Telugu / Kannada screen): "took" -> "तोक", "credit" -> "ग्रेड"/"कैरेट"
+@pytest.mark.parametrize("said", ["रमेश तोक 250 ऑन क्रेडिट", "रमेश 251 ग्रेड", "रमेश 2 251 कैरेट", "रमेश 250 क्रेडिट"])
+def test_english_credit_in_hindi_script(said):
+    r = talk(said)
+    assert "उधार" in r["reply"]["text"] and "नया खाता" not in r["reply"]["text"] and "कौन" not in r["reply"]["text"], r["reply"]

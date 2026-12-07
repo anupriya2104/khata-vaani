@@ -364,8 +364,8 @@ CANCEL_PHRASES = ("never mind", "forget it", "leave it", "don't save", "do not s
 YES_WORDS = YES_WORDS | _n(["यस", "येस", "यस्", "येस्", "यप", "येप", "राइट", "करेक्ट", "कॉरेक्ट", "कोरेक्ट", "डन", "ओके।"])
 NO_WORDS = NO_WORDS | _n(["नो", "नॉट", "रॉन्ग", "रोंग"])
 CANCEL_WORDS = CANCEL_WORDS | _n(["कैंसल", "कैन्सिल"])
-GIVEN_WORDS = GIVEN_WORDS | _n(["क्रेडिट", "टुक", "टूक", "टेकन", "बॉरोड"])
-RECEIVED_VERBS = RECEIVED_VERBS | _n(["पेड", "पैड", "रिटर्न्ड", "रिसीव्ड"])
+GIVEN_WORDS = GIVEN_WORDS | _n(["क्रेडिट", "टुक", "टूक", "तोक", "टोक", "टेक", "टेकन", "बॉरोड"])
+RECEIVED_VERBS = RECEIVED_VERBS | _n(["पेड", "पैड", "गेव", "रिटर्न्ड", "रिसीव्ड"])
 YES_PHRASES = ("go ahead", "save it", "write it", "हाँ लिख दो", "लिख दो", "likh do", "सेव कर दो", "सेव करो",
                "save karo", "লিখে দাও", "சரி எழுது")
 # "the one I just wrote": with a remove word, it means undo the last entry
@@ -451,6 +451,9 @@ STT_FIXES = {"सऊदी": "सौ दिए", "सउदी": "सौ दि�
 _B, _E = r"(?<!\S)", r"(?![^\s,।.?!])"          # word edges that work for Indian scripts too
 _MONEYISH = r"\d[\d,]*|सौ|शंभर|हज़ार|हजार|रुपये|रुपए|रुपया|का|के|की|को|पर|ने"
 STT_RULES = [
+    # English "credit" said into the Hindi recogniser right after an amount: "250 ग्रेड", "251 कैरेट" (2+ digits, so
+    # "2 कैरेट" can still be carrots)
+    (re.compile(r"(\d{2,}[\d,]*)\s+(?:ऑन\s+)?(?:ग्रेड|कैरेट|क्रेडिड|केडिट|क्रेडिट्स)" + _E), r"\1 उधार"),
     # "दो सो रुपये", "पांच सो का उधार": सो (so) is सौ (hundred) next to money words
     (re.compile(_B + r"सो(?= (?:रुपये|रुपए|रूपए|रुपया|दिए|दिये|दी|दिले|का|के|की|उधार|उधर|जमा|मिले)" + _E + ")"), "सौ"),
     (re.compile(r"((?:दो|तीन|चार|पांच|पाँच|छह|छः|सात|आठ|नौ|डेढ़|ढाई|ग्यारह|बारह|तेरह|चौदह|पंद्रह|पन्द्रह|सोलह|सत्रह|अठारह|उन्नीस)) सो" + _E), r"\1 सौ"),

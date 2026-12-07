@@ -8,8 +8,8 @@ window.BK_LANGS = [
   { code: "bn", native: "বাংলা", english: "Bengali", bcp: "bn-IN", sample: "“অনুপকে দেড়শো টাকা ধার”", example: "“Anupke dedsho taka dhaar”", ready: true, beta: true },
   // Telugu / Kannada (beta): the whole screen is translated; speech goes to Chrome's Hindi recogniser, which takes
   // Hinglish and English (the English one returned nothing for "Ramesh ko 50 udhaar"); replies in English or Hindi
-  { code: "te", native: "తెలుగు", english: "Telugu", bcp: "hi-IN", sample: "“Anup ko 150 udhaar” · हिंदी/English", example: "“Anup took 150 on credit”", ready: true, beta: true },
-  { code: "kn", native: "ಕನ್ನಡ", english: "Kannada", bcp: "hi-IN", sample: "“Anup ko 150 udhaar” · हिंदी/English", example: "“Anup took 150 on credit”", ready: true, beta: true },
+  { code: "te", native: "తెలుగు", english: "Telugu", bcp: "hi-IN", sample: "“Anup ko 150 udhaar” · हिंदी / Hinglish", example: "“Anup ko 150 udhaar”", ready: true, beta: true },
+  { code: "kn", native: "ಕನ್ನಡ", english: "Kannada", bcp: "hi-IN", sample: "“Anup ko 150 udhaar” · हिंदी / Hinglish", example: "“Anup ko 150 udhaar”", ready: true, beta: true },
 ];
 
 window.BK_I18N = {
@@ -900,7 +900,7 @@ window.BK_I18N = {
     reset_done: "రీసెట్ అయింది",
     no_connect: "సర్వర్‌కు కనెక్ట్ కాలేదు",
     no_voice: "ఈ ఫోన్/బ్రౌజర్‌లో {lang} గొంతు లేదు. Android లో Settings → Text-to-speech లో డౌన్‌లోడ్ చేయండి, లేదా SARVAM_API_KEY పెట్టండి.",
-    lang_set: "భాష: తెలుగు (బీటా). స్క్రీన్ తెలుగులో ఉంటుంది; మాట English లేదా హిందీలో చెప్పండి, జవాబు అదే భాషలో వస్తుంది.",
+    lang_set: "భాష: తెలుగు (బీటా). స్క్రీన్ తెలుగులో ఉంటుంది; మాట హిందీ / హింగ్లిష్‌లో చెప్పండి, ఉదా: 'Ramesh ko 50 udhaar'.",
     beta: "బీటా",
     soon: "త్వరలో",
     today_sales: "ఈ రోజు అమ్మకాలు",
@@ -1368,7 +1368,7 @@ window.BK_I18N = {
     reset_done: "ರೀಸೆಟ್ ಆಯಿತು",
     no_connect: "ಸರ್ವರ್‌ಗೆ ಸಂಪರ್ಕ ಆಗಲಿಲ್ಲ",
     no_voice: "ಈ ಫೋನ್/ಬ್ರೌಸರ್‌ನಲ್ಲಿ {lang} ಧ್ವನಿ ಇಲ್ಲ. Android ನಲ್ಲಿ Settings → Text-to-speech ನಲ್ಲಿ ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ, ಅಥವಾ SARVAM_API_KEY ಹಾಕಿ.",
-    lang_set: "ಭಾಷೆ: ಕನ್ನಡ (ಬೀಟಾ). ಸ್ಕ್ರೀನ್ ಕನ್ನಡದಲ್ಲಿರುತ್ತದೆ; ಮಾತು English ಅಥವಾ ಹಿಂದಿಯಲ್ಲಿ ಹೇಳಿ, ಉತ್ತರ ಅದೇ ಭಾಷೆಯಲ್ಲಿ ಬರುತ್ತದೆ.",
+    lang_set: "ಭಾಷೆ: ಕನ್ನಡ (ಬೀಟಾ). ಸ್ಕ್ರೀನ್ ಕನ್ನಡದಲ್ಲಿರುತ್ತದೆ; ಮಾತು ಹಿಂದಿ / ಹಿಂಗ್ಲಿಷ್‌ನಲ್ಲಿ ಹೇಳಿ, ಉದಾ: 'Ramesh ko 50 udhaar'.",
     beta: "ಬೀಟಾ",
     soon: "ಶೀಘ್ರದಲ್ಲಿ",
     today_sales: "ಇಂದಿನ ಮಾರಾಟ",

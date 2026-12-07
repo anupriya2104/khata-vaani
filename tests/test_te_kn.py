@@ -43,7 +43,7 @@ def test_short_answers_and_welcome_and_closing(lang):
     c = client()
     c.post("/api/auth/demo")
     w = c.get(f"/api/welcome?lang={lang}").json()
-    assert w["lang"] == lang and "English" in w["text"]
+    assert w["lang"] == lang and "udhaar" in w["text"]
     r = c.post("/api/utterance", json={"session_id": "s", "text": "yes", "lang": lang}).json()
     assert r["reply"]["lang"] in ("en", "hi") and r["reply"]["text"]
     d = c.get(f"/api/day-close?lang={lang}").json()
