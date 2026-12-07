@@ -77,7 +77,7 @@
     <section class="tab" id="tab-supplier">
       <div class="sup-head" id="supHead"></div>
       <div id="supDueBox"></div>
-      <div class="section-head"><h2 data-i18n="h_sup">सप्लायर</h2><button class="ghost" id="addSupplier" data-i18n="new_sup">+ नया सप्लायर</button></div>
+      <div class="section-head"><h2><span data-i18n="h_sup">सप्लायर</span> <button class="info-btn" type="button" data-tip="supplier" aria-label="Help">ⓘ</button></h2><button class="ghost" id="addSupplier" data-i18n="new_sup">+ नया सप्लायर</button></div>
       <form class="sup-form" id="supForm" hidden>
         <input id="supName" maxlength="60" required data-i18n-ph="sup_name_ph" placeholder="नाम">
         <input id="supPhone" inputmode="tel" maxlength="14" data-i18n-ph="sup_phone_ph" placeholder="मोबाइल">
@@ -85,22 +85,22 @@
         <button class="yes" data-i18n="sup_save">सेव</button>
       </form>
       <ul class="list" id="supList"></ul>
-      <p class="note" data-i18n="sup_note"></p>
+      <p class="note tip-src" data-tip-src="supplier" data-i18n="sup_note"></p>
     </section>
 
     <section class="tab" id="tab-remind">
-      <div class="section-head"><h2><button class="back-btn" id="remindBack" type="button" aria-label="Back">←</button> <span data-i18n="h_remind">याद दिलाओ</span></h2></div>
-      <p class="note" data-i18n="remind_note"></p>
+      <div class="section-head"><h2><button class="back-btn" id="remindBack" type="button" aria-label="Back">←</button> <span data-i18n="h_remind">याद दिलाओ</span> <button class="info-btn" type="button" data-tip="remind" aria-label="Help">ⓘ</button></h2></div>
+      <p class="note tip-src" data-tip-src="remind" data-i18n="remind_note"></p>
       <div id="vaadaStrip" class="vaada-strip" hidden></div>
       <ul class="list" id="remindList"></ul>
     </section>
 
     <section class="tab" id="tab-bahi">
-      <div class="section-head"><h2 data-i18n="h_bahi">बही</h2><span class="lock" data-i18n="lock">🔒 append-only</span></div>
+      <div class="section-head"><h2><span data-i18n="h_bahi">बही</span> <button class="info-btn" type="button" data-tip="bahi" aria-label="Help">ⓘ</button></h2><span class="lock" data-i18n="lock">🔒 append-only</span></div>
       <button class="ghost wide close-day" id="closeDay" data-i18n="close_day">🌙 दुकान बंद — आज का हिसाब</button>
       <div id="gallaBox"></div>
       <div id="closingsBox"></div>
-      <p class="note" data-i18n="bahi_note"></p>
+      <p class="note tip-src" data-tip-src="bahi" data-i18n="bahi_note"></p>
       <ul class="list ledger" id="entryList"></ul>
     </section>
   </main>
@@ -314,6 +314,7 @@
   </div>
 </div>
 
+<div class="tip-pop" id="tipPop" role="dialog" aria-live="polite" hidden><span class="tip-ic">💡</span><p id="tipText"></p><button class="tip-ok" id="tipOk" type="button" data-i18n="tip_ok">समझ गया</button></div>
 <div class="toast" id="toast" role="status"></div>
 <script src="/static/i18n.js?v=__V__"></script>
 <script src="/static/app.js?v=__V__"></script>

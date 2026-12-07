@@ -574,3 +574,17 @@ main { padding-bottom: 230px; }
 }
 .remind-link .badge:not(:empty) { font-size: 12px; padding: 1px 8px; }
 .back-btn { border: 0; background: transparent; font: inherit; font-size: 20px; color: var(--binding); padding: 0 6px 0 0; }
+
+/* ---------------------------------------------------------------- one-time tips */
+.tip-src { display: none; }
+.info-btn { border: 0; background: transparent; color: var(--muted); font-size: 16px; padding: 0 4px; vertical-align: middle; }
+.tip-pop {
+  position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(150px + env(safe-area-inset-bottom)); z-index: 20;
+  width: calc(100% - 28px); max-width: 492px; display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: start;
+  background: var(--ink); color: #fff; border-radius: 16px; padding: 14px 16px 12px; box-shadow: 0 12px 32px -8px rgba(0,0,0,.45);
+  animation: pop .2s ease-out;
+}
+.tip-pop p { margin: 0; font-size: 15px; line-height: 1.45; }
+.tip-ic { font-size: 20px; line-height: 1.2; }
+.tip-ok { grid-column: 2; justify-self: end; border: 0; border-radius: 999px; background: var(--haldi); color: var(--binding);
+  font: inherit; font-weight: 700; padding: 6px 18px; }

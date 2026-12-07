@@ -40,3 +40,12 @@ def test_a_bill_under_the_limit_says_nothing():
 def test_an_exclamation_is_not_a_name(said):
     r = talk(said)
     assert r["state"] == "confirm" and "Ramesh (chai stall)" in r["reply"]["text"]
+
+
+def test_yaad_dilao_alone_is_not_a_name():
+    from app.nlu import parse
+    for t in ["याद दिलाओ", "याद दिलाओ।", "yaad dilao", "याद दिलाइए"]:
+        p = parse(t, [])
+        assert p.intent == "remind" and p.customer is None, t
+    p = parse("रमेश को याद दिलाओ", [])
+    assert p.intent == "remind" and p.customer

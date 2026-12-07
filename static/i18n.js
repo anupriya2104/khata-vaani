@@ -12,6 +12,7 @@ window.BK_LANGS = [
 
 window.BK_I18N = {
   hi: {
+    tip_ok: "समझ गया",
     sms_btn: "📩 UPI SMS", sms_hint: "बैंक/UPI का SMS कॉपी करके यहाँ पेस्ट करें, ऐप ग्राहक ढूँढकर जमा लिख देगा।",
     hisaab_card: "🪪 QR कार्ड छापें",
     recount: "गिनती करें",
@@ -91,6 +92,7 @@ window.BK_I18N = {
     bill_voided: "बिल रद्द हुआ", say_price: "दाम बोलिए", say_qty: "कितने किलो/लीटर?", p_no_price: "दाम यहाँ नहीं रखा जाता — बिल बनाते समय बोलिए।", history: "हिसाब", mv_purchase: "आया", mv_sale: "बिका", mv_adjust: "गिनती सुधार", mv_reversal: "वापस",
   },
   en: {
+    tip_ok: "Got it",
     sms_btn: "📩 UPI SMS", sms_hint: "Copy the bank / UPI SMS and paste it in the box; the app finds the customer and writes the jama.",
     hisaab_card: "🪪 Print QR card",
     recount: "count again",
@@ -170,6 +172,7 @@ window.BK_I18N = {
     bill_voided: "Bill cancelled", say_price: "say the price", say_qty: "how many kg / litres?", p_no_price: "Prices are not stored — say them while billing.", history: "History", mv_purchase: "arrived", mv_sale: "sold", mv_adjust: "count fixed", mv_reversal: "returned",
   },
   ta: {
+    tip_ok: "புரிந்தது",
     sms_btn: "📩 UPI SMS", sms_hint: "வங்கி/UPI SMS-ஐ நகலெடுத்து இங்கே ஒட்டுங்கள்.",
     hisaab_card: "🪪 QR அட்டை",
     recount: "எண்ணுங்கள்",
@@ -236,6 +239,7 @@ window.BK_I18N = {
     lang_set: "மொழி: தமிழ். இனி ஆப் தமிழில் கேட்கும், பேசும்.", beta: "பீட்டா", soon: "விரைவில்",
   },
   mr: {
+    tip_ok: "समजले",
     sms_btn: "📩 UPI SMS", sms_hint: "बँक/UPI चा SMS कॉपी करून इथे पेस्ट करा, ॲप ग्राहक शोधून जमा लिहील.",
     hisaab_card: "🪪 QR कार्ड छापा",
     recount: "मोजा",
@@ -376,6 +380,7 @@ window.BK_I18N = {
     soon: "लवकरच",
   },
   bn: {
+    tip_ok: "বুঝেছি",
     sms_btn: "📩 UPI SMS", sms_hint: "ব্যাংক/UPI-এর SMS কপি করে এখানে পেস্ট করুন।",
     hisaab_card: "🪪 QR কার্ড প্রিন্ট",
     recount: "গুনে দেখুন",

@@ -1458,7 +1458,7 @@
     const why = (i) => i.sold != null
       ? t("buy_why", { d: d.days || 7, s: qtyTxt(i.sold, i.unit), l: qtyTxt(i.left || 0, i.unit) })
       : i.left != null ? t("buy_left", { l: qtyTxt(i.left, i.unit) }) : "";
-    box.innerHTML = `<div class="section-head"><h2>${esc(t("buy_h"))}${open.length ? ` <span class="badge">${open.length}</span>` : ""}</h2>
+    box.innerHTML = `<div class="section-head"><h2>${esc(t("buy_h"))}${open.length ? ` <span class="badge">${open.length}</span>` : ""} <button class="info-btn" type="button" data-tip="stock" aria-label="Help">ⓘ</button></h2>
         ${open.length ? `<span class="buy-send">${supWithPhone().length ? `<select id="buySup" aria-label="${esc(t("buy_send_to"))}"><option value="">${esc(t("sup_any"))}</option>${supWithPhone().map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("")}</select>` : ""}<a class="ghost buy-share" id="buyShare" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(buyText(open))}">${esc(t("buy_share"))}</a></span>` : ""}</div>
       <ul class="list buy-list">${items.length ? items.map((i) => `<li class="row buy-row${i.bought ? " done" : ""}${i.low ? " low" : ""}" data-bi="${i.id}">
         <label class="buy-tick"><input type="checkbox" data-bought ${i.bought ? "checked" : ""} aria-label="${esc(t("buy_bought"))}">
@@ -1468,7 +1468,8 @@
         : `<li class="empty">${esc(t("buy_none"))}</li>`}</ul>
       <form class="buy-add" id="buyAdd"><input id="buyName" maxlength="80" placeholder="${esc(t("buy_add_ph"))}" aria-label="${esc(t("buy_add_ph"))}">
         <input id="buyQty" type="number" inputmode="decimal" min="0" step="1" placeholder="1" aria-label="qty"><button class="ghost">${esc(t("buy_add"))}</button></form>
-      <p class="note">${esc(t("buy_note", { d: d.days || 7 }))}</p>`;
+      <p class="note tip-src" data-tip-src="stock">${esc(t("buy_note", { d: d.days || 7 }))}</p>`;
+    if (document.body.dataset.tab === "stock") tip("stock");
     const call = (iid, method, body) => api(`/api/buylist/items/${iid}`, { method, body: body && JSON.stringify(body) })
       .then(renderBuy).catch((e) => toast(e.message));
     box.querySelectorAll("[data-bi]").forEach((li) => {
@@ -1774,7 +1775,32 @@
     $$(".tab").forEach((t) => t.classList.toggle("active", t.id === "tab-" + name));
     document.body.dataset.tab = name;
     window.scrollTo(0, 0);
+    tip(name);
   }
+  // ---------------------------------------------------------------- one-time tips
+  // Each screen's explanation shows once, the first time it is opened; ⓘ shows it again.
+  const TIP_KEY = { wake: "wake_intro" };
+  let tipNow = null;
+  function tipText(key) {
+    const src = document.querySelector(`[data-tip-src="${key}"]`);
+    return src ? src.textContent.trim() : TIP_KEY[key] ? t(TIP_KEY[key]) : "";
+  }
+  function tip(key, text, force) {
+    if (!force && store.get("kv_tip_" + key, false)) return;
+    const msg = text || tipText(key);
+    if (!msg) return;
+    tipNow = key;
+    $("#tipText").textContent = msg;
+    $("#tipPop").hidden = false;
+  }
+  $("#tipOk").addEventListener("click", () => {
+    if (tipNow) store.set("kv_tip_" + tipNow, true);
+    tipNow = null; $("#tipPop").hidden = true;
+  });
+  document.addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-tip]");
+    if (b) { ev.stopPropagation(); tip(b.dataset.tip, null, true); }
+  });
   $$(".tab-btn").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
   $("#openRemind").addEventListener("click", () => showTab("remind"));
   $("#remindBack").addEventListener("click", () => showTab("khata"));
@@ -1917,7 +1943,7 @@
       const first = !S.loop;
       S.loop = true; S.silent = 0; S.awake = ANSWER_WINDOW + 1; S.lastWake = Date.now();
       if (first && !S.wakeIntro) {                   // once: tell how hands-free works
-        S.wakeIntro = true; addMsg("sys", "👂 " + t("wake_intro"));
+        S.wakeIntro = true; tip("wake", "👂 " + t("wake_intro"));
       }
     }
     startListening();
