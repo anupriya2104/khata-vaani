@@ -19,13 +19,13 @@
   };
   store.set("bk_sid", S.sid);
 
-  const LANG_BCP = { hi: "hi-IN", en: "en-IN", ta: "ta-IN", mr: "mr-IN", bn: "bn-IN" };
+  const LANG_BCP = { hi: "hi-IN", en: "en-IN", ta: "ta-IN", mr: "mr-IN", bn: "bn-IN", te: "en-IN", kn: "en-IN" };  // te/kn beta: English speech
   const LANGS = window.BK_LANGS;
   const I18N = window.BK_I18N;
   const uiLang = () => (I18N[S.lang] ? S.lang : "en");
   const t = (k, vars) => {
     const ul = uiLang();
-    let v = (I18N[ul] || {})[k] ?? ((ul === "ta" || ul === "bn") ? I18N.en[k] : undefined) ?? I18N.hi[k] ?? k;
+    let v = (I18N[ul] || {})[k] ?? ((ul === "ta" || ul === "bn" || ul === "te" || ul === "kn") ? I18N.en[k] : undefined) ?? I18N.hi[k] ?? k;
     if (vars) for (const [a, b] of Object.entries(vars)) v = v.replace("{" + a + "}", b);
     return v;
   };
@@ -64,8 +64,9 @@
     const d = new Date(iso);
     const today = new Date();
     const sameDay = d.toDateString() === today.toDateString();
-    return sameDay ? d.toLocaleTimeString("hi-IN", { hour: "2-digit", minute: "2-digit" })
-      : d.toLocaleDateString("hi-IN", { day: "numeric", month: "short" });
+    const loc = (S.lang || "hi") + "-IN";              // "4 Dec" / "4 దిస" / "4 डिसें." in the app's language
+    return sameDay ? d.toLocaleTimeString(loc, { hour: "2-digit", minute: "2-digit" })
+      : d.toLocaleDateString(loc, { day: "numeric", month: "short" });
   }
   let toastT;
   function toast(msg) {

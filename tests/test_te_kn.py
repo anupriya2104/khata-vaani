@@ -1,0 +1,64 @@
+"""Telugu / Kannada (beta): the screen is translated; speech is English or Hindi and replies follow it."""
+import json
+import re
+import subprocess
+
+import pytest
+
+from tests.test_accounts import _wipe_real_shops, client, sign_up  # noqa: F401
+from app import accounts, dialog, ledger
+
+
+@pytest.fixture(autouse=True)
+def fresh():
+    ledger.reset_demo()
+    dialog.reset_sessions()
+    yield
+    _wipe_real_shops()
+
+
+@pytest.mark.parametrize("lang", ["te", "kn"])
+def test_a_shop_can_pick_telugu_or_kannada(lang):
+    c = client()
+    r = sign_up(c, "98765000" + ("41" if lang == "te" else "42"), lang=lang)
+    assert r.status_code == 200, r.text
+    me = c.get("/api/me").json()
+    assert (me.get("shop") or me).get("lang") == lang, me
+
+
+@pytest.mark.parametrize("lang", ["te", "kn"])
+@pytest.mark.parametrize("said,reply_lang,word", [
+    ("Ramesh took 50 on credit", "en", "Ramesh"), ("रमेश को 50 उधार", "hi", "उधार"),
+])
+def test_replies_follow_what_is_spoken(lang, said, reply_lang, word):
+    r = dialog.handle("tk", said, lang_hint=lang, reply_lang=lang)
+    assert r["reply"]["lang"] == reply_lang and word in r["reply"]["text"] and "50" in r["reply"]["text"]
+    yes = "yes" if reply_lang == "en" else "हाँ"
+    assert dialog.handle("tk", yes, lang_hint=lang, reply_lang=lang)["changed"]
+
+
+@pytest.mark.parametrize("lang", ["te", "kn"])
+def test_short_answers_and_welcome_and_closing(lang):
+    c = client()
+    c.post("/api/auth/demo")
+    w = c.get(f"/api/welcome?lang={lang}").json()
+    assert w["lang"] == lang and "English" in w["text"]
+    r = c.post("/api/utterance", json={"session_id": "s", "text": "yes", "lang": lang}).json()
+    assert r["reply"]["lang"] in ("en", "hi") and r["reply"]["text"]
+    d = c.get(f"/api/day-close?lang={lang}").json()
+    assert d["text"] and not re.search(r"[ఀ-೿]", d["text"])     # English summary, not blank
+
+
+def test_screen_text_is_complete_with_the_same_placeholders():
+    src = "global.window={};eval(require('fs').readFileSync('static/i18n.js','utf8'));" \
+          "process.stdout.write(JSON.stringify({L:window.BK_LANGS,I:window.BK_I18N}))"
+    out = json.loads(subprocess.run(["node", "-e", src], capture_output=True, text=True, check=True).stdout)
+    en, langs = out["I"]["en"], {x["code"]: x for x in out["L"]}
+    for code, script in (("te", "ఀ-౿"), ("kn", "ಀ-೿")):
+        assert langs[code]["ready"] and langs[code]["beta"] and langs[code]["bcp"] == "en-IN"
+        block = out["I"][code]
+        assert set(en) <= set(block), set(en) - set(block)
+        for k, v in en.items():
+            assert sorted(re.findall(r"\{\w+\}", v)) == sorted(re.findall(r"\{\w+\}", block[k])), (code, k)
+        native = sum(1 for v in block.values() if re.search(f"[{script}]", v))
+        assert native > 0.9 * len(block), (code, native)

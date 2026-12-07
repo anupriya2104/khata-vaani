@@ -797,7 +797,7 @@ def set_prefs(body: ShopPrefs) -> dict:
 def day_close(lang: str = "hi") -> dict:
     """The closing summary for the button (the same numbers 'dukaan band' speaks)."""
     from . import closing
-    lang = lang if lang in closing.TEXT else "hi"
+    lang = lang if lang in closing.TEXT else ("en" if lang in ("te", "kn") else "hi")
     d = closing.day_summary()
     return {"summary": d, "text": closing.render_summary(d, lang), "self": closing.self_whatsapp(d, lang)}
 
@@ -957,7 +957,10 @@ def welcome(lang: str = "hi") -> dict:
            "en": "Hello! Tap the mic and speak, for example: 'Anup took 200 on credit' or 'Ramesh paid 500'.",
            "ta": "வணக்கம்! மைக்கை அழுத்தி பேசுங்க, உதா: 'லட்சுமி 200 கடன்' அல்லது 'ரமேஷ் 500 கொடுத்தார்'.",
            "mr": "नमस्कार! माइक दाबून बोला, जसे: 'अनुपला दोनशे रुपये उधार' किंवा 'रमेशने पाचशे दिले'.",
-           "bn": "নমস্কার! মাইক টিপে বলুন, যেমন: 'অনুপকে দুশো টাকা ধার' বা 'রমেশ পাঁচশো টাকা দিল'।"}
+           "bn": "নমস্কার! মাইক টিপে বলুন, যেমন: 'অনুপকে দুশো টাকা ধার' বা 'রমেশ পাঁচশো টাকা দিল'।",
+           # Telugu / Kannada (beta): the screen is in the language, the voice is English or Hindi for now
+           "te": "నమస్కారం! మైక్ నొక్కి English లేదా హిందీలో చెప్పండి, ఉదా: 'Anup took 200 on credit' లేదా 'Ramesh paid 500'.",
+           "kn": "ನಮಸ್ಕಾರ! ಮೈಕ್ ಒತ್ತಿ English ಅಥವಾ ಹಿಂದಿಯಲ್ಲಿ ಹೇಳಿ, ಉದಾ: 'Anup took 200 on credit' ಅಥವಾ 'Ramesh paid 500'."}
     text = msg.get(lang, msg["hi"])
     return {"text": text, "speak": text, "lang": lang if lang in msg else "hi"}
 

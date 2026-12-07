@@ -17,7 +17,7 @@ from . import billing, closing, dates, galla, guard, hisaab, ledger, limits, llm
 from . import lexicon as L
 from .nlu import Parsed, _only_command_words, parse
 from .numbers import parse_numbers, valid_phone
-from .replies import FALLBACK, TYPE_WORD, Money, describe_entry, item_part, join, money, qty_text, render
+from .replies import FALLBACK, SCREEN_ONLY, TYPE_WORD, Money, describe_entry, item_part, join, money, qty_text, render
 from .textnorm import normalize, phonetic_key
 from difflib import SequenceMatcher
 
@@ -499,6 +499,8 @@ def _handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str |
         lang = lang_hint
     if reply_lang in SUPPORTED_LANGS:
         lang = reply_lang
+    elif reply_lang in SCREEN_ONLY and lang not in SUPPORTED_LANGS:
+        lang = "en"                    # Telugu / Kannada screen (beta): replies in English unless Hindi is spoken
     sess.lang = lang
 
     if not text:

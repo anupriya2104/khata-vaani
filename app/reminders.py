@@ -83,7 +83,7 @@ def base_url() -> str:
 
 
 def draft(c: dict, since: str | None = None) -> dict:
-    lang = c.get("lang") if c.get("lang") in TEMPLATES else "hi"
+    lang = c.get("lang") if c.get("lang") in TEMPLATES else ("en" if c.get("lang") in ("te", "kn") else "hi")
     shop = current_shop()
     if since is None and c["balance"] > 0:
         since = limits.unpaid_since({c["id"]: c["balance"]}).get(c["id"])

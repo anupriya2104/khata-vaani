@@ -25,7 +25,8 @@ from urllib.parse import quote
 
 from . import ledger
 
-LANGS = ("hi", "en", "ta", "mr", "bn")
+# te / kn: screen text only for now (beta); replies come in English, or Hindi when Hindi is spoken
+LANGS = ("hi", "en", "ta", "mr", "bn", "te", "kn")
 OTP_TTL = 5 * 60            # an OTP is valid for 5 minutes
 OTP_RESEND_AFTER = 30       # seconds before "resend" is allowed
 OTP_MAX_SENDS_PER_HOUR = 5
