@@ -90,7 +90,8 @@ def _pending_view(sess: Session) -> dict | None:
         u = sess.sup
         return {"kind": "supplier", "what": u["kind"], "name": u["name"], "new": not u.get("sid"),
                 "lines": u.get("lines", []), "bill": u.get("bill"), "paid": u.get("paid"), "owe": u.get("owe"),
-                "amount": u.get("amount"), "due": u.get("due"), "before": u.get("before"), "after": u.get("after")}
+                "amount": u.get("amount"), "due": u.get("due"), "before": u.get("before"), "after": u.get("after"),
+                "ask_bill": bool(u.get("ask_bill"))}
     if sess.state in ("stock_confirm", "stock_choose") and sess.stock:
         return {"kind": "stock", "lines": sess.stock["lines"], "choice": _choice_view(sess.stock),
                 "damage": bool(sess.stock.get("damage"))}
@@ -2410,6 +2411,10 @@ def _sup_idle(sess: Session, p: Parsed, text: str, lang: str, customers: list[di
                 "bill": u.get("bill"), "paid": u.get("paid") or 0, "owe": u.get("owe") or 0, "due": u.get("due"),
                 "transcript": text, "before": (s["balance"] if s else 0)}
     sess.state = "sup_confirm"
+    if not u.get("bill"):
+        # goods but no amount heard (the phone often drops "सोळाशे"): ask for the bill, don't save half of it
+        sess.sup["ask_bill"] = True
+        return _resp(sess, _sup_tx("ask_bill", lang, name=u["name"], items=_sup_items(lines, lang)), parsed=p)
     return _resp(sess, _sup_goods_text(sess.sup, lang), parsed=p)
 
 
@@ -2436,6 +2441,31 @@ def _sup_state(sess: Session, p: Parsed, text: str, lang: str, customers: list[d
     if not u or sess.state != "sup_confirm":
         _clear(sess)
         return _resp(sess, render("cancelled", lang), parsed=p)
+    names_someone = bool(p.customer and not p.new_name) or supplier.understand(text, customers) is not None
+    if u["kind"] == "goods" and not p.cancel and not names_someone and not (p.yes and not p.no and p.amount is None):
+        # an amount said on an open goods card: the answer to "बिल कितने का?", or a correction of the bill
+        # the phone half-heard ("ऐशी बाकी" when "सोळाशे ऐंशी बाकी" was said)
+        heard = supplier.understand(f"{u['name']} se maal aaya {text}", customers)
+        amt = (heard or {}).get("bill") or (p.amount if p.amount and not p.yes else None)
+        if amt:
+            u["bill"] = amt
+            u["paid"] = (heard or {}).get("paid") or 0
+            u["owe"] = round(max(amt - u["paid"], 0), 2)
+            u["due"] = u.get("due") or (heard or {}).get("due")
+            u["ask_bill"] = False
+            return _resp(sess, _sup_goods_text(u, lang), parsed=p)
+        if u.get("ask_bill") and p.yes and not p.no:     # "हाँ" / "बस माल": only the stock, no bill
+            u["ask_bill"] = False
+        elif u.get("ask_bill") and p.no:
+            return _resp(sess, _sup_tx("ask_bill", lang, name=u["name"], items=_sup_items(u["lines"], lang)), parsed=p)
+    if u["kind"] == "pay" and p.amount and not p.yes and not p.cancel and not names_someone \
+            and not (set(normalize(text).split()) & L.GIVEN_WORDS):
+        s0 = supplier.get(u["sid"])                      # "नहीं, 700": the payment amount corrected
+        if s0 and not supplier.understand(text, customers):
+            u["amount"], u["after"] = p.amount, round(u["before"] - p.amount, 2)
+            return _resp(sess, _sup_tx("pay", lang, name=u["name"], amt=_sup_money(p.amount, lang),
+                                       b=_sup_money(max(u["before"], 0), lang),
+                                       a=_sup_money(max(u["before"] - p.amount, 0), lang)), parsed=p)
     if not (p.yes and not p.no):
         _clear(sess)
         if p.no or p.cancel or _only_command_words(text):

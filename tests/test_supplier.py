@@ -176,3 +176,34 @@ def test_what_the_phone_mishears(heard, owe, qty):
     assert r["state"] == "sup_confirm", r["reply"]["text"]
     pend = r["pending"]
     assert pend["owe"] == owe and pend["due"] is None and pend["lines"][0]["qty"] == qty
+
+
+def test_goods_without_an_amount_ask_for_the_bill():
+    r = talk("Sharma se 12 maggi aaye")
+    assert r["state"] == "sup_confirm" and r["pending"]["ask_bill"] and "बिल कितने का" in r["reply"]["text"]
+    r = talk("1680 ka bill 1000 diye")
+    assert r["pending"]["owe"] == 680 and not r["pending"]["ask_bill"]
+    talk("haan")
+    assert sup("Sharma")["balance"] == 2880
+
+
+def test_only_the_goods_when_there_is_no_bill():
+    talk("Sharma se 12 maggi aaye", "haan")
+    assert sup("Sharma")["balance"] == 2200 and maggi()["stock"] == 16
+
+
+def test_a_half_heard_bill_is_corrected_on_the_card():
+    r = talk("शर्मा का दो 12 मॅगी आले. ऐशी बाकी.", lang="mr")     # the phone dropped "सोळाशे"
+    assert r["pending"]["bill"] == 80
+    r = talk("नाही, सोळाशे ऐंशी बाकी", lang="mr")
+    assert r["state"] == "sup_confirm" and r["pending"]["bill"] == 1680
+    talk("हो", lang="mr")
+    assert sup("Sharma")["balance"] == 2200 + 1680
+
+
+def test_a_payment_amount_is_corrected_and_a_customer_starts_fresh():
+    talk("Sharma ko 2000 diye", "nahi 700", "haan")
+    assert sup("Sharma")["balance"] == 1500
+    r = talk("Sharma se 12 maggi aaye", "Ramesh ko 50 udhaar")
+    assert r["state"] == "confirm" and "Ramesh" in r["reply"]["text"]
+    assert sup("Sharma")["balance"] == 1500

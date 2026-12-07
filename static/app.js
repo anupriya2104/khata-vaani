@@ -291,9 +291,12 @@
     } else {
       body = p.lines.map((l) => `<div class="item-line"><b>${esc(l.name)}</b> +${esc(qtyTxt(l.qty, l.unit))}
         <span class="muted">→ ${esc(qtyTxt(l.stock_before + l.qty, l.unit))}</span></div>`).join("");
+      if (p.ask_bill) body += `<form class="inline-input sup-billq"><input type="number" inputmode="decimal" min="1" placeholder="${esc(t("sup_bill"))} ₹" aria-label="${esc(t("sup_bill"))}"><button class="ghost">✓</button></form>`;
       if (p.bill) body += row(t("sup_bill"), inr(p.bill)) + (p.paid ? row(t("sup_paid"), inr(p.paid), "pos") : "")
         + (p.owe ? row(t("sup_owe"), inr(p.owe), "debt") : "") + (p.due && p.owe ? row("⏰", esc(t("sup_due_on", { d: fmtDate(p.due) }))) : "");
     }
+    const bq = () => { const f = $("#card .sup-billq"); if (f) f.addEventListener("submit", (ev) => { ev.preventDefault(); const v = f.querySelector("input").value.trim(); if (v) send(`${v} baaki`, { typed: true }); }); };
+    setTimeout(bq, 0);
     $("#card").innerHTML = `<div class="receipt"><header><span class="who">🚚 ${esc(p.name)}${p.new ? ` <small>(${esc(t("sup_new"))})</small>` : ""}</span>
       <span class="pill stock">${p.what === "pay" ? "−" : "+"}</span></header><div class="body">${body}</div>
       <div class="actions"><button class="yes" data-say="haan">${t("yes_ok")}</button><button class="no" data-say="cancel">${t("cancel")}</button></div></div>`;

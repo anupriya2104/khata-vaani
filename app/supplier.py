@@ -343,6 +343,7 @@ def understand(text: str, customers: list[dict] | None = None) -> dict | None:
 # ----------------------------------------------------------------- words, in the shop's language
 TEXT = {
     "hi": {
+        "ask_bill": "{name} से माल: {items}। बिल कितने का है? रकम बोलिए, जैसे '1680 बाकी' या '1680 का बिल, 1000 दिए'। सिर्फ़ माल लिखना हो तो 'हाँ'।",
         "goods": "{name}{new} से माल: {items}। {money}। सही है?", "goods_noitems": "{name}{new} का माल: {money}। सही है?",
         "bill": "बिल {v}", "paid": "दिए {v}", "owe": "उधार {v}", "due": "{d} तक देना है", "new": " (नया सप्लायर)",
         "pay": "{name} को {amt} दिए — लिख दूँ? {name} का देना {b} से {a} होगा।",
@@ -355,6 +356,7 @@ TEXT = {
         "advance": "{name} को {adv} ज़्यादा दिए गए हैं।",
     },
     "en": {
+        "ask_bill": "Goods from {name}: {items}. How much is the bill? Say the amount, like '1680 on credit' or '1680 bill, paid 1000'. Only the goods? Say 'yes'.",
         "goods": "Goods from {name}{new}: {items}. {money}. Correct?", "goods_noitems": "Goods from {name}{new}: {money}. Correct?",
         "bill": "bill {v}", "paid": "paid {v}", "owe": "on credit {v}", "due": "due by {d}", "new": " (new supplier)",
         "pay": "Paid {amt} to {name} — shall I write it? {name}'s balance goes from {b} to {a}.",
@@ -367,6 +369,7 @@ TEXT = {
         "close_due": " {amt} to {name} is due by {d}.", "advance": "{name} has been paid {adv} extra.",
     },
     "mr": {
+        "ask_bill": "{name} कडून माल: {items}. बिल किती रुपयांचे? रक्कम सांगा, जसे '1680 बाकी' किंवा '1680 चे बिल, 1000 दिले'. फक्त माल लिहायचा असेल तर 'हो'.",
         "goods": "{name}{new} कडून माल: {items}. {money}. बरोबर आहे का?", "goods_noitems": "{name}{new} चा माल: {money}. बरोबर आहे का?",
         "bill": "बिल {v}", "paid": "दिले {v}", "owe": "उधार {v}", "due": "{d} पर्यंत द्यायचे", "new": " (नवा पुरवठादार)",
         "pay": "{name} ला {amt} दिले — लिहू का? {name} चे देणे {b} वरून {a} होईल.",
@@ -379,6 +382,7 @@ TEXT = {
         "close_due": " {name} चे {amt} {d} पर्यंत द्यायचे.", "advance": "{name} ला {adv} जास्त दिले आहेत.",
     },
     "ta": {
+        "ask_bill": "{name} இடமிருந்து சரக்கு: {items}. பில் எவ்வளவு? தொகையைச் சொல்லுங்கள், உதா: '1680 பாக்கி'. சரக்கு மட்டும் என்றால் 'ஆமாம்'.",
         "goods": "{name}{new} இடமிருந்து சரக்கு: {items}. {money}. சரியா?", "goods_noitems": "{name}{new} சரக்கு: {money}. சரியா?",
         "bill": "பில் {v}", "paid": "கொடுத்தது {v}", "owe": "கடன் {v}", "due": "{d} க்குள் கொடுக்க வேண்டும்", "new": " (புதிய சப்ளையர்)",
         "pay": "{name} க்கு {amt} கொடுத்தது — எழுதவா? {name} பாக்கி {b} இலிருந்து {a} ஆகும்.",
@@ -390,6 +394,7 @@ TEXT = {
         "close_due": " {name} க்கு {amt} {d} க்குள்.", "advance": "{name} க்கு {adv} அதிகம் கொடுத்துள்ளோம்.",
     },
     "bn": {
+        "ask_bill": "{name} থেকে মাল: {items}। বিল কত টাকার? টাকা বলুন, যেমন '1680 বাকি'। শুধু মাল লিখতে চাইলে 'হ্যাঁ'।",
         "goods": "{name}{new} থেকে মাল: {items}। {money}। ঠিক আছে?", "goods_noitems": "{name}{new}-এর মাল: {money}। ঠিক আছে?",
         "bill": "বিল {v}", "paid": "দিলাম {v}", "owe": "ধার {v}", "due": "{d} এর মধ্যে দিতে হবে", "new": " (নতুন সাপ্লায়ার)",
         "pay": "{name}-কে {amt} দিলাম — লিখব? {name}-এর দেনা {b} থেকে {a} হবে।",
