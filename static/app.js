@@ -1677,10 +1677,12 @@
         <div class="limit-row"><span>${esc(t("lim_label"))}: <b>${c.limit ? inr(c.limit) : esc(t("lim_none"))}</b>${limTag(c)}</span>
           <button class="ghost" id="editLimit">${c.limit ? t("lim_change") : t("lim_set")}</button></div>
         <div class="hisaab-box"><div class="name">🔗 ${t("hisaab")} <button class="info-btn" type="button" data-tip="hisaab" aria-label="Help">ⓘ</button></div><div class="sub tip-src" data-tip-src="hisaab">${t("hisaab_note")}</div>
-          <div class="cust-actions">${d.hisaab.active
-            ? `<button class="ghost" id="hShare">${t("hisaab_share")}</button><button class="ghost" id="hCopy">${t("copy_link")}</button><a class="ghost" target="_blank" rel="noopener" href="/api/customers/${cid}/card">${t("hisaab_card")}</a><button class="ghost danger" id="hOff">${t("hisaab_off")}</button>`
-            : d.hisaab.ever ? `<span class="sub">${t("hisaab_is_off")}</span> <button class="ghost" id="hOn">${t("hisaab_on")}</button>`
-            : `<button class="ghost" id="hShare">${t("hisaab_share")}</button><a class="ghost" target="_blank" rel="noopener" href="/api/customers/${cid}/card">${t("hisaab_card")}</a>`}</div></div>
+          ${d.hisaab.active || !d.hisaab.ever
+            ? `<div class="cust-actions"><button class="ghost h-main" id="hShare">${t("hisaab_share")}</button></div>
+              <details class="h-more"><summary>⋯ ${esc(t("more_opts"))}</summary><div class="cust-actions">
+                ${d.hisaab.active ? `<button class="ghost" id="hCopy">${t("copy_link")}</button>` : ""}<a class="ghost" target="_blank" rel="noopener" href="/api/customers/${cid}/card">${t("hisaab_card")}</a>
+                ${d.hisaab.active ? `<button class="ghost danger" id="hOff">${t("hisaab_off")}</button>` : ""}</div></details>`
+            : `<div class="cust-actions"><span class="sub">${t("hisaab_is_off")}</span> <button class="ghost" id="hOn">${t("hisaab_on")}</button></div>`}</div>
         <h3 class="cp-sub">${esc(t("h_bahi"))}</h3>
         <ul class="list ledger">${d.entries.map((e) => `<li class="row ${e.type === "reversal" ? "reversal" : e.reversed_by ? "reversed" : ""}">
           <div><div class="name">${esc(typeLabel(e.type))}${e.item ? " · " + esc(e.item) : ""}</div><div class="sub">#${e.id} · ${when(e.created_at)}</div>${markHTML(e.customer_mark)}</div>

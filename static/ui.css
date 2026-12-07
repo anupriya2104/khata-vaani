@@ -89,3 +89,9 @@ body:not([data-tab="talk"]):not([data-tab="khata"]) .summary { display: none; }
 a.ghost, a.wa { text-decoration: none; }
 .vform input { height: 44px; border: 1px solid rgba(29,39,64,.18); border-radius: 10px; padding: 0 10px; font: inherit; background: #fff; }
 #custBody .hisaab-box .cust-actions { margin: 10px 0 0; }
+/* hisaab link: one main button, the rest folded under "⋯ और विकल्प" */
+.h-main { width: 100%; color: var(--binding); border-color: rgba(122,31,18,.25); }
+.h-more { margin-top: 8px; }
+.h-more summary { cursor: pointer; list-style: none; font-size: 14px; font-weight: 700; color: var(--ink-2); padding: 4px 2px; }
+.h-more summary::-webkit-details-marker { display: none; }
+.h-more .cust-actions > * { flex: 1 1 40%; }
