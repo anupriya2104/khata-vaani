@@ -1676,7 +1676,7 @@
         ${vaadaBox(c, d)}
         <div class="limit-row"><span>${esc(t("lim_label"))}: <b>${c.limit ? inr(c.limit) : esc(t("lim_none"))}</b>${limTag(c)}</span>
           <button class="ghost" id="editLimit">${c.limit ? t("lim_change") : t("lim_set")}</button></div>
-        <div class="hisaab-box"><div class="name">🔗 ${t("hisaab")}</div><div class="sub">${t("hisaab_note")}</div>
+        <div class="hisaab-box"><div class="name">🔗 ${t("hisaab")} <button class="info-btn" type="button" data-tip="hisaab" aria-label="Help">ⓘ</button></div><div class="sub tip-src" data-tip-src="hisaab">${t("hisaab_note")}</div>
           <div class="cust-actions">${d.hisaab.active
             ? `<button class="ghost" id="hShare">${t("hisaab_share")}</button><button class="ghost" id="hCopy">${t("copy_link")}</button><a class="ghost" target="_blank" rel="noopener" href="/api/customers/${cid}/card">${t("hisaab_card")}</a><button class="ghost danger" id="hOff">${t("hisaab_off")}</button>`
             : d.hisaab.ever ? `<span class="sub">${t("hisaab_is_off")}</span> <button class="ghost" id="hOn">${t("hisaab_on")}</button>`
@@ -1742,6 +1742,7 @@
       const dlg = $("#custSheet");
       if (!dlg.open) dlg.showModal();
       if (reminderFirst) dlg.querySelector(".wa")?.focus();
+      tip("hisaab");
     } catch (e) { toast(e.message); }
   }
 
@@ -1825,6 +1826,9 @@
     if (!force && store.get("kv_tip_" + key, false)) return;
     const msg = text || tipText(key);
     if (!msg) return;
+    // an open page (dialog) sits above everything else, so the tip goes inside it
+    const host = document.querySelector("dialog[open]") || document.body;
+    if ($("#tipPop").parentElement !== host) host.appendChild($("#tipPop"));
     tipNow = key;
     $("#tipText").textContent = msg;
     $("#tipPop").hidden = false;

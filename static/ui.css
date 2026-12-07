@@ -88,3 +88,4 @@ body:not([data-tab="talk"]):not([data-tab="khata"]) .summary { display: none; }
 .cp-bar > .ghost { flex: 1 1 0; }
 a.ghost, a.wa { text-decoration: none; }
 .vform input { height: 44px; border: 1px solid rgba(29,39,64,.18); border-radius: 10px; padding: 0 10px; font: inherit; background: #fff; }
+#custBody .hisaab-box .cust-actions { margin: 10px 0 0; }
