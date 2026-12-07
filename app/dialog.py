@@ -1155,7 +1155,7 @@ def _damage_text(l: dict, lang: str) -> str:
     """'Amul Taaza 500 ml 2 पैकेट (खराब), स्टॉक 10 → 8' — never below zero for a counted item"""
     reason = _r("dmg_" + l.get("reason", "spoiled"), lang)["text"]
     after = l["stock_before"] - l["qty"]
-    return f"{l['name']} {_qty(l['qty'], l['unit'], lang)} ({reason}), {_qty(l['stock_before'], l['unit'], lang)} → " \
+    return f"{l['name']} {_qty(l['qty'], l['unit'], lang)} ({reason}), {_qty(max(l['stock_before'], 0), l['unit'], lang)} → " \
            f"{_qty(max(after, 0), l['unit'], lang)}" + (l.get("only") or "")
 
 
@@ -1189,7 +1189,13 @@ def _stock_next(sess, p, lang) -> dict:
                 # more lost than the book shows: only what is there can go (stock never below zero)
                 l["only"] = _r("damage_only", lang, left=_qty(max(prod["stock"], 0), l["unit"], lang))["text"]
                 l["qty"] = max(prod["stock"], 0)
-        st["lines"] = [l for l in st["lines"] if l["qty"] > 0] or st["lines"]
+        if not any(l["qty"] > 0 for l in st["lines"]):
+            # the book already shows nothing left (sales were written beyond the stock): nothing to take out
+            names = ", ".join(l["name"] for l in st["lines"])
+            sess.stock, sess.state = None, "idle"
+            return _resp(sess, _r("damage_none", lang, names=names, first=st["lines"][0]["name"]),
+                         {"type": "show_tab", "tab": "stock"}, parsed=p)
+        st["lines"] = [l for l in st["lines"] if l["qty"] > 0]
         txt = "; ".join(_damage_text(l, lang) for l in st["lines"])
         r = _r("damage_confirm", lang, lines=txt)
         to = {"hi": " से ", "mr": " वरून ", "en": " to ", "ta": " இருந்து ", "bn": " থেকে "}.get(_sl(lang), ", ")
