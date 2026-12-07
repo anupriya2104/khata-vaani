@@ -1340,7 +1340,7 @@ def _asset_version() -> str:
     """A short fingerprint of the app's code and styles. Pages link /static/app.js?v=<this>, so after every
     update phones load the new files at once instead of a stale copy from the browser cache."""
     h = hashlib.sha256()
-    for name in ("style.css", "login.css", "i18n.js", "app.js", "login.js"):
+    for name in ("style.css", "ui.css", "login.css", "i18n.js", "app.js", "login.js"):
         p = STATIC / name
         if p.exists():
             h.update(p.read_bytes())
