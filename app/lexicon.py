@@ -397,6 +397,13 @@ FILLER = FILLER | _n(["सगळं", "सगळ", "सगळा", "सगळी
                       "everything", "every", "all", "সবই", "সবকিছু", "எல்லாமே", "ellame", "எல்லா"])
 
 
+# "Ramesh च्या खात्यावर 2 maggi", "Ramesh கணக்கில்", "Ramesh-এর খাতায়": on the customer's khata (like Hindi
+# "Ramesh ke khate me"); the case word standing alone is never part of the name
+PARTICLES = PARTICLES | _n(["च्या", "चा", "ची", "चे", "এর", "র", "இன்", "ஓட"])
+GIVEN_WORDS = GIVEN_WORDS | _n(["खात्यावर", "खात्यात", "खात्याला", "खात्यावरती", "khatyavar", "khatyat",
+                                "கணக்கில்", "கணக்குல", "கணக்கிலே", "kanakkil", "kanakkula", "খাতাতে", "khatay", "khatate"])
+
+
 def all_keywords() -> frozenset[str]:
     keys: set[str] = set(NUMBER_WORDS) | set(MULTIPLIERS) | set(COMPOUND_HUNDREDS) | set(FRACTION_PREFIX)
     keys |= set(FIXED_FRACTIONS) | set(UNITS) | set(ORDINALS)
