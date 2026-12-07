@@ -86,7 +86,8 @@ def _pending_view(sess: Session) -> dict | None:
     if sess.bill is not None and sess.state.startswith("bill"):
         return _bill_view(sess)
     if sess.state in ("stock_confirm", "stock_choose") and sess.stock:
-        return {"kind": "stock", "lines": sess.stock["lines"], "choice": _choice_view(sess.stock)}
+        return {"kind": "stock", "lines": sess.stock["lines"], "choice": _choice_view(sess.stock),
+                "damage": bool(sess.stock.get("damage"))}
     if sess.state == "confirm_void" and sess.target:
         return {"kind": "confirm_void", "bill": sess.target}
     if sess.state.startswith("vaada") and sess.vaada:

@@ -127,3 +127,15 @@ def test_damage_when_stock_is_already_zero_says_nothing_to_remove(stock_after):
     assert "पहले से 0" in t and "-4" not in t and r["state"] == "idle"
     assert prod("Maggi")["stock"] == stock_after          # nothing written
     assert "। ।" not in talk("हाँ")["reply"]["text"]
+
+
+def test_the_damage_card_is_marked_as_damage_not_stock_in():
+    """The screen draws "2 Maggi खराब" as goods going out (−2 → 2), never as "स्टॉक आया +2"."""
+    from app import dialog as d
+    d.reset_sessions()
+    r = d.handle("dcard", "2 Maggi खराब हो गए")
+    assert r["state"] == "stock_confirm"
+    assert r["pending"]["kind"] == "stock" and r["pending"]["damage"] is True
+    d.reset_sessions()
+    r = d.handle("dcard", "maggi 12 aaye")
+    assert r["pending"]["damage"] is False
