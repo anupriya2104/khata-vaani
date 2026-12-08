@@ -915,6 +915,7 @@
   $("#langSheet").addEventListener("cancel", (e) => { if ($("#langSheet").dataset.firstRun) e.preventDefault(); });
   async function chooseLanguage(code) {
     const changed = code !== S.lang;
+    const firstPick = !store.get("bk_lang", null);   // the very first language choice on this phone
     S.lang = code;
     store.set("bk_lang", code);
     if (changed && !(S.shop && S.shop.is_demo)) api("/api/me", { method: "PATCH", body: JSON.stringify({ lang: code }) }).catch(() => {});
@@ -934,7 +935,9 @@
       const w = await api(`/api/welcome?lang=${code}`);
       addMsg("bot", w.text, { reply: w, greet: true });
       loadVoices();
-      speak(w);   // this click is a user gesture, so the browser allows speech now
+      // the first language pick is the first tap: the intro chime plays once, then the welcome is spoken
+      const wait = (firstPick && window.kvChime) ? window.kvChime() : 0;
+      setTimeout(() => speak(w), wait);   // this click is a user gesture, so the browser allows speech now
     } catch { /* */ }
   }
   $("#langBtn").addEventListener("click", () => openLangPicker(false));

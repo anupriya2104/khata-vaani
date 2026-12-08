@@ -173,6 +173,9 @@
     // and a first-time visitor gets the language picker; a real shop opens in its own language
     if (!shop.is_demo) {
       try { localStorage.setItem("bk_lang", JSON.stringify(shop.lang)); } catch { /* */ }
+    } else {
+      // the demo opens straight into the app in the language this page is in (🌐 in the app changes it)
+      try { if (!localStorage.getItem("bk_lang")) localStorage.setItem("bk_lang", JSON.stringify(ui)); } catch { /* */ }
     }
     location.replace("/");
   }
