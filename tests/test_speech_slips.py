@@ -163,3 +163,10 @@ def test_not_the_wake_word(said):
 def test_english_credit_in_hindi_script(said):
     r = talk(said)
     assert "उधार" in r["reply"]["text"] and "नया खाता" not in r["reply"]["text"] and "कौन" not in r["reply"]["text"], r["reply"]
+
+
+# seen live: the app's own "ठीक है, रद्द कर दिया। कुछ सेव नहीं हुआ।" came back through the mic as
+# "ठीक है रद्द कर दिया कुछ से नहीं हुआ" and "कुछ" became a new customer
+@pytest.mark.parametrize("said", ["ठीक है रद्द कर दिया कुछ से नहीं हुआ", "कुछ को 50 उधार", "koi 50 udhaar"])
+def test_some_any_is_never_a_customer(said):
+    assert "नया खाता" not in talk(said)["reply"]["text"]

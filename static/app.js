@@ -501,13 +501,21 @@
   // if the shopkeeper said it. A sentence of 3+ words made only of the last reply's words, heard within a few
   // seconds of it, is that echo and is dropped.
   const echoWords = (txt) => String(txt || "").toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean);
+  // Chrome rarely hears the reply word for word ("कुछ सेव नहीं हुआ" came back as "कुछ से नहीं हुआ" and slipped
+  // through, then "कुछ" became a new customer): so a heard word also counts when one is the start of the other, and
+  // 75% of the words is enough. A short answer ("हाँ सही है", "nahi rehne do") is never an echo, even though its
+  // words are in the question ("सही है? 'हाँ' बोलिए").
   function isEcho(text) {
     const r = S.lastReply;
-    if (!r || !r.words.length || !r.at || Date.now() - r.at > 8000) return false;
+    if (!r || !r.words.length) return false;
+    if (r.at && Date.now() - r.at > 12000) return false;             // (at = 0: the reply is still being spoken)
     const heard = echoWords(text);
     if (heard.length < 3) return false;
-    const said = new Set(r.words);
-    return heard.every((w) => said.has(w));
+    if (heard.length <= 4 && ANSWER_RE.test(text)) return false;
+    const near = (w) => r.words.some((x) => x === w || (Math.min(x.length, w.length) >= 2 && (x.startsWith(w) || w.startsWith(x))));
+    const hit = heard.filter(near).length;
+    if (hit / heard.length >= 0.75) { dbg("echo dropped: " + text.slice(0, 40)); return true; }
+    return false;
   }
   function deliver(text) {
     dbg("deliver: " + (text || "(empty)").slice(0, 50));
