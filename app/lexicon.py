@@ -361,7 +361,7 @@ CANCEL_PHRASES = ("never mind", "forget it", "leave it", "don't save", "do not s
                   "रहने दो", "rehne do", "छोड़ दो", "chhod do", "जाने दो", "jaane do", "बाद दाओ", "বাদ দাও")
 # English answers as Chrome's Hindi (hi-IN) recogniser writes them: "yes" -> "यस", "no" -> "नो". Without these, "नो"
 # was taken as a customer's name ("नो (नया खाता)"). Also the words of an English entry heard in Hindi script.
-YES_WORDS = YES_WORDS | _n(["यस", "येस", "यस्", "येस्", "यप", "येप", "राइट", "करेक्ट", "कॉरेक्ट", "कोरेक्ट", "डन", "ओके।"])
+YES_WORDS = YES_WORDS | _n(["यस", "येस", "एस", "यस्", "येस्", "यप", "येप", "राइट", "करेक्ट", "कॉरेक्ट", "कोरेक्ट", "डन", "ओके।"])
 NO_WORDS = NO_WORDS | _n(["नो", "नॉट", "रॉन्ग", "रोंग"])
 CANCEL_WORDS = CANCEL_WORDS | _n(["कैंसल", "कैन्सिल"])
 GIVEN_WORDS = GIVEN_WORDS | _n(["क्रेडिट", "टुक", "टूक", "तोक", "टोक", "टेक", "टेकन", "बॉरोड"])

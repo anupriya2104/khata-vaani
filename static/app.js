@@ -439,6 +439,7 @@
       if (res.changed) refreshAll(true);
       S.busy = false;
       setMic("idle");
+      S.prevReply = S.lastReply;                     // an echo can be of the reply before this one too
       S.lastReply = { words: echoWords(res.reply.speak || res.reply.text), at: 0 };
       await speak(res.reply);
       S.lastReply.at = Date.now();
@@ -474,7 +475,7 @@
   // while the app waits for "सही है?" must not change the entry
   const ANSWER_RE = new RegExp("^\\s*(?:" + [
     "haa?n?|haan+|ha+|han|ji+|jee|yes|yeah|ok(?:ay)?|theek|thik|sahi|sab\\s*sahi|nahi+n?|nai|na+|no|mat|galat|badlo|badal|change|cancel|radd?|ruko|bas|done|upi|cash|nakad|naqad|nagad|rokh?|udhaa?r|jama|haanji|likh\\w*|save|don'?t|dont|never|leave|chhod\\w*|rehne|jaane|wrong|correct|right|all\\s*good|not",
-    "हाँ|हां|हा|जी|ओके|यस|येस|नो|नॉट|राइट|करेक्ट|कैंसल|ठीक|सही|सब\\s*सही|नहीं|नही|ना|मत|गलत|ग़लत|बदलो|बदल|रद्द|रुको|बस|नकद|नगद|कैश|रोख|उधार|जमा|यूपीआई|हो|होय|नको|बरोबर|बरं|लिख\\S*|छोड़\\S*|छोड\\S*|रहने|जाने|हटा\\S*|सब\\s*ठीक|लिहा|राहू|सोडा",
+    "हाँ|हां|हा|जी|ओके|यस|येस|एस|नो|नॉट|राइट|करेक्ट|कैंसल|ठीक|सही|सब\\s*सही|नहीं|नही|ना|मत|गलत|ग़लत|बदलो|बदल|रद्द|रुको|बस|नकद|नगद|कैश|रोख|उधार|जमा|यूपीआई|हो|होय|नको|बरोबर|बरं|लिख\\S*|छोड़\\S*|छोड\\S*|रहने|जाने|हटा\\S*|सब\\s*ठीक|लिहा|राहू|सोडा",
     "ஆமா|ஆம்|சரி|இல்லை|வேண்டாம்|ரத்து|போதும்|ரொக்கம்|கடன்|எழுது\\S*|விடு\\S*",
     "হ্যাঁ|হাঁ|হ্যা|না|ঠিক|বাতিল|ব্যস|নগদ|ধার|লিখ\\S*|ছেড়ে|থাক",
   ].join("|") + ")(?=$|[\\s,.!।?])", "i");
@@ -506,7 +507,9 @@
   // 75% of the words is enough. A short answer ("हाँ सही है", "nahi rehne do") is never an echo, even though its
   // words are in the question ("सही है? 'हाँ' बोलिए").
   function isEcho(text) {
-    const r = S.lastReply;
+    return echoOf(S.lastReply, text) || echoOf(S.prevReply, text);
+  }
+  function echoOf(r, text) {
     if (!r || !r.words.length) return false;
     if (r.at && Date.now() - r.at > 12000) return false;             // (at = 0: the reply is still being spoken)
     const heard = echoWords(text);
@@ -824,6 +827,7 @@
     $("#langBtnText").textContent = L ? L.native : "Language";
     setMic(S.listening ? "listening" : "idle");
     renderEngine();
+    renderVoiceChip();
   }
   function openLangPicker(firstRun) {
     $("#langGrid").innerHTML = LANGS.map((L) => `<button class="lang-card ${L.code === S.lang ? "selected" : ""}"
@@ -870,8 +874,33 @@
 
   // ---------------------------------------------------------------- speech in
   function speechLang() {
+    if (VOICE_CHOICE.includes(S.lang)) return voiceEnglish() ? "en-IN" : "hi-IN";
     return LANG_BCP[S.lang] || "hi-IN";
   }
+  // Telugu / Kannada screens (beta) have no recogniser of their own: Chrome's Hindi one takes Hinglish but hears
+  // English badly ("took 50" -> "250", a lone "yes" -> nothing); the English one is the reverse. The shopkeeper
+  // picks with the chip under the mic; remembered per language.
+  const VOICE_CHOICE = ["te", "kn"];
+  const voiceEnglish = () => { try { return localStorage.getItem("bk_voice_" + S.lang) === "en"; } catch { return false; } };
+  function renderVoiceChip() {
+    const b = document.getElementById("voiceChip");
+    if (!b) return;
+    b.hidden = !VOICE_CHOICE.includes(S.lang);
+    if (b.hidden) return;
+    const en = voiceEnglish();
+    b.innerHTML = `🎙 <span class="${en ? "" : "on"}">हिंदी / Hinglish</span> · <span class="${en ? "on" : ""}">English</span>`;
+    b.setAttribute("aria-pressed", en ? "true" : "false");
+  }
+  document.getElementById("voiceChip")?.addEventListener("click", () => {
+    const en = !voiceEnglish();
+    try { localStorage.setItem("bk_voice_" + S.lang, en ? "en" : "hi"); } catch {}
+    renderVoiceChip(); renderEngine();
+    toast("🎙 " + (en ? "English" : "हिंदी / Hinglish"));
+    if (S.listening) {                     // listen again at once with the other recogniser
+      const loop = S.loop; stopListening();
+      if (loop) setTimeout(() => { if (S.loop && !S.listening && !S.busy) startListening(); }, 350);
+    }
+  });
   function setMic(mode) {
     const m = $("#mic");
     m.classList.remove("listening", "busy", "speaking");

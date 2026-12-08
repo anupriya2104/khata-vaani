@@ -493,7 +493,7 @@ def handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str | 
     return out
 
 
-EN_WORDS_IN_DEVANAGARI = frozenset(normalize(w) for w in ("यस", "येस", "नो", "ओके", "ओके।", "राइट", "करेक्ट", "कॉरेक्ट",
+EN_WORDS_IN_DEVANAGARI = frozenset(normalize(w) for w in ("यस", "येस", "एस", "नो", "ओके", "ओके।", "राइट", "करेक्ट", "कॉरेक्ट",
                                                           "कैंसल", "डन", "नॉट", "यप", "थैंक्यू"))
 # On a Telugu / Kannada screen the mic is Chrome's Hindi recogniser, so English arrives in Hindi script:
 # "Ramesh took 50 on credit" -> "रमेश तोक 50 ऑन क्रेडिट". These words say "English was spoken"; the Hindi words
@@ -534,7 +534,11 @@ def _handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str |
         # judged on what Chrome wrote, before the slip fixes turn "251 ग्रेड" into "251 उधार"
         raw_toks = set(normalize(raw).split())
         english_sentence = bool(raw_toks & EN_SENTENCE_IN_DEVANAGARI) and not (raw_toks & HINDI_IN_DEVANAGARI)
-        if (re.search(r"[\u0900-\u097F]", raw) and not english_in_deva and not english_sentence) \
+        if re.search(r"[\u0B80-\u0BFF]", raw):          # Tamil typed or spoken: answer in Tamil
+            lang = "ta"
+        elif re.search(r"[\u0980-\u09FF]", raw):        # Bengali
+            lang = "bn"
+        elif (re.search(r"[\u0900-\u097F]", raw) and not english_in_deva and not english_sentence) \
                 or (not short and len(toks & L.HINGLISH_MARKERS) >= 2):
             lang = "hi"
         elif short and sess.spoke and sess.lang in ("en", "hi"):
