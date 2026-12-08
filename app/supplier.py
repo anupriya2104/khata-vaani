@@ -202,8 +202,14 @@ OWE = L._n(["baaki", "baki", "udhaar", "udhar", "बाकी", "बाक़ी
 BILLW = L._n(["bill", "बिल", "maal", "माल", "saman", "samaan", "सामान", "total", "कुल", "invoice", "பில்", "বিল", "মাল"])
 DENA = L._n(["dena", "dene", "deni", "देना", "देने", "देनी", "owe", "payable", "देणे", "द्यायचे", "द्यायचं",
              "கொடுக்கணும்", "கொடுக்க", "দিতে", "দেব"])
+WHEN = L._n(["kab", "कब", "when", "कधी", "kadhi", "எப்போ", "எப்போது", "eppo", "কবে", "kobe"])
 QUESTION = L._n(["kitna", "kitne", "kitni", "कितना", "कितने", "कितनी", "how", "much", "किती", "எவ்வளவு", "কত", "kisko",
-                 "किसको", "kiska", "किसका"])
+                 "किसको", "kiska", "किसका"]) | WHEN
+
+
+def is_when_question(text: str) -> bool:
+    """"कब तक?", "kab tak dena hai", "Sharma ko kab dena hai" """
+    return bool(set(normalize(text).split()) & WHEN)
 NEW = L._n(["naya", "nayi", "new", "नया", "नई", "नवीन", "नवा", "புதிய", "নতুন", "jodo", "जोड़ो", "add"])
 FROM = L._n(["se", "से", "kadun", "कडून", "kadoon", "from", "இருந்து", "கிட்ட", "থেকে"])
 GLUE = L._n(["ka", "ki", "ke", "का", "की", "के", "rs", "rupaye", "rupay", "रुपये", "रुपए", "रुपया", "taka", "টাকা",
@@ -348,7 +354,7 @@ TEXT = {
         "bill": "बिल {v}", "paid": "दिए {v}", "owe": "उधार {v}", "due": "{d} तक देना है", "new": " (नया सप्लायर)",
         "pay": "{name} को {amt} दिए — लिख दूँ? {name} का देना {b} से {a} होगा।",
         "saved": "लिख दिया। {name} का अब {bal} देना है।", "saved_zero": "लिख दिया। {name} का पूरा हिसाब साफ़।",
-        "bal": "{name} का {bal} देना है{due}।", "bal_zero": "{name} का कुछ देना नहीं है।", "bal_due": ", {d} तक",
+        "bal": "{name} का {bal} देना है{due}।", "bal_zero": "{name} का कुछ देना नहीं है।", "bal_due": ", {d} तक", "no_due": " — कोई तारीख तय नहीं हुई",
         "all": "सप्लायरों का कुल {total} देना है: {lines}।", "all_zero": "किसी सप्लायर का कुछ देना नहीं है।",
         "added": "नया सप्लायर जोड़ दिया: {name}। अब बोलिए, जैसे '{name} से 12 Maggi आए, 1680 बाकी'।",
         "pay_amt": "{name} को कितने दिए? रकम बोलिए।", "overdue": " (तारीख निकल गई)",
@@ -361,7 +367,7 @@ TEXT = {
         "bill": "bill {v}", "paid": "paid {v}", "owe": "on credit {v}", "due": "due by {d}", "new": " (new supplier)",
         "pay": "Paid {amt} to {name} — shall I write it? {name}'s balance goes from {b} to {a}.",
         "saved": "Written. You now owe {name} {bal}.", "saved_zero": "Written. {name}'s account is clear.",
-        "bal": "You owe {name} {bal}{due}.", "bal_zero": "You owe {name} nothing.", "bal_due": ", due by {d}",
+        "bal": "You owe {name} {bal}{due}.", "bal_zero": "You owe {name} nothing.", "bal_due": ", due by {d}", "no_due": " — no due date was set",
         "all": "You owe suppliers {total} in all: {lines}.", "all_zero": "You owe no supplier anything.",
         "added": "New supplier added: {name}. Now say, for example, '12 Maggi came from {name}, 1680 on credit'.",
         "pay_amt": "How much did you pay {name}? Say the amount.", "overdue": " (overdue)",
@@ -374,7 +380,7 @@ TEXT = {
         "bill": "बिल {v}", "paid": "दिले {v}", "owe": "उधार {v}", "due": "{d} पर्यंत द्यायचे", "new": " (नवा पुरवठादार)",
         "pay": "{name} ला {amt} दिले — लिहू का? {name} चे देणे {b} वरून {a} होईल.",
         "saved": "लिहिले. {name} चे आता {bal} देणे आहे.", "saved_zero": "लिहिले. {name} चा पूर्ण हिशोब साफ.",
-        "bal": "{name} चे {bal} देणे आहे{due}.", "bal_zero": "{name} चे काही देणे नाही.", "bal_due": ", {d} पर्यंत",
+        "bal": "{name} चे {bal} देणे आहे{due}.", "bal_zero": "{name} चे काही देणे नाही.", "bal_due": ", {d} पर्यंत", "no_due": " — तारीख ठरलेली नाही",
         "all": "पुरवठादारांचे एकूण {total} देणे आहे: {lines}.", "all_zero": "कोणत्याही पुरवठादाराचे देणे नाही.",
         "added": "नवा पुरवठादार जोडला: {name}. आता सांगा, जसे '{name} कडून 12 Maggi आले, 1680 बाकी'.",
         "pay_amt": "{name} ला किती दिले? रक्कम सांगा.", "overdue": " (तारीख उलटली)",
@@ -387,7 +393,7 @@ TEXT = {
         "bill": "பில் {v}", "paid": "கொடுத்தது {v}", "owe": "கடன் {v}", "due": "{d} க்குள் கொடுக்க வேண்டும்", "new": " (புதிய சப்ளையர்)",
         "pay": "{name} க்கு {amt} கொடுத்தது — எழுதவா? {name} பாக்கி {b} இலிருந்து {a} ஆகும்.",
         "saved": "எழுதிவிட்டேன். {name} க்கு இப்போது {bal} கொடுக்க வேண்டும்.", "saved_zero": "எழுதிவிட்டேன். {name} கணக்கு முடிந்தது.",
-        "bal": "{name} க்கு {bal} கொடுக்க வேண்டும்{due}.", "bal_zero": "{name} க்கு எதுவும் கொடுக்க வேண்டாம்.", "bal_due": ", {d} க்குள்",
+        "bal": "{name} க்கு {bal} கொடுக்க வேண்டும்{due}.", "bal_zero": "{name} க்கு எதுவும் கொடுக்க வேண்டாம்.", "bal_due": ", {d} க்குள்", "no_due": " — தேதி எதுவும் சொல்லவில்லை",
         "all": "சப்ளையர்களுக்கு மொத்தம் {total} கொடுக்க வேண்டும்: {lines}.", "all_zero": "எந்த சப்ளையருக்கும் கொடுக்க வேண்டியது இல்லை.",
         "added": "புதிய சப்ளையர் சேர்த்தேன்: {name}.", "pay_amt": "{name} க்கு எவ்வளவு கொடுத்தீர்கள்?", "overdue": " (தேதி தாண்டியது)",
         "close": "சப்ளையர்:", "close_paid": " இன்று {paid} கொடுத்தோம்.", "close_goods": " இன்று {goods} சரக்கு வந்தது.", "close_owe": " மொத்தம் {owe} கொடுக்க வேண்டும்.",
@@ -399,7 +405,7 @@ TEXT = {
         "bill": "বিল {v}", "paid": "দিলাম {v}", "owe": "ধার {v}", "due": "{d} এর মধ্যে দিতে হবে", "new": " (নতুন সাপ্লায়ার)",
         "pay": "{name}-কে {amt} দিলাম — লিখব? {name}-এর দেনা {b} থেকে {a} হবে।",
         "saved": "লিখে রাখলাম। {name}-কে এখন {bal} দিতে হবে।", "saved_zero": "লিখে রাখলাম। {name}-এর হিসাব পরিষ্কার।",
-        "bal": "{name}-কে {bal} দিতে হবে{due}।", "bal_zero": "{name}-কে কিছু দিতে হবে না।", "bal_due": ", {d} এর মধ্যে",
+        "bal": "{name}-কে {bal} দিতে হবে{due}।", "bal_zero": "{name}-কে কিছু দিতে হবে না।", "bal_due": ", {d} এর মধ্যে", "no_due": " — কোনো তারিখ ঠিক হয়নি",
         "all": "সাপ্লায়ারদের মোট {total} দিতে হবে: {lines}।", "all_zero": "কোনো সাপ্লায়ারকে কিছু দিতে হবে না।",
         "added": "নতুন সাপ্লায়ার যোগ হল: {name}।", "pay_amt": "{name}-কে কত দিলেন?", "overdue": " (তারিখ পেরিয়ে গেছে)",
         "close": "সাপ্লায়ার:", "close_paid": " আজ {paid} দিলাম।", "close_goods": " আজ {goods}-এর মাল এল।", "close_owe": " মোট {owe} দিতে হবে।",

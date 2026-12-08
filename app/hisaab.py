@@ -113,7 +113,7 @@ def receipt(entry_id: int, base: str) -> dict:
     if not e or not e.get("customer_id") or e["type"] not in WHAT:
         raise ValueError("no receipt for this entry")
     c = ledger.get_customer(e["customer_id"])
-    lang = c.get("lang") if c.get("lang") in LANGS else "hi"
+    lang = c.get("lang") if c.get("lang") in LANGS else ("en" if c.get("lang") in ("te", "kn") else "hi")
     shop = accounts.get_shop(ledger.shop_id()) or {}
     what = WHAT[e["type"]][lang].format(amt=money(e["amount"], lang))
     if e.get("item"):
@@ -189,7 +189,7 @@ def page_data(token: str) -> dict | None:
         if c["balance"] > 0 and shop.get("upi_id"):
             pay = accounts.pay_link(c, shop, "")
         return {"shop_name": shop.get("shop_name", ""), "is_demo": bool(shop.get("is_demo")),
-                "name": first_name(c), "lang": c.get("lang") if c.get("lang") in LANGS else "hi",
+                "name": first_name(c), "lang": c.get("lang") if c.get("lang") in LANGS else ("en" if c.get("lang") in ("te", "kn") else "hi"),
                 "balance": c["balance"], "entries": entries, "pay_path": pay, "upi_id": shop.get("upi_id")}
     finally:
         ledger.CURRENT_SHOP.reset(t)

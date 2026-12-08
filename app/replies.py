@@ -793,7 +793,9 @@ T.update({
 T.update({
     "wake_yes": {"hi": "जी, बोलिए।", "en": "Yes, go ahead.", "mr": "हो, बोला.", "ta": "சொல்லுங்கள்.", "bn": "হ্যাঁ, বলুন।"},
 })
-FALLBACK = {"mr": "hi", "ta": "en", "bn": "en", "hi": "en", "en": "hi"}
+FALLBACK = {"mr": "hi", "ta": "en", "bn": "en", "hi": "en", "en": "hi", "te": "en", "kn": "en"}
+# shop languages with a translated screen but no voice replies yet (beta): replies follow what is spoken
+SCREEN_ONLY = ("te", "kn")
 
 # Credit limits (app/limits.py)
 T.update({

@@ -17,7 +17,7 @@ from . import billing, closing, dates, galla, guard, hisaab, ledger, limits, llm
 from . import lexicon as L
 from .nlu import Parsed, _only_command_words, parse
 from .numbers import parse_numbers, valid_phone
-from .replies import FALLBACK, TYPE_WORD, Money, describe_entry, item_part, join, money, qty_text, render
+from .replies import FALLBACK, SCREEN_ONLY, TYPE_WORD, Money, describe_entry, item_part, join, money, qty_text, render
 from .textnorm import normalize, phonetic_key
 from difflib import SequenceMatcher
 
@@ -30,6 +30,7 @@ RECENT_SECONDS = 600      # a follow-up without a name refers to the customer of
 class Session:
     id: str
     lang: str = "hi"
+    spoke: bool = False             # a full sentence has set the reply language (Telugu / Kannada screen)
     state: str = "idle"
     pending: dict | None = None
     asking: str | None = None
@@ -45,6 +46,7 @@ class Session:
     multi: dict | None = None       # several entries said in one sentence
     limit: dict | None = None       # a credit limit being set or removed
     sup: dict | None = None         # a supplier entry waiting for a yes (supplier khata)
+    last_sup: dict | None = None    # {id, at}: a bare "कब तक?" right after a supplier talk means this supplier
     last_customer: dict | None = None   # {id, at}: "baaki 20 tareekh ko dega" right after an entry means this customer
     touched: float = field(default_factory=time.time)
 
@@ -476,13 +478,22 @@ def handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str | 
     rest, named = L.strip_wake(heard)
     if named and not rest:                      # just the app's name: "जी, बोलिए" (never "आवाज़ साफ़ नहीं आई")
         sess = get_session(sid)
-        lang = reply_lang if reply_lang in SUPPORTED_LANGS else (sess.lang or "hi")
+        if reply_lang in SUPPORTED_LANGS:
+            lang = reply_lang
+        elif reply_lang in SCREEN_ONLY:                  # Telugu / Kannada screen: English unless Hindi was spoken
+            lang = sess.lang if sess.lang in ("en", "hi") and sess.spoke else "en"
+        else:
+            lang = sess.lang or "hi"
         out = _resp(sess, render("wake_yes", lang), parsed=None)
         out["state"], out["heard"] = sess.state, heard
         return out
     out = _handle(sid, rest if named else heard, lang_hint, reply_lang)
     out["heard"] = rest if named else heard
     return out
+
+
+EN_WORDS_IN_DEVANAGARI = frozenset(normalize(w) for w in ("यस", "येस", "नो", "ओके", "ओके।", "राइट", "करेक्ट", "कॉरेक्ट",
+                                                          "कैंसल", "डन", "नॉट", "यप", "थैंक्यू"))
 
 
 def _handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str | None = None) -> dict:
@@ -498,6 +509,23 @@ def _handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str |
         lang = lang_hint
     if reply_lang in SUPPORTED_LANGS:
         lang = reply_lang
+    elif reply_lang in SCREEN_ONLY:
+        # Telugu / Kannada screen (beta): reply in what was spoken. Decided from the words themselves, not from
+        # the parser's guess (the LLM can tag "Ramesh took 50 on credit" as Hindi): Devanagari or Hinglish
+        # words -> Hindi, otherwise English; a short answer ("yes", "haan") keeps the language of the last turn
+        toks = set(normalize(text).split())
+        # a short Latin answer ("nahi", "haan", or a button's command) keeps the conversation's language
+        # English yes / no / ok as Chrome's Hindi recogniser writes them ("यस", "नो") are not Hindi either
+        english_in_deva = short and toks and toks <= EN_WORDS_IN_DEVANAGARI
+        if (re.search(r"[\u0900-\u097F]", text) and not english_in_deva) \
+                or (not short and len(toks & L.HINGLISH_MARKERS) >= 2):
+            lang = "hi"
+        elif short and sess.spoke and sess.lang in ("en", "hi"):
+            lang = sess.lang
+        else:
+            lang = "en"
+        if not short:
+            sess.spoke = True
     sess.lang = lang
 
     if not text:
@@ -2373,7 +2401,7 @@ def _sup_tx(key: str, lang: str, **kw) -> dict:
     return {"text": t, "speak": t, "lang": _sl(lang)}
 
 
-def _sup_balance(s: dict, lang: str) -> dict:
+def _sup_balance(s: dict, lang: str, when: bool = False) -> dict:
     if s["balance"] <= 0:
         if s.get("advance"):
             return _sup_tx("advance", lang, name=s["name"], adv=_sup_money(s["advance"], lang))
@@ -2383,18 +2411,30 @@ def _sup_balance(s: dict, lang: str) -> dict:
         due = supplier.tx("bal_due", _sl(lang), d=dates.show(s["due_date"], _sl(lang)))
         if s.get("overdue"):
             due += supplier.tx("overdue", _sl(lang))
+    elif when:                                  # "कब तक?" and no date was ever said
+        due = supplier.tx("no_due", _sl(lang))
     return _sup_tx("bal", lang, name=s["name"], bal=_sup_money(s["balance"], lang), due=due)
 
 
 def _sup_idle(sess: Session, p: Parsed, text: str, lang: str, customers: list[dict]) -> dict | None:
     u = supplier.understand(text, customers)
+    tab = {"type": "show_tab", "tab": "supplier"}
     if not u:
+        # "कब तक?" / "kab tak dena hai?" right after talking about a supplier: that supplier's due date
+        last = sess.last_sup or {}
+        newer_customer = (sess.last_customer or {}).get("at", 0) > last.get("at", 0)
+        if last and not newer_customer and time.time() - last["at"] < 300 and supplier.is_when_question(text) \
+                and len(normalize(text).split()) <= 5:
+            s = supplier.get(last["id"])
+            if s:
+                return _resp(sess, _sup_balance(s, lang, when=True), tab, parsed=p)
         return None
     sess.fails = 0
-    tab = {"type": "show_tab", "tab": "supplier"}
+    if u.get("supplier"):
+        sess.last_sup = {"id": u["supplier"]["id"], "at": time.time()}
     if u["kind"] == "ask":
         if u["supplier"]:
-            return _resp(sess, _sup_balance(u["supplier"], lang), tab, parsed=p)
+            return _resp(sess, _sup_balance(u["supplier"], lang, when=supplier.is_when_question(text)), tab, parsed=p)
         sups = [x for x in supplier.list_suppliers() if x["balance"] > 0]
         if not sups:
             return _resp(sess, _sup_tx("all_zero", lang), tab, parsed=p)
@@ -2489,6 +2529,7 @@ def _sup_state(sess: Session, p: Parsed, text: str, lang: str, customers: list[d
             return _resp(sess, render("cancelled", lang), parsed=p)
         return handle_parsed(sess, p, text, lang, customers)     # something new was said: do that instead
     sid = u.get("sid") or supplier.create(u["name"])["id"]
+    sess.last_sup = {"id": sid, "at": time.time()}
     if u["kind"] == "pay":
         supplier.add_entry(sid, "paid", u["amount"], transcript=u["transcript"], lang=_sl(lang))
     else:
