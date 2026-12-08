@@ -11,6 +11,7 @@ import os
 from urllib.parse import quote
 
 from . import accounts, dates, ledger, limits, vaada
+from .wa import link as wa_link
 from .replies import money
 
 # set per request by the web layer, so pay links point at the address the shop actually uses
@@ -108,7 +109,7 @@ def draft(c: dict, since: str | None = None) -> dict:
         pay_url = accounts.pay_link(c, shop, base_url())
         msg += "\n\n" + PAY_LINE[lang].format(upi=shop["upi_id"], link=pay_url)
     phone = c.get("phone")
-    link = f"https://wa.me/91{phone}?text={quote(msg)}" if phone else f"https://wa.me/?text={quote(msg)}"
+    link = wa_link(msg, phone)
     return {"customer_id": c["id"], "label": c["label"], "balance": c["balance"], "lang": lang, "phone": phone,
             "unpaid_since": since, "age_days": days, "age": tone, "limit": c.get("limit"),
             "message": msg, "whatsapp_url": link, "upi_id": shop.get("upi_id"), "pay_url": pay_url,

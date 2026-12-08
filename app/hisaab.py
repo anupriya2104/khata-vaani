@@ -17,6 +17,7 @@ from datetime import datetime, timedelta
 from urllib.parse import quote
 
 from . import accounts, ledger
+from .wa import link as wa_link
 from .replies import money
 
 TOKEN_RE = re.compile(r"[A-Za-z0-9_\-]{16,48}")
@@ -122,7 +123,7 @@ def receipt(entry_id: int, base: str) -> dict:
     msg = RECEIPT[lang].format(name=first_name(c), shop=shop.get("shop_name", ""),
                                date=_date(e["created_at"]), what=what, bal_line=_bal_line(c["balance"], lang), link=link)
     phone = c.get("phone")
-    wa = f"https://wa.me/91{phone}?text={quote(msg)}" if phone else f"https://wa.me/?text={quote(msg)}"
+    wa = wa_link(msg, phone)
     return {"entry_id": e["id"], "customer_id": c["id"], "label": c["label"], "message": msg,
             "whatsapp_url": wa, "hisaab_url": link, "has_phone": bool(phone)}
 

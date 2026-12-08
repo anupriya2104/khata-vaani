@@ -166,7 +166,7 @@ def test_receipt_in_customers_language_with_link():
     c = shop()
     e = first_entry(c, LAKSHMI)                                  # Lakshmi speaks Tamil
     r = c.get(f"/api/entries/{e['id']}/receipt").json()
-    assert "வணக்கம்" in r["message"] and "/h/" in r["message"] and r["whatsapp_url"].startswith("https://wa.me/91")
+    assert "வணக்கம்" in r["message"] and "/h/" in r["message"] and r["whatsapp_url"].startswith("https://api.whatsapp.com/send?phone=91")
     assert "கணக்கு" in client().get(r["hisaab_url"][r["hisaab_url"].index("/h/"):]).text
 
 

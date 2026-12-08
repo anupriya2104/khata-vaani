@@ -411,10 +411,10 @@
     el.className = "msg bot receipt-msg";
     el.textContent = billText(b);
     const c = S.customers.find((x) => x.id === b.customer_id);
-    const phone = c && c.phone ? "91" + c.phone : "";
+    const phone = c && c.phone ? c.phone : "";
     const a = document.createElement("a");
     a.className = "wa"; a.target = "_blank"; a.rel = "noopener";
-    a.href = `https://wa.me/${phone}?text=${encodeURIComponent(billText(b))}`;
+    a.href = WA(phone, billText(b));
     a.textContent = t("share_bill");
     el.appendChild(document.createElement("br")); el.appendChild(a);
     $("#chat").appendChild(el); scrollBottom();
@@ -1367,7 +1367,7 @@
     $("#phoneAsk").showModal();
     setTimeout(() => $("#paPhone").focus(), 50);
   }
-  function waTo(url, phone) { return phone ? url.replace("https://wa.me/?", `https://wa.me/91${phone}?`) : url; }
+  function waTo(url, phone) { return phone && !/[?&]phone=/.test(url) ? url.replace("/send?", `/send?phone=91${phone}&`) : url; }
   $("#paForm").addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const v = $("#paPhone").value.replace(/\D/g, "").slice(-10);
@@ -1493,11 +1493,16 @@
 
   // ---------------------------------------------------------------- supplier khata: what the shop owes wholesalers
   const supWithPhone = () => (S.sups || []).filter((x) => x.phone);
+  // WhatsApp links: api.whatsapp.com/send, not wa.me -- wa.me redirects there and on desktop the redirect broke
+  // emoji ("Namaste Anu ji 🙏" arrived as "Namaste Anu ji �"); on a phone this link opens the app just the same
+  function WA(phone, text) {
+    return "https://api.whatsapp.com/send?" + (phone ? "phone=91" + phone + "&" : "") + "text=" + encodeURIComponent(text);
+  }
   // a WhatsApp link with its message replaced by what the shopkeeper edited
   const withText = (href, text) => /[?&]text=/.test(href) ? href.replace(/([?&]text=)[^&]*/, "$1" + encodeURIComponent(text))
     : href + (href.includes("?") ? "&" : "?") + "text=" + encodeURIComponent(text);
   const msgRows = (m) => Math.min(12, Math.max(3, String(m || "").split("\n").length + 1));
-  const waLink = (phone, text) => `https://wa.me/${phone ? "91" + phone : ""}?text=${encodeURIComponent(text)}`;
+  const waLink = (phone, text) => WA(phone, text);
   function loadSuppliers() { api("/api/suppliers").then(renderSuppliers).catch(() => {}); }
   function supDueTag(x) {
     if (!x.balance || !x.due_date) return "";
@@ -1585,7 +1590,8 @@
   function loadBuy() { api("/api/buylist").then(renderBuy).catch(() => {}); }
   const num = (v) => String(+(+v).toFixed(3));
   function buyText(items) {
-    return `🛒 ${t("buy_h")}\n` + items.map((i) => `• ${i.name} — ${qtyTxt(i.qty, i.unit)}`).join("\n");
+    const h = t("buy_h");
+    return `${h.startsWith("🛒") ? h : "🛒 " + h}\n` + items.map((i) => `• ${i.name} — ${qtyTxt(i.qty, i.unit)}`).join("\n");
   }
   function renderBuy(d) {
     const box = $("#buyBox");
@@ -1597,7 +1603,7 @@
       ? t("buy_why", { d: d.days || 7, s: qtyTxt(i.sold, i.unit), l: qtyTxt(i.left || 0, i.unit) })
       : i.left != null ? t("buy_left", { l: qtyTxt(i.left, i.unit) }) : "";
     box.innerHTML = `<div class="section-head"><h2>${esc(t("buy_h"))}${open.length ? ` <span class="badge">${open.length}</span>` : ""} <button class="info-btn" type="button" data-tip="stock" aria-label="Help">ⓘ</button></h2>
-        ${open.length ? `<span class="buy-send">${supWithPhone().length ? `<select id="buySup" aria-label="${esc(t("buy_send_to"))}"><option value="">${esc(t("sup_any"))}</option>${supWithPhone().map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("")}</select>` : ""}<a class="ghost buy-share" id="buyShare" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(buyText(open))}">${esc(t("buy_share"))}</a></span>` : ""}</div>
+        ${open.length ? `<span class="buy-send">${supWithPhone().length ? `<select id="buySup" aria-label="${esc(t("buy_send_to"))}"><option value="">${esc(t("sup_any"))}</option>${supWithPhone().map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("")}</select>` : ""}<a class="ghost buy-share" id="buyShare" target="_blank" rel="noopener" href="${WA(null, buyText(open))}">${esc(t("buy_share"))}</a></span>` : ""}</div>
       <ul class="list buy-list">${items.length ? items.map((i) => `<li class="row buy-row${i.bought ? " done" : ""}${i.low ? " low" : ""}" data-bi="${i.id}">
         <label class="buy-tick"><input type="checkbox" data-bought ${i.bought ? "checked" : ""} aria-label="${esc(t("buy_bought"))}">
           <span><span class="name">${esc(i.name)}</span><span class="sub">${esc(i.bought ? "✓ " + t("buy_bought") : why(i))}</span></span></label>
@@ -1650,7 +1656,7 @@
         <table class="bill-lines">${lineRows(b.lines.map((l, i) => ({ ...l, n: i + 1 })))}</table>
         <div class="bill-total"><span>${t("total")}</span><b>${inr(b.total)}</b></div>
         ${payLine({ total: b.total, pay: { paid: b.paid, method: b.method, customer_label: b.customer_label } })}
-        <div class="cust-actions"><a class="wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(billText(b))}">${t("share_bill")}</a>
+        <div class="cust-actions"><a class="wa" target="_blank" rel="noopener" href="${WA(null, billText(b))}">${t("share_bill")}</a>
         ${b.voided_at ? "" : `<button class="ghost danger" id="voidBill">${t("void_btn")}</button>`}</div>
         <p class="note">${t("void_note")}</p>`;
       const vb = $("#voidBill");
@@ -1838,7 +1844,7 @@
       const sendHisaab = async () => {
         const h = await api(`/api/customers/${cid}/hisaab`);
         const msg = t("hisaab_msg", { name: c.name.split(" ")[0], shop: (S.shop && S.shop.shop_name) || $("#shop").textContent, url: h.url });
-        const url = `https://wa.me/?text=${encodeURIComponent(msg)}`;
+        const url = WA(null, msg);
         if (!c.phone) return askPhone({ cid, label: c.label, url });
         window.open(waTo(url, c.phone), "_blank", "noopener");
         openCustomer(cid);
@@ -2053,7 +2059,7 @@
       const file = new File([blob], "upi-qr.png", { type: "image/png" });
       if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text }); return; }
     } catch { /* fall back */ }
-    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener");
+    window.open(WA(null, text), "_blank", "noopener");
   });
   $("#editProfile").addEventListener("click", () => {
     const p = S.shop, f = $("#profileForm");

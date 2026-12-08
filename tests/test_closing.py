@@ -89,7 +89,7 @@ def test_nahi_keeps_the_shop_open_and_lists_the_day():
 
 def test_send_summary_to_own_whatsapp_and_new_sentence_after_offer():
     r = talk("dukaan band", "mujhe whatsapp karo")
-    assert r["action"]["type"] == "whatsapp_self" and "wa.me" in r["action"]["whatsapp_url"]
+    assert r["action"]["type"] == "whatsapp_self" and "api.whatsapp.com/send" in r["action"]["whatsapp_url"]
     assert r["state"] == "offer_remind"                          # "okay" can still close the shop after
     talk("nahi")
     talk("dukaan band")
@@ -117,7 +117,7 @@ def test_day_close_api_is_per_shop():
     assert sign_up(b, "9876500055").status_code == 200
     d = b.get("/api/day-close?lang=en").json()
     assert d["summary"]["customers_owing"] == 0 and d["summary"]["overdue"] == [] and "Today's hisaab" in d["text"]
-    assert "wa.me/919876500055" in d["self"]["whatsapp_url"]   # a real shop's summary goes to its own number
+    assert "phone=919876500055" in d["self"]["whatsapp_url"]   # a real shop's summary goes to its own number
 
 
 def test_close_request_during_an_open_entry_asks_about_it_first():
