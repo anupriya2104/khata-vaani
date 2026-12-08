@@ -13,7 +13,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 
-from . import billing, closing, dates, galla, guard, hisaab, ledger, limits, llm, multi, poochho, reminders, supplier, vaada
+from . import billing, closing, dates, galla, guard, hisaab, ledger, limits, llm, multi, poochho, reminders, supplier, upi_sms, vaada
 from . import lexicon as L
 from .nlu import Parsed, _only_command_words, parse
 from .numbers import parse_numbers, valid_phone
@@ -1518,6 +1518,12 @@ def _bill_readback(sess, p, lang, prefix=None) -> dict:
     if odd:
         warn = _r("guard_bill", lang, lines=", ".join(_line_text(l, lang) for l in odd))
         warn["speak"] = _r("guard_bill", lang, lines=", ".join(_line_text(l, lang, True) for l in odd))["speak"]
+    # a bill put on a khata goes past that customer's credit limit: say so before the "हाँ", like an udhaar entry
+    lim = limits.check("credit_given", due, pay.get("customer_id")) if due > 0 else None
+    if lim:
+        lw = render("limit_warn", lang, name=name, limit=Money(lim["limit"]), new=Money(lim["new"]))
+        lw["text"] += " "
+        warn = _join_r(warn, lw) if warn else lw
     return _resp(sess, _join_r(prefix, warn, r), parsed=p)
 
 
@@ -2213,6 +2219,17 @@ def _on_offer_remind(sess: Session, p: Parsed, text: str, lang: str, customers: 
 def handle_parsed(sess: Session, p: Parsed, text: str, lang: str, customers: list[dict]) -> dict:
     """Route an already-parsed sentence from idle (also used after an offer was answered by saying
     something new): a promise, the counter (bill / stock), several entries, or one entry."""
+    sms = upi_sms.parse(text)
+    if sms:
+        # a pasted bank / UPI credit SMS: said as "<name> ne 200 UPI se diye" and handled like any entry
+        sentence = upi_sms.as_sentence(sms, customers)
+        out = handle_parsed(sess, parse(sentence, customers), sentence, lang, customers)
+        L2 = _sl(lang)
+        note = upi_sms.NOTE.get(L2, upi_sms.NOTE["hi"]).format(
+            amt=money(sms["amount"], L2), who=sms["name"] or upi_sms.UNKNOWN.get(L2, ""),
+            ref=f" · Ref {sms['ref'][-6:]}" if sms.get("ref") else "")
+        out["reply"] = dict(out["reply"], text=note + " " + out["reply"]["text"])
+        return out
     if p.intent in ("promise", "promise_query", "promise_cancel"):
         return _vaada_idle(sess, p, text, lang, customers)
     if limits.said(text):

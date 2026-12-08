@@ -388,6 +388,9 @@ FILLER = FILLER | _n(["आहे", "आहेत", "होते", "केले
                       "आता", "आज", "আছে", "হয়েছে", "করো", "করুন", "দাও", "দিন", "এবং", "আর", "টা", "টি",
                       "এখন", "এন্ট্রি", "एंट्री", "नोंद", "नोंदी", "আমি", "আমার", "ওর", "ওনার", "থেকে", "কাছে", "কাছ", "টাকা", "গেল", "করে"])
 PARTICLES = PARTICLES | _n(["कडे", "कडून", "থেকে"])
+# "याद दिलाओ" / "yaad dilao": the verb after yaad is never a customer name
+FILLER = FILLER | _n(["दिलाओ", "दिला", "दिलादो", "दिला दो", "दिलाना", "दिलाइए", "दिलाएं", "दिलाएँ", "दिलवाओ",
+                      "dilao", "dila", "dilado", "dilana", "dilaiye", "dilwao"])
 
 MARATHI_MARKERS = _n(["आहे", "नाही", "किती", "दिले", "दिली", "उधारी", "मिळाले", "हो", "होय", "बरोबर", "आणि",
                       "घेतले", "परत", "खात्यात", "एकूण", "सगळे", "दीडशे", "अडीचशे", "शंभर", "दोन", "पाच", "दहा",
@@ -398,6 +401,9 @@ MARATHI_SUFFIXES = tuple(normalize(x) for x in ("च्या", "कडून", 
 BENGALI_SUFFIXES = tuple(normalize(x) for x in ("দের", "কে", "ের", "দা", "দি", "বাবু", "র"))
 TO_SUFFIXES = {"mr": (normalize("ला"), normalize("ना")), "bn": (normalize("কে"),)}
 
+
+# "हद हो गई, रमेश को 100 उधार": an exclamation in front of the entry, never a customer's name
+FILLER = FILLER | _n(["हद", "हद्द", "गई", "गयी", "यार", "अरे", "बाप", "रे"])
 
 # "all / everything": part of "सब सही", "सगळं बरोबर", "all correct", never a customer's name
 FILLER = FILLER | _n(["सगळं", "सगळ", "सगळा", "सगळी", "सगळ्या", "sagla", "sagle", "सारे", "सारा", "saare", "saara",
@@ -457,6 +463,8 @@ STT_RULES = [
     # "दो सो रुपये", "पांच सो का उधार": सो (so) is सौ (hundred) next to money words
     (re.compile(_B + r"सो(?= (?:रुपये|रुपए|रूपए|रुपया|दिए|दिये|दी|दिले|का|के|की|उधार|उधर|जमा|मिले)" + _E + ")"), "सौ"),
     (re.compile(r"((?:दो|तीन|चार|पांच|पाँच|छह|छः|सात|आठ|नौ|डेढ़|ढाई|ग्यारह|बारह|तेरह|चौदह|पंद्रह|पन्द्रह|सोलह|सत्रह|अठारह|उन्नीस)) सो" + _E), r"\1 सौ"),
+    # "याद दिलाओ" heard as "मत / यार / बात दिलाओ": at the start, or after "X को", it is याद
+    (re.compile(r"(^|को )(?:मत|यार|बात|यात|याद्|जाद) (दिला)"), r"\1याद \2"),
     # "16 सो अस्सी बाकी": a number written in digits, then सो, then more of the number
     (re.compile(r"(\d+) सो(?= \S)"), r"\1 सौ"),
     # "शर्मा से पारा मैगी आए": पारा (mercury) is बारह (twelve) in front of goods that came
@@ -507,6 +515,9 @@ def strip_wake(text: str) -> tuple[str, bool]:
     return ((text[m.end():].strip(), True) if m else (text, False))
 
 
+_SPLIT_LA = re.compile(r"([\u0900-\u097F]{2,}) (ला|ना) (?=\d|एक|दोन|तीन|चार|पाच|दहा|वीस|तीस|चाळीस|पन्नास|पचास|साठ|सत्तर|ऐंशी|नव्वद|शंभर|सौ)")
+_HAJAR_END = re.compile(r"((?:को|ला|ना|ले|कडे|\S+ला)\s+(?:\d{1,3}|एक|दो|तीन|चार|पांच|पाँच|पाच|दस|बीस|वीस|तीस|चालीस|चाळीस|पचास|पन्नास|साठ|सत्तर|अस्सी|ऐंशी|नब्बे|नव्वद|सौ|शंभर))\s+(?:हजार|हज़ार)[\s।.!?]*$")
+_KIND_WORD = re.compile(r"उधार|उधारी|जमा|दिए|दिये|दिया|दिले|दिली|लिए|लिया|घेतले|मिले|मिळाले|बाकी|रुपये\s+हजार|हजार\s+रुपये|udh|jama|diye|liye")
 def fix_stt(text: str) -> str:
     for wrong, right in STT_FIXES.items():
         text = re.sub(_B + re.escape(wrong) + _E, right, text, flags=re.I)
@@ -514,6 +525,12 @@ def fix_stt(text: str) -> str:
         text = pat.sub(rep, text)
     if _CANCEL_ALONE.match(text):
         return "रद्द"
+    # "रमेशला पन्नास उधार" heard as "रमेश ला पचास हजार": a sentence that ends in a small number + "हजार", with
+    # no उधार/जमा/दिए word anywhere and a name before it, means उधार - no kirana writes ₹50,000 like that
+    # Marathi "रमेशला 50" written by the phone as "रमेश ला 50": the suffix belongs to the name
+    text = _SPLIT_LA.sub(r"\1\2 ", text)
+    if _HAJAR_END.search(text) and not _KIND_WORD.search(text):
+        text = _HAJAR_END.sub(r"\1 उधार", text)
     text = _GALLE.sub("गल्ले", text)
     if _ASKING.search(text):
         for pat, rep in QUESTION_RULES:

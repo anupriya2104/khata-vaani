@@ -35,7 +35,7 @@
   const fmtDate = (iso) => {
     try {
       const L = (window.BK_LANGS || []).find((x) => x.code === S.lang);
-      return new Date(iso + "T00:00:00").toLocaleDateString((L && L.bcp) || "en-IN", { day: "numeric", month: "short", weekday: "short" });
+      return new Date(iso + "T00:00:00").toLocaleDateString((L && L.bcp) || "en-IN", { day: "numeric", month: "long", weekday: "short" });
     } catch { return iso; }
   };
   const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
@@ -64,10 +64,40 @@
     const d = new Date(iso);
     const today = new Date();
     const sameDay = d.toDateString() === today.toDateString();
-    const loc = (S.lang || "hi") + "-IN";              // "4 Dec" / "4 దిస" / "4 डिसें." in the app's language
-    return sameDay ? d.toLocaleTimeString(loc, { hour: "2-digit", minute: "2-digit" })
-      : d.toLocaleDateString(loc, { day: "numeric", month: "short" });
+    // the app's own language for dates ("4 December" / "4 డిసెంబర్"), not the mic's: Telugu / Kannada listen with
+    // the Hindi recogniser but must not show Hindi dates
+    const loc = (S.lang || "hi") + "-IN";
+    return sameDay ? d.toLocaleTimeString(loc, { hour: "numeric", minute: "2-digit" })
+      : d.toLocaleDateString(loc, { day: "numeric", month: "long" });
   }
+  // message previews: show a short link label instead of a long raw URL
+  const prevMsg = (m) => esc(m).replace(/https?:\/\/\S+/g, "🔗");
+  // the round mic on the other tabs steps aside while a list scrolls, so it never sits on an amount
+  let scrollT;
+  window.addEventListener("scroll", () => {
+    document.body.classList.add("scrolling");
+    clearTimeout(scrollT); scrollT = setTimeout(() => document.body.classList.remove("scrolling"), 700);
+  }, { passive: true });
+  // in-app input sheet instead of the browser's prompt() ("...onrender.com says")
+  function askValue(title, { numeric = false, value = "" } = {}) {
+    return new Promise((resolve) => {
+      const dlg = $("#askSheet"), inp = $("#askIn");
+      $("#askTitle").textContent = title;
+      inp.value = value || ""; inp.placeholder = numeric ? "₹" : t("ask_ph");
+      inp.inputMode = numeric ? "decimal" : "text"; inp.type = numeric ? "tel" : "text";
+      let done = false;
+      const finish = (v) => { if (done) return; done = true; if (dlg.open) dlg.close(); resolve(v); };
+      $("#askForm").onsubmit = (e) => { e.preventDefault(); finish(inp.value.trim()); };
+      $("#askNo").onclick = () => finish(null);
+      dlg.onclose = () => finish(null);
+      dlg.showModal(); setTimeout(() => inp.focus(), 50);
+    });
+  }
+  const askNumber = async (title, value) => {
+    const v = await askValue(title, { numeric: true, value });
+    if (v == null) return null;
+    const n = parseFloat(v.replace(/[^\d.]/g, "")); return n >= 0 ? n : null;
+  };
   let toastT;
   function toast(msg) {
     const t = $("#toast"); t.textContent = msg; t.classList.add("show");
@@ -105,6 +135,18 @@
     while ($("#chat").children.length > 30) $("#chat").firstChild.remove();
     scrollBottom();
     return el;
+  }
+  // something heard in hands-free that was not taken: a faded bubble of what was heard + what to say first
+  function addIgnored(heard) {
+    const el = document.createElement("div");
+    el.className = "msg heard-off";
+    const q = document.createElement("span"); q.className = "heard-q"; q.textContent = heard;
+    const tag = document.createElement("span"); tag.className = "wake-tag";
+    tag.innerHTML = `👂 ${esc(t("wake_tag")).replace(/'([^']+)'|‘([^’]+)’/, (m, a, b) => `<b>${a || b}</b>`)}`;
+    el.append(q, tag);
+    $("#chat").appendChild(el);
+    while ($("#chat").children.length > 30) $("#chat").firstChild.remove();
+    scrollBottom();
   }
   function scrollBottom() {
     if (!$("#tab-talk").classList.contains("active")) return;
@@ -194,8 +236,8 @@
         ${e.limit ? `<div class="guard limit" role="alert">${esc(t("lim_over", { limit: inr(e.limit.limit), new: inr(e.limit.new) }))}</div>` : ""}
         ${itemTxt ? `<div class="item-line">${esc(itemTxt)}</div>` : ""}
         ${e.customer_id || nc ? `<div class="bal-line">${t("balance")}: ${balHTML(e.old_balance)} <span class="arrow">→</span> ${balHTML(e.new_balance)}</div>` : ""}
-        <div class="conf ${conf < 70 ? "low" : ""}"><i style="width:${conf}%"></i></div>
-        <div class="conf-label">${t("confidence")} ${conf}%</div>
+        ${conf < 70 ? `<div class="conf low"><i style="width:${conf}%"></i></div>
+        <div class="conf-label">${t("confidence")} ${conf}%</div>` : ""}
         ${asking && !confirmBtns ? `<div class="asking">${esc(asking)}</div>` : ""}
       </div>
       ${input}
@@ -395,10 +437,10 @@
     el.className = "msg bot receipt-msg";
     el.textContent = billText(b);
     const c = S.customers.find((x) => x.id === b.customer_id);
-    const phone = c && c.phone ? "91" + c.phone : "";
+    const phone = c && c.phone ? c.phone : "";
     const a = document.createElement("a");
     a.className = "wa"; a.target = "_blank"; a.rel = "noopener";
-    a.href = `https://wa.me/${phone}?text=${encodeURIComponent(billText(b))}`;
+    a.href = WA(phone, billText(b));
     a.textContent = t("share_bill");
     el.appendChild(document.createElement("br")); el.appendChild(a);
     $("#chat").appendChild(el); scrollBottom();
@@ -465,6 +507,7 @@
   // Chrome spells the name many ways: "खाता वाणी", "खटवानी", "खटाबरी", "कथा वाणी", "khatavani", "khata vani"…
   // first part: खाता/खटा/खट/खाट/कथा/काता (+ Latin kha-ta / khat), second: वाणी/वानी/बानी/बरी/वनी (+ vani/wani/bani)
   const BARE_WAKE = /^\s*(?:वाणी|वानी|बानी|वाणि|vani|vaani|wani)[\s,.!।:-]+/i;
+  const MIS_WAKE = /^\s*(?:(?:खाता|काता|खता)\s*)?(?:भवानी|भवाणी|बवानी|भवानि|पवानी|bhavani|bhawani)[\s,.!।:-]+/i;
   const PARTICLE_NEXT = /^(?:को|ने|का|की|के|से|ko|ne|ka|ki|ke|se|ला|ने|चे|ची|चा)(?:\s|$)/i;
   const WAKE_RE = new RegExp("^\\s*(?:(?:ok|okay|hey|hello|arey?|अरे|ओके|हे|हेलो)\\s+)?(?:" + [
     "[kcgq]h?[aou]{1,2}t+h?[aeo]*(?:\\s+a)?\\s*-?\\s*[vwb]a*[nr]+(?:i|ee|y|e)",   // Khata Vaani, Catawani, Kata Vani, Cut a Vani
@@ -497,7 +540,12 @@
   const SESSION_MS = 20000;
   const inSession = () => Date.now() < (S.sessionUntil || 0);
   const keepSession = () => { S.sessionUntil = Date.now() + SESSION_MS; S.lastWake = Date.now(); showWake(); };
-  const LOOKS_LIKE_WORK = /\p{Nd}|udh|उधा|उधर|जमा|jama|diy|दिए|दिया|dey|बेच|bech|kharch|खर्च|aaye|आए|आये|गल्ल|galle|gale|बिल|bill|दुकान|dukaan|ধার|টাকা|கடன்|ரூபாய்/iu;
+  const LOOKS_LIKE_WORK = /\p{Nd}|udh|उधा|उधर|जमा|jama|diy|दिए|दिया|dey|बेच|bech|kharch|खर्च|aaye|आए|आये|गल्ल|galle|gale|बिल|bill|दुकान|dukaan|ধার|টাকা|கடன்|ரூபாய்|याद|yaad|हिसाब|hisa|बाकी|baak|baki|कितन|kitn|स्टॉक|stock|सप्लाय|suppl|लिख|likh|रद्द|cancel|आठवण|बाकी|মনে|বাকি|নিনைவ|நினைவ|மீதி|remind/iu;
+  // a known customer's name in the sentence also means it was probably meant for the app
+  const namesCustomer = (text) => {
+    const low = String(text || "").toLowerCase();
+    return (S.customers || []).some((c) => c.name && c.name.length > 2 && low.includes(c.name.toLowerCase()));
+  };
   // The phone's speaker is loud: the mic can catch the app's own reply ("ठीक है, रद्द कर दिया") and send it back as
   // if the shopkeeper said it. A sentence of 3+ words made only of the last reply's words, heard within a few
   // seconds of it, is that echo and is dropped.
@@ -530,6 +578,13 @@
       const b = text.match(BARE_WAKE);
       if (b && !PARTICLE_NEXT.test(text.slice(b[0].length))) m = b;
     }
+    // "खाता वाणी" is often heard as one word, "भवानी" / "बवानी": at the start of a sentence that goes on with
+    // work, and when no customer is called that, it is the wake word ("भवानी लक्ष्मी को 20 उधार")
+    if (!m && text) {
+      const b = text.match(MIS_WAKE);
+      const known = (S.customers || []).some((c) => /^(?:भवानी|भवाणी|बवानी|bhavani|bhawani)/i.test(c.name || ""));
+      if (b && !known && !PARTICLE_NEXT.test(text.slice(b[0].length)) && text.slice(b[0].length).trim()) m = b;
+    }
     if (m && !(S.loop && wakeOn())) {                      // hands-free off: the name is just dropped
       const rest = text.slice(m[0].length).trim();
       if (rest) return send(rest);
@@ -558,11 +613,19 @@
     return ignored(text, true);
   }
   function ignored(text, hint) {
-    addMsg("sys", "🔇 " + t("wake_ignored", { s: text.length > 40 ? text.slice(0, 40) + "…" : text }));
+    const short = text.length > 40 ? text.slice(0, 40) + "…" : text;
     showWake();
-    if (hint && LOOKS_LIKE_WORK.test(text) && Date.now() - (S.hintAt || 0) > 60000) {
+    // Customer chatter: just a passing line, nothing kept in the chat.
+    if (!(hint && (LOOKS_LIKE_WORK.test(text) || namesCustomer(text)))) {
+      $("#live").textContent = "🔇 " + short;
+      setTimeout(() => { if ($("#live").textContent === "🔇 " + short) $("#live").textContent = ""; }, 2500);
+      return quietTurn(true);
+    }
+    // Sounds like work for the app: say how to say it, with their own words as the example.
+    addIgnored(short);
+    if (Date.now() - (S.hintAt || 0) > 15000) {
       S.hintAt = Date.now();
-      return speak({ speak: t("wake_hint"), lang: S.lang }).then(() => quietTurn(true));
+      return speak({ speak: t("wake_hint_s", { s: text.replace(/[।.!?]+$/u, "") }), lang: S.lang }).then(() => quietTurn(true));
     }
     return quietTurn(true);
   }
@@ -822,6 +885,8 @@
     document.documentElement.lang = uiLang();
     document.title = t("app_name") === "Khata Vaani" ? "Khata Vaani" : `${t("app_name")} · Khata Vaani`;
     $$("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
+    // nav labels carry their own icon, so drop the emoji at the start of the text
+    $$(".nav-lbl").forEach((el) => { el.textContent = el.textContent.replace(/^[^\p{L}\p{N}]+/u, ""); });
     $$("[data-i18n-ph]").forEach((el) => { el.placeholder = t(el.dataset.i18nPh); });
     const L = LANGS.find((x) => x.code === S.lang);
     $("#langBtnText").textContent = L ? L.native : "Language";
@@ -924,6 +989,10 @@
   }
   // after a pause, how long to wait for the rest of the sentence (only while a sentence is being heard)
   const graceMs = () => (S.grace ? 0 : 1);
+  // A sentence that already ends like a finished command ("याद दिलाओ", "...उधार", "हाँ") is sent at once,
+  // without the extra listen that waits for the rest of it. "galle mein" or "Ramesh ko 200" still wait.
+  const DONE_END = /(?:^|\s)(दिलाओ|दिलाइए|दिलाना|दे दो|दीजिए|दिए|दिया|दिये|लिए|लिया|है|हैं|था|थे|करो|कीजिए|कर दो|लिखो|लिखिए|बताओ|बताइए|दिखाओ|भेजो|उधार|उधारी|जमा|बंद|रद्द|हटाओ|हाँ|हां|नहीं|ठीक|गया|गई|आहे|द्या|करा|सांगा|दाखवा|দাও|দিন|আছে|করো|বলো|দেখাও|ধার|জমা|dilao|dilaiye|de do|diye|diya|liye|liya|hai|hain|karo|likho|batao|dikhao|bhejo|udhaar|udhar|udhari|jama|band|cancel|haan|han|nahi|nahin|theek|thik|ok|okay)[\s।.!?]*$/iu;
+  const soundsDone = (txt) => DONE_END.test(txt) || isAnswer(txt);
   function browserListen(grace) {
     const rec = new SR();
     S.grace = !!grace;
@@ -963,7 +1032,7 @@
       const said = (finalText || (rec._stopped ? "" : lastInterim)).trim();
       // a phone stops at the first small pause: keep what was heard and listen once more briefly,
       // so "galle mein ... 2000 hai" arrives as one sentence, not as "galle" and then "2000"
-      if (said && graceMs()) {
+      if (said && graceMs() && !soundsDone(((S.heard || "") + " " + said).trim())) {
         S.heard = (S.heard ? S.heard + " " : "") + said;
         // not straight from onend: laptop Chrome refuses a new start inside the old one's end, and the words
         // already heard were then lost (the mic went red right after "Catawani")
@@ -1221,18 +1290,17 @@
       try { await api(`/api/expenses/${btn.dataset.xrev}/reverse`, { method: "POST" }); refreshAll(true); }
       catch (e) { toast(e.message); }
     }));
-    const ask = (msg) => { const v = parseFloat((prompt(msg) || "").replace(/[^\d.]/g, "")); return v >= 0 ? v : null; };
     $("#gOpen").addEventListener("click", async () => {
-      const v = ask(t("g_ask_open")); if (v == null) return;
+      const v = await askNumber(t("g_ask_open")); if (v == null) return;
       try { renderGalla(await api("/api/galla", { method: "POST", body: JSON.stringify({ kind: "open", amount: v }) })); toast("✓"); }
       catch (e) { toast(e.message); }
     });
-    $("#gCount").addEventListener("click", () => {
-      const v = ask(t("g_ask_count")); if (v == null) return;
+    $("#gCount").addEventListener("click", async () => {
+      const v = await askNumber(t("g_ask_count")); if (v == null) return;
       showTab("talk"); send(`galle mein ${v} hai`, { typed: true, button: true });
     });
-    $("#gExp").addEventListener("click", () => {
-      const v = (prompt(t("g_ask_exp")) || "").trim(); if (!v) return;
+    $("#gExp").addEventListener("click", async () => {
+      const v = await askValue(t("g_ask_exp")); if (!v) return;
       showTab("talk"); send(`kharcha ${v}`, { typed: true, button: true });
     });
   }
@@ -1286,7 +1354,7 @@
     box.querySelectorAll("[data-q]").forEach((b) => b.addEventListener("click", async () => {
       const body = { action: b.dataset.a };
       if (body.action === "corrected") {
-        const v = parseFloat((prompt(t("q_amount")) || "").replace(/[^\d.]/g, ""));
+        const v = await askNumber(t("q_amount"));
         if (!(v > 0)) return;
         body.amount = v;
       }
@@ -1307,7 +1375,7 @@
     if (!list.length) { ul.innerHTML = `<li class="empty">${t("no_customers")}</li>`; return; }
     ul.innerHTML = list.map((c) => `<li class="row clickable" data-cid="${c.id}">
       <div><div class="name">${esc(c.name)}${c.nickname ? ` <span class="muted">(${esc(c.nickname)})</span>` : ""}${c.verified ? "" : ` <span class="tag-new">${esc(t("new_account"))}</span>`} ${vaadaTag(c.promise)}${limTag(c)}</div>
-      <div class="sub">${c.phone ? "📱 " + esc(c.phone.slice(0, 5) + " " + c.phone.slice(5)) : `<button class="chip-add" data-addphone="${c.id}">${t("add_phone")}</button>`} · ${esc((LANGS.find((x) => x.code === c.lang) || {}).native || c.lang)}${c.last_at ? " · " + when(c.last_at) : ""}</div></div>
+      <div class="sub">${c.phone ? "📱 " + esc(c.phone.slice(0, 5) + " " + c.phone.slice(5)) : `<button class="chip-add" data-addphone="${c.id}">${t("add_phone")}</button>`} ${c.last_at ? " · " + when(c.last_at) : ""}</div></div>
       ${balHTML(c.balance)}</li>`).join("");
     ul.querySelectorAll("[data-cid]").forEach((li) => li.addEventListener("click", (ev) => {
       const add = ev.target.closest("[data-addphone]");
@@ -1332,7 +1400,7 @@
     $("#phoneAsk").showModal();
     setTimeout(() => $("#paPhone").focus(), 50);
   }
-  function waTo(url, phone) { return phone ? url.replace("https://wa.me/?", `https://wa.me/91${phone}?`) : url; }
+  function waTo(url, phone) { return phone && !/[?&]phone=/.test(url) ? url.replace("/send?", `/send?phone=91${phone}&`) : url; }
   $("#paForm").addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const v = $("#paPhone").value.replace(/\D/g, "").slice(-10);
@@ -1370,12 +1438,20 @@
     ul.innerHTML = list.map((r) => `<li class="row remind-card" data-rid="${r.customer_id}">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="name">${esc(r.label)}${r.phone ? "" : ` <button class="chip-add no-phone" data-addphone="${r.customer_id}">📱 ${t("no_phone_tag")}</button>`}</span>${balHTML(r.balance)}</div>
       ${r.promise || ageTag(r) || limTag(r) ? `<div class="tags">${r.promise ? vaadaTag(r.promise) : ""} ${ageTag(r)}${limTag(r)}</div>` : ""}
-      <div class="msgprev ${r.lang === "ta" ? "ta" : ""}">${esc(r.message)}</div>
+      <textarea class="msgprev msg-edit ${r.lang === "ta" ? "ta" : ""}" data-msg="${r.customer_id}" rows="${msgRows(r.message)}"
+        aria-label="${esc(t("msg_preview"))}">${esc(r.message)}</textarea>
       <div class="btns"><a class="wa" href="${esc(r.whatsapp_url)}" target="_blank" rel="noopener"${r.phone ? "" : ` data-askphone="${r.customer_id}" data-label="${esc(r.label)}"`}>${t("wa_send")}</a>
       ${r.qr_url ? `<button class="ghost" data-share="${r.customer_id}">${t("share_qr")}</button>` : ""}
       <button class="ghost" data-copy="${esc(r.message)}">${t("copy")}</button></div>
       </li>`).join("");
     ul.querySelectorAll("[data-addphone]").forEach((b) => b.addEventListener("click", () => askPhone({ cid: +b.dataset.addphone, label: list.find((r) => String(r.customer_id) === b.dataset.addphone)?.label })));
+    ul.querySelectorAll("textarea[data-msg]").forEach((ta) => ta.addEventListener("input", () => {
+      const r = list.find((x) => String(x.customer_id) === ta.dataset.msg);
+      if (r) r.message = ta.value;                                  // used by "share with QR"
+      const li = ta.closest("li");
+      const a = li.querySelector("a.wa"); if (a) a.href = withText(a.href, ta.value);
+      const cp = li.querySelector("[data-copy]"); if (cp) cp.dataset.copy = ta.value;
+    }));
     ul.querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", () => {
       navigator.clipboard && navigator.clipboard.writeText(b.dataset.copy).then(() => toast(t("copied")), () => toast(t("copy_fail")));
     }));
@@ -1436,7 +1512,10 @@
       <div><div class="name">${esc(p.label)}${p.low ? `<span class="tag-low">${t("low")}</span>` : ""}</div>
       <div class="sub">${esc(p.category)}${p.brand ? " · " + esc(p.brand) : ""}</div></div>
       <div style="display:flex;align-items:center"><div class="stock-qty ${p.low ? "low" : ""}">${p.counted === false
-        ? `<small>${esc(t("not_counted"))}</small>` : `<b>${+(+p.stock).toFixed(3)}</b><small>${esc(UNIT_T(p.unit))}</small>`}</div>
+        ? `<small>${esc(t("not_counted"))}</small>` : (p.stock < 0
+          // more was sold than the book showed: never a minus on screen, ask for a count instead
+          ? `<b>0</b><small class="recount">${esc(t("recount"))}</small>`
+          : `<b>${+(+p.stock).toFixed(3)}</b><small>${esc(UNIT_T(p.unit))}</small>`)}</div>
       <button class="plus" data-plus="${p.id}" aria-label="${esc(t("p_stock_in"))}">+</button></div></li>`).join("");
     ul.querySelectorAll("[data-pid]").forEach((li) => li.addEventListener("click", (ev) => {
       const plus = ev.target.closest("[data-plus]");
@@ -1447,7 +1526,16 @@
 
   // ---------------------------------------------------------------- supplier khata: what the shop owes wholesalers
   const supWithPhone = () => (S.sups || []).filter((x) => x.phone);
-  const waLink = (phone, text) => `https://wa.me/${phone ? "91" + phone : ""}?text=${encodeURIComponent(text)}`;
+  // WhatsApp links: api.whatsapp.com/send, not wa.me -- wa.me redirects there and on desktop the redirect broke
+  // emoji ("Namaste Anu ji 🙏" arrived as "Namaste Anu ji �"); on a phone this link opens the app just the same
+  function WA(phone, text) {
+    return "https://api.whatsapp.com/send?" + (phone ? "phone=91" + phone + "&" : "") + "text=" + encodeURIComponent(text);
+  }
+  // a WhatsApp link with its message replaced by what the shopkeeper edited
+  const withText = (href, text) => /[?&]text=/.test(href) ? href.replace(/([?&]text=)[^&]*/, "$1" + encodeURIComponent(text))
+    : href + (href.includes("?") ? "&" : "?") + "text=" + encodeURIComponent(text);
+  const msgRows = (m) => Math.min(12, Math.max(3, String(m || "").split("\n").length + 1));
+  const waLink = (phone, text) => WA(phone, text);
   function loadSuppliers() { api("/api/suppliers").then(renderSuppliers).catch(() => {}); }
   function supDueTag(x) {
     if (!x.balance || !x.due_date) return "";
@@ -1486,7 +1574,7 @@
     const upi = x.upi && x.balance ? `upi://pay?pa=${encodeURIComponent(x.upi)}&pn=${encodeURIComponent(x.name)}&am=${x.balance}&cu=INR` : "";
     const rows = d.entries.map((e) => `<li class="${e.undone ? "undone" : ""}"><span>${esc(fmtDate(e.created_at.slice(0, 10)))} ·
         ${esc(e.type === "goods" ? t("sup_goods") : t("sup_paid"))}${e.items.length ? " — " + esc(e.items.map((i) => `${i.name} ${qtyTxt(i.qty, i.unit)}`).join(", ")) : ""}
-        ${e.due_date && e.type === "goods" ? `<small>(${esc(t("sup_due_on", { d: fmtDate(e.due_date) }))})</small>` : ""}</span>
+        ${e.due_date && e.type === "goods" && !(x.balance && e.due_date === x.due_date) ? `<small>(${esc(t("sup_due_on", { d: fmtDate(e.due_date) }))})</small>` : ""}</span>
         <b class="${e.type === "paid" ? "pos" : "debt"}">${e.type === "paid" ? "−" : "+"}${inr(e.amount)}</b>
         ${e.undone ? `<small>${esc(t("sup_undone"))}</small>` : `<button type="button" class="link" data-undo="${e.id}">${esc(t("sup_undo"))}</button>`}</li>`).join("");
     box.innerHTML = `<div class="sup-actions">
@@ -1516,6 +1604,14 @@
     box.querySelectorAll("[data-undo]").forEach((b) => b.addEventListener("click", () =>
       api(`/api/suppliers/entries/${b.dataset.undo}/undo`, { method: "POST" }).then(() => loadSuppliers()).catch((e) => toast(e.message))));
   }
+  // a bank / UPI "credited" SMS copied on the phone: one tap pastes it, the app finds the customer and asks "जमा करूँ?"
+  $("#smsPaste").addEventListener("click", async () => {
+    let txt = "";
+    try { txt = (await navigator.clipboard.readText()) || ""; } catch { /* no clipboard permission */ }
+    if (txt.trim().length > 15) { showTab("talk"); return send(txt.trim(), { typed: true }); }
+    toast(t("sms_hint"));
+    showTab("talk"); $("#typeIn").focus();
+  });
   $("#addSupplier").addEventListener("click", () => { const f = $("#supForm"); f.hidden = !f.hidden; if (!f.hidden) $("#supName").focus(); });
   $("#supForm").addEventListener("submit", (ev) => {
     ev.preventDefault();
@@ -1527,7 +1623,8 @@
   function loadBuy() { api("/api/buylist").then(renderBuy).catch(() => {}); }
   const num = (v) => String(+(+v).toFixed(3));
   function buyText(items) {
-    return `🛒 ${t("buy_h")}\n` + items.map((i) => `• ${i.name} — ${qtyTxt(i.qty, i.unit)}`).join("\n");
+    const h = t("buy_h");
+    return `${h.startsWith("🛒") ? h : "🛒 " + h}\n` + items.map((i) => `• ${i.name} — ${qtyTxt(i.qty, i.unit)}`).join("\n");
   }
   function renderBuy(d) {
     const box = $("#buyBox");
@@ -1538,8 +1635,8 @@
     const why = (i) => i.sold != null
       ? t("buy_why", { d: d.days || 7, s: qtyTxt(i.sold, i.unit), l: qtyTxt(i.left || 0, i.unit) })
       : i.left != null ? t("buy_left", { l: qtyTxt(i.left, i.unit) }) : "";
-    box.innerHTML = `<div class="section-head"><h2>${esc(t("buy_h"))}${open.length ? ` <span class="badge">${open.length}</span>` : ""}</h2>
-        ${open.length ? `<span class="buy-send">${supWithPhone().length ? `<select id="buySup" aria-label="${esc(t("buy_send_to"))}"><option value="">${esc(t("sup_any"))}</option>${supWithPhone().map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("")}</select>` : ""}<a class="ghost buy-share" id="buyShare" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(buyText(open))}">${esc(t("buy_share"))}</a></span>` : ""}</div>
+    box.innerHTML = `<div class="section-head"><h2>${esc(t("buy_h"))}${open.length ? ` <span class="badge">${open.length}</span>` : ""} <button class="info-btn" type="button" data-tip="stock" aria-label="Help">ⓘ</button></h2>
+        ${open.length ? `<span class="buy-send">${supWithPhone().length ? `<select id="buySup" aria-label="${esc(t("buy_send_to"))}"><option value="">${esc(t("sup_any"))}</option>${supWithPhone().map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("")}</select>` : ""}<a class="ghost buy-share" id="buyShare" target="_blank" rel="noopener" href="${WA(null, buyText(open))}">${esc(t("buy_share"))}</a></span>` : ""}</div>
       <ul class="list buy-list">${items.length ? items.map((i) => `<li class="row buy-row${i.bought ? " done" : ""}${i.low ? " low" : ""}" data-bi="${i.id}">
         <label class="buy-tick"><input type="checkbox" data-bought ${i.bought ? "checked" : ""} aria-label="${esc(t("buy_bought"))}">
           <span><span class="name">${esc(i.name)}</span><span class="sub">${esc(i.bought ? "✓ " + t("buy_bought") : why(i))}</span></span></label>
@@ -1548,7 +1645,8 @@
         : `<li class="empty">${esc(t("buy_none"))}</li>`}</ul>
       <form class="buy-add" id="buyAdd"><input id="buyName" maxlength="80" placeholder="${esc(t("buy_add_ph"))}" aria-label="${esc(t("buy_add_ph"))}">
         <input id="buyQty" type="number" inputmode="decimal" min="0" step="1" placeholder="1" aria-label="qty"><button class="ghost">${esc(t("buy_add"))}</button></form>
-      <p class="note">${esc(t("buy_note", { d: d.days || 7 }))}</p>`;
+      <p class="note tip-src" data-tip-src="stock">${esc(t("buy_note", { d: d.days || 7 }))}</p>`;
+    if (document.body.dataset.tab === "stock") tip("stock");
     const call = (iid, method, body) => api(`/api/buylist/items/${iid}`, { method, body: body && JSON.stringify(body) })
       .then(renderBuy).catch((e) => toast(e.message));
     box.querySelectorAll("[data-bi]").forEach((li) => {
@@ -1591,7 +1689,7 @@
         <table class="bill-lines">${lineRows(b.lines.map((l, i) => ({ ...l, n: i + 1 })))}</table>
         <div class="bill-total"><span>${t("total")}</span><b>${inr(b.total)}</b></div>
         ${payLine({ total: b.total, pay: { paid: b.paid, method: b.method, customer_label: b.customer_label } })}
-        <div class="cust-actions"><a class="wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(billText(b))}">${t("share_bill")}</a>
+        <div class="cust-actions"><a class="wa" target="_blank" rel="noopener" href="${WA(null, billText(b))}">${t("share_bill")}</a>
         ${b.voided_at ? "" : `<button class="ghost danger" id="voidBill">${t("void_btn")}</button>`}</div>
         <p class="note">${t("void_note")}</p>`;
       const vb = $("#voidBill");
@@ -1701,7 +1799,7 @@
         <label><span>${esc(t("v_when_q"))}</span><input type="date" id="vDue" min="${todayISO()}" required></label>
         <label><span>${esc(t("v_amount_opt"))}</span><input type="number" id="vAmt" min="1" step="0.01" inputmode="decimal" max="${c.balance}"></label>
         <button class="primary" type="submit">${esc(t("v_save"))}</button></form>
-        <div class="sub muted">${esc(t("v_hint", { name: c.name }))}</div>` : ""}
+        ` : ""}
       ${past ? `<div class="vpast-list">${past}</div>` : ""}
     </div>`;
   }
@@ -1709,27 +1807,38 @@
     try {
       const d = await api(`/api/customers/${cid}`);
       const c = d.customer, r = d.reminder;
-      $("#custBody").innerHTML = `<div class="cust-head"><h2>${esc(c.label)}</h2>${balHTML(c.balance)}
-        <div class="sub muted">${c.phone ? "📱 " + esc(c.phone) : t("no_phone")}</div></div>
-        ${c.balance > 0 ? `<div class="remind-card"><div class="msgprev ${r.lang === "ta" ? "ta" : ""}">${esc(r.message)}</div></div>` : ""}
-        ${vaadaBox(c, d)}
-        <div class="cust-actions">
-          ${c.balance > 0 ? `<a class="wa" href="${esc(r.whatsapp_url)}" target="_blank" rel="noopener"${c.phone ? "" : ` data-askphone="${c.id}" data-label="${esc(c.label)}"`}>${t("wa_reminder")}</a>` : ""}
-          ${c.balance > 0 && r.qr_url ? `<button class="ghost" id="custShare">${t("share_qr")}</button>` : ""}
-          <button class="ghost" id="editPhone">${c.phone ? t("change_phone") : t("add_phone")}</button>
+      const initial = (c.name || c.label || "?").trim().charAt(0).toUpperCase();
+      $("#custBody").innerHTML = `<div class="cust-head cp-head">
+          <div class="cp-avatar" aria-hidden="true">${esc(initial)}</div>
+          <h2>${esc(c.label)}</h2>
+          <div class="cp-phone">${c.phone ? "📱 " + esc(c.phone) : esc(t("no_phone"))}
+            <button class="link-btn" id="editPhone">${c.phone ? t("change_phone") : t("add_phone")}</button></div>
+          <div class="cp-bal">${balHTML(c.balance)}<small>${esc(t("balance"))}</small></div>
         </div>
+        ${c.balance > 0 ? `<div class="cust-actions cp-bar">
+          <a class="wa" href="${esc(r.whatsapp_url)}" target="_blank" rel="noopener"${c.phone ? "" : ` data-askphone="${c.id}" data-label="${esc(c.label)}"`}>${t("wa_reminder")}</a>
+          ${r.qr_url ? `<button class="ghost" id="custShare">${t("share_qr")}</button>` : ""}
+        </div>
+        <details class="cp-msg"><summary>💬 ${esc(t("msg_preview"))}</summary>
+          <textarea class="msgprev msg-edit ${r.lang === "ta" ? "ta" : ""}" id="custMsg" rows="${msgRows(r.message)}"
+            aria-label="${esc(t("msg_preview"))}">${esc(r.message)}</textarea>
+          <div class="sub msg-edit-hint">${esc(t("msg_edit_hint"))}</div></details>` : ""}
+        ${vaadaBox(c, d)}
         <div class="limit-row"><span>${esc(t("lim_label"))}: <b>${c.limit ? inr(c.limit) : esc(t("lim_none"))}</b>${limTag(c)}</span>
           <button class="ghost" id="editLimit">${c.limit ? t("lim_change") : t("lim_set")}</button></div>
-        <div class="hisaab-box"><div class="name">🔗 ${t("hisaab")}</div><div class="sub">${t("hisaab_note")}</div>
-          <div class="cust-actions">${d.hisaab.active
-            ? `<button class="ghost" id="hShare">${t("hisaab_share")}</button><button class="ghost" id="hCopy">${t("copy_link")}</button><button class="ghost danger" id="hOff">${t("hisaab_off")}</button>`
-            : d.hisaab.ever ? `<span class="sub">${t("hisaab_is_off")}</span> <button class="ghost" id="hOn">${t("hisaab_on")}</button>`
-            : `<button class="ghost" id="hShare">${t("hisaab_share")}</button>`}</div></div>
+        <div class="hisaab-box"><div class="name">🔗 ${t("hisaab")} <button class="info-btn" type="button" data-tip="hisaab" aria-label="Help">ⓘ</button></div><div class="sub tip-src" data-tip-src="hisaab">${t("hisaab_note")}</div>
+          ${d.hisaab.active || !d.hisaab.ever
+            ? `<div class="cust-actions"><button class="ghost h-main" id="hShare">${t("hisaab_share")}</button></div>
+              <details class="h-more"><summary>⋯ ${esc(t("more_opts"))}</summary><div class="cust-actions">
+                ${d.hisaab.active ? `<button class="ghost" id="hCopy">${t("copy_link")}</button>` : ""}<a class="ghost" target="_blank" rel="noopener" href="/api/customers/${cid}/card">${t("hisaab_card")}</a>
+                ${d.hisaab.active ? `<button class="ghost danger" id="hOff">${t("hisaab_off")}</button>` : ""}</div></details>`
+            : `<div class="cust-actions"><span class="sub">${t("hisaab_is_off")}</span> <button class="ghost" id="hOn">${t("hisaab_on")}</button></div>`}</div>
+        <h3 class="cp-sub">${esc(t("h_bahi"))}</h3>
         <ul class="list ledger">${d.entries.map((e) => `<li class="row ${e.type === "reversal" ? "reversal" : e.reversed_by ? "reversed" : ""}">
           <div><div class="name">${esc(typeLabel(e.type))}${e.item ? " · " + esc(e.item) : ""}</div><div class="sub">#${e.id} · ${when(e.created_at)}</div>${markHTML(e.customer_mark)}</div>
           <span class="amt ${e.effect > 0 ? "due" : e.effect < 0 ? "adv" : "zero"}">${e.effect > 0 ? "+" : e.effect < 0 ? "−" : ""}${inr(e.amount)}</span></li>`).join("") || `<li class="empty">${t("no_entries")}</li>`}</ul>`;
       $("#editLimit").addEventListener("click", async () => {
-        const v = prompt(t("lim_prompt", { name: c.label }), c.limit ? String(c.limit) : "");
+        const v = await askValue(t("lim_prompt", { name: c.label }), { numeric: true, value: c.limit ? String(c.limit) : "" });
         if (v === null) return;
         const n = Number(String(v).replace(/[^\d.]/g, ""));
         if (String(v).trim() && !(n >= 0)) return toast(t("lim_bad"));
@@ -1740,13 +1849,18 @@
       });
       $("#editPhone").addEventListener("click", async () => {
         if (!c.phone) return askPhone({ cid, label: c.label });
-        const v = (prompt(t("phone_prompt"), c.phone || "") || "").replace(/\D/g, "");
+        const v = ((await askValue(t("phone_prompt"), { numeric: true, value: c.phone || "" })) || "").replace(/\D/g, "");
         if (!v) return;
         if (!/^[6-9]\d{9}$/.test(v)) return toast(t("phone_bad"));
         try { await api(`/api/customers/${cid}`, { method: "PATCH", body: JSON.stringify({ phone: v }) }); toast(t("phone_saved")); openCustomer(cid); refreshAll(); }
         catch (e) { toast(e.message); }
       });
       $("#custShare")?.addEventListener("click", () => shareWithQr(r));
+      $("#custMsg")?.addEventListener("input", (ev) => {          // the edited text is what every button sends
+        r.message = ev.target.value;
+        const a = $("#custBody .cp-bar a.wa");
+        if (a) a.href = withText(a.href, r.message);
+      });
       $("#vForm")?.addEventListener("submit", async (ev) => {
         ev.preventDefault();
         const amt = $("#vAmt").value ? parseFloat($("#vAmt").value) : null;
@@ -1763,7 +1877,7 @@
       const sendHisaab = async () => {
         const h = await api(`/api/customers/${cid}/hisaab`);
         const msg = t("hisaab_msg", { name: c.name.split(" ")[0], shop: (S.shop && S.shop.shop_name) || $("#shop").textContent, url: h.url });
-        const url = `https://wa.me/?text=${encodeURIComponent(msg)}`;
+        const url = WA(null, msg);
         if (!c.phone) return askPhone({ cid, label: c.label, url });
         window.open(waTo(url, c.phone), "_blank", "noopener");
         openCustomer(cid);
@@ -1785,6 +1899,7 @@
       const dlg = $("#custSheet");
       if (!dlg.open) dlg.showModal();
       if (reminderFirst) dlg.querySelector(".wa")?.focus();
+      tip("hisaab");
     } catch (e) { toast(e.message); }
   }
 
@@ -1849,15 +1964,56 @@
 
   // ---------------------------------------------------------------- tabs, chips, settings
   function showTab(name) {
-    $$(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
+    const navName = name === "remind" ? "khata" : name;   // reminders live under खाते
+    $$(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === navName));
     $$(".tab").forEach((t) => t.classList.toggle("active", t.id === "tab-" + name));
+    document.body.dataset.tab = name;
+    window.scrollTo(0, 0);
+    tip(name);
   }
+  // ---------------------------------------------------------------- one-time tips
+  // Each screen's explanation shows once, the first time it is opened; ⓘ shows it again.
+  const TIP_KEY = { wake: "wake_intro" };
+  let tipNow = null;
+  function tipText(key) {
+    const src = document.querySelector(`[data-tip-src="${key}"]`);
+    return src ? src.textContent.trim() : TIP_KEY[key] ? t(TIP_KEY[key]) : "";
+  }
+  function tip(key, text, force) {
+    if (!force && store.get("kv_tip_" + key, false)) return;
+    const msg = text || tipText(key);
+    if (!msg) return;
+    // an open page (dialog) sits above everything else, so the tip goes inside it
+    const host = document.querySelector("dialog[open]") || document.body;
+    if ($("#tipPop").parentElement !== host) host.appendChild($("#tipPop"));
+    tipNow = key;
+    $("#tipText").textContent = msg;
+    $("#tipPop").hidden = false;
+  }
+  function closeTip() {
+    if (tipNow) store.set("kv_tip_" + tipNow, true);
+    tipNow = null; $("#tipPop").hidden = true;
+  }
+  $("#tipOk").addEventListener("click", closeTip);
+  // a tip never blocks the app: taps go through it (see CSS) and any tap outside "Got it" closes it, while the tap
+  // still does its own job (on stage the open tip sat on the mic and the confirm buttons, and nothing worked)
+  document.addEventListener("pointerdown", (ev) => {
+    if (!$("#tipPop").hidden && !ev.target.closest("#tipOk") && !ev.target.closest("[data-tip]")) closeTip();
+  }, true);
+  document.addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-tip]");
+    if (b) { ev.stopPropagation(); tip(b.dataset.tip, null, true); }
+  });
   $$(".tab-btn").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
+  $("#openRemind").addEventListener("click", () => showTab("remind"));
+  $("#remindBack").addEventListener("click", () => showTab("khata"));
+  document.body.dataset.tab = "talk";
   function renderEngine() {
     const L = LANGS.find((x) => x.code === S.lang);
     const stt = S.features.server_stt ? "Sarvam STT" : SR ? `browser STT (${speechLang()})` : "typing only";
     const nlu = S.features.llm ? `rules + ${S.features.llm_model}` : "built-in parser";
     $("#engine").textContent = `${L ? L.native : ""} · ${stt} · ${nlu}`;
+    $("#engine").hidden = true;
   }
   $("#settingsBtn").addEventListener("click", () => {
     const f = S.features;
@@ -1936,7 +2092,7 @@
       const file = new File([blob], "upi-qr.png", { type: "image/png" });
       if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text }); return; }
     } catch { /* fall back */ }
-    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener");
+    window.open(WA(null, text), "_blank", "noopener");
   });
   $("#editProfile").addEventListener("click", () => {
     const p = S.shop, f = $("#profileForm");
@@ -2002,7 +2158,7 @@
       const first = !S.loop;
       S.loop = true; S.silent = 0; S.awake = ANSWER_WINDOW + 1; S.lastWake = Date.now();
       if (first && !S.wakeIntro) {                   // once: tell how hands-free works
-        S.wakeIntro = true; addMsg("sys", "👂 " + t("wake_intro"));
+        S.wakeIntro = true; tip("wake", "👂 " + t("wake_intro"));
       }
     }
     startListening();

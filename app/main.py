@@ -772,6 +772,71 @@ def hisaab_link(cid: int) -> dict:
     return {"active": True, "url": hisaab.link_for(cid, reminders.base_url())}
 
 
+# The hisaab QR card: a small printed card for the customer to keep. Scanning it opens their own hisaab page
+# (every entry, the balance, "सही / गलत" buttons); a second code pays the shop by UPI. Only while the link is on.
+CARD_TEXT = {
+    "hi": {"title": "{name} जी का खाता", "scan": "QR स्कैन करें, अपना पूरा हिसाब देखें", "what": "हर एंट्री, कितना बाकी, और 'सही / गलत' बताने का बटन",
+           "pay": "UPI से भुगतान", "print": "🖨 छापें", "off": "इस ग्राहक का हिसाब-लिंक बंद है। पहले लिंक चालू करें।"},
+    "en": {"title": "{name}'s khata", "scan": "Scan to see your full hisaab", "what": "Every entry, what is due, and buttons to say right / wrong",
+           "pay": "Pay by UPI", "print": "🖨 Print", "off": "This customer's hisaab link is off. Turn it on first."},
+    "mr": {"title": "{name} यांचे खाते", "scan": "QR स्कॅन करा, आपला पूर्ण हिशोब पहा", "what": "प्रत्येक नोंद, किती बाकी, आणि 'बरोबर / चूक' सांगण्याचे बटण",
+           "pay": "UPI ने पैसे द्या", "print": "🖨 छापा", "off": "या ग्राहकाचा हिशोब-लिंक बंद आहे. आधी लिंक चालू करा."},
+    "ta": {"title": "{name} கணக்கு", "scan": "QR ஸ்கேன் செய்து உங்கள் கணக்கைப் பாருங்கள்", "what": "ஒவ்வொரு பதிவு, மீதி, சரி / தவறு சொல்லும் பொத்தான்",
+           "pay": "UPI மூலம் செலுத்த", "print": "🖨 அச்சிடு", "off": "இந்த வாடிக்கையாளரின் கணக்கு இணைப்பு அணைக்கப்பட்டுள்ளது."},
+    "bn": {"title": "{name}-এর খাতা", "scan": "QR স্ক্যান করে পুরো হিসাব দেখুন", "what": "প্রতিটি এন্ট্রি, কত বাকি, আর 'ঠিক / ভুল' বলার বোতাম",
+           "pay": "UPI-তে টাকা দিন", "print": "🖨 প্রিন্ট", "off": "এই খদ্দেরের হিসাব-লিংক বন্ধ আছে। আগে লিংক চালু করুন।"},
+}
+
+
+@app.get("/api/customers/{cid}/card", response_class=HTMLResponse)
+def hisaab_card(cid: int, request: Request) -> HTMLResponse:
+    import html as _h
+
+    import segno
+    s = _shop(request)
+    c = ledger.get_customer(cid)
+    if not c:
+        raise HTTPException(404, "customer not found")
+    T = CARD_TEXT.get(c.get("lang") or "", CARD_TEXT["hi"])
+    st = hisaab.status(cid, reminders.base_url())
+    if not st["active"] and not st["ever"]:
+        st = hisaab.turn_on(cid, reminders.base_url())      # the first card makes the link; a link turned off stays off
+    if not st["active"]:
+        return HTMLResponse(f"<!doctype html><meta charset=utf-8><p style='font:18px sans-serif;padding:24px'>{_h.escape(T['off'])}</p>",
+                            status_code=409)
+    qr = segno.make(st["url"], error="m").svg_data_uri(scale=6, border=2, dark="#1B1210")
+    pay = ""
+    if s.get("upi_id"):
+        pq = segno.make(accounts.upi_uri(s["upi_id"], s["shop_name"], None, f"Khata {c['name']}"), error="m") \
+            .svg_data_uri(scale=4, border=2, dark="#1B1210")
+        pay = f"<div class='pay'><img src='{pq}' alt='UPI QR'><span>{_h.escape(T['pay'])}<br><b>{_h.escape(s['upi_id'])}</b></span></div>"
+    first = c["name"].split()[0]
+    page = f"""<!doctype html><html lang="{_h.escape(c.get('lang') or 'hi')}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>{_h.escape(T['title'].format(name=first))}</title>
+<style>
+body {{ margin:0; background:#f4ead8; font-family:"Noto Sans Devanagari","Noto Sans",system-ui,sans-serif; color:#1b1210; }}
+.card {{ width:88mm; margin:16px auto; background:#fffdf7; border:2px solid #7a1f12; border-radius:14px; padding:14px 16px; box-sizing:border-box; }}
+.shop {{ font-size:13px; color:#7a1f12; font-weight:700; letter-spacing:.3px; }}
+h1 {{ font-size:22px; margin:4px 0 8px; }}
+.qr {{ display:block; width:58mm; height:58mm; margin:6px auto; }}
+.scan {{ text-align:center; font-weight:700; font-size:15px; margin:4px 0 2px; }}
+.what {{ text-align:center; font-size:12px; color:#5a4a42; margin:0 0 8px; }}
+.pay {{ display:flex; gap:10px; align-items:center; border-top:1px dashed #c9b79c; padding-top:8px; font-size:12px; }}
+.pay img {{ width:24mm; height:24mm; }}
+.foot {{ text-align:right; font-size:10px; color:#9a8a80; margin-top:6px; }}
+button {{ display:block; margin:12px auto; font-size:16px; padding:10px 18px; border-radius:10px; border:1px solid #7a1f12; background:#fff; }}
+@media print {{ body {{ background:#fff; }} button {{ display:none; }} .card {{ margin:0; }} }}
+</style></head><body>
+<div class="card"><div class="shop">{_h.escape(s['shop_name'])}</div>
+<h1>{_h.escape(T['title'].format(name=c['label']))}</h1>
+<img class="qr" src="{qr}" alt="QR">
+<div class="scan">{_h.escape(T['scan'])}</div><div class="what">{_h.escape(T['what'])}</div>
+{pay}<div class="foot">खाता वाणी · Khata Vaani</div></div>
+<button onclick="window.print()">{_h.escape(T['print'])}</button>
+</body></html>"""
+    return HTMLResponse(page, headers={"Cache-Control": "no-store"})
+
+
 @app.post("/api/customers/{cid}/hisaab")
 def hisaab_toggle(cid: int, body: HisaabToggle) -> dict:
     """Turn the customer's link off, or on again with a fresh address."""
@@ -1282,7 +1347,7 @@ def _asset_version() -> str:
     """A short fingerprint of the app's code and styles. Pages link /static/app.js?v=<this>, so after every
     update phones load the new files at once instead of a stale copy from the browser cache."""
     h = hashlib.sha256()
-    for name in ("style.css", "login.css", "i18n.js", "app.js", "login.js"):
+    for name in ("style.css", "ui.css", "login.css", "i18n.js", "i18n-ui.js", "app.js", "login.js"):
         p = STATIC / name
         if p.exists():
             h.update(p.read_bytes())

@@ -537,9 +537,92 @@ button.yes.alt { background: #1d6b3a; }
 .buy-send select { font-size: 14px; padding: 6px; border-radius: 8px; max-width: 170px; }
 .buy-box .section-head { flex-wrap: wrap; gap: 6px; }
 .buy-box .buy-send { flex: 1 1 100%; justify-content: flex-end; }
+.recount { color: var(--sindoor); font-weight: 600; }
+.head-btns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+
+/* ---------------------------------------------------------------- bottom navigation (UI cleanup) */
+.dock { background: transparent; padding: 0; pointer-events: none; }
+.dock > * { pointer-events: auto; }
+.dock .live:empty { display: none; }
+.dock-row { padding: 0 14px 10px; }
+body[data-tab="talk"] .dock-row { background: linear-gradient(to top, var(--paper-2) 70%, rgba(244,234,210,0)); padding-top: 14px; }
+body:not([data-tab="talk"]) .type-form,
+body:not([data-tab="talk"]) .mic-hint { display: none; }
+body:not([data-tab="talk"]) .dock-row { justify-content: flex-end; pointer-events: none; }
+body:not([data-tab="talk"]) .mic { width: 62px; height: 62px; flex-basis: 62px; pointer-events: auto; }
+body:not([data-tab="talk"]) .mic svg { width: 28px; height: 28px; }
+.mic-hint { background: var(--paper-2); margin: 0; padding: 0 24px 6px; }
+.mic { width: 72px; height: 72px; flex-basis: 72px; }
+.bottom-nav {
+  display: flex; gap: 0; padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); overflow: visible;
+  background: #fff; border-top: 1px solid rgba(29,39,64,.10); box-shadow: 0 -4px 16px -10px rgba(0,0,0,.25);
+}
+.bottom-nav .tab-btn {
+  flex: 1 1 0; min-width: 0; position: relative; border: 0; border-radius: 12px; background: transparent;
+  display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px 4px; color: var(--muted); font-size: 12px;
+}
+.bottom-nav .tab-btn.active { background: transparent; color: var(--binding); font-weight: 700; }
+.nav-ic { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.bottom-nav .nav-lbl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.bottom-nav .badge:not(:empty) { position: absolute; top: 2px; left: 55%; margin: 0; font-weight: 700; }
+.bottom-nav .tab-btn.active .badge:not(:empty) { background: var(--sindoor); color: #fff; }
+main { padding-bottom: 230px; }
+.remind-link {
+  width: 100%; display: flex; justify-content: space-between; align-items: center; margin: 4px 0 10px;
+  padding: 12px 14px; border: 1px solid rgba(29,39,64,.10); border-radius: var(--r); background: var(--card);
+  font: inherit; font-size: 16px; font-weight: 600; color: var(--ink); box-shadow: var(--shadow);
+}
+.remind-link .badge:not(:empty) { font-size: 12px; padding: 1px 8px; }
+.back-btn { border: 0; background: transparent; font: inherit; font-size: 20px; color: var(--binding); padding: 0 6px 0 0; }
+
+/* ---------------------------------------------------------------- one-time tips */
+.tip-src { display: none; }
+.info-btn { border: 0; background: transparent; color: var(--muted); font-size: 16px; padding: 0 4px; vertical-align: middle; }
+.tip-pop {
+  position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(150px + env(safe-area-inset-bottom)); z-index: 20;
+  width: calc(100% - 28px); max-width: 492px; display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: start;
+  background: var(--ink); color: #fff; border-radius: 16px; padding: 14px 16px 12px; box-shadow: 0 12px 32px -8px rgba(0,0,0,.45);
+  animation: pop .2s ease-out;
+}
+.tip-pop p { margin: 0; font-size: 15px; line-height: 1.45; }
+.tip-ic { font-size: 20px; line-height: 1.2; }
+.tip-ok { grid-column: 2; justify-self: end; border: 0; border-radius: 999px; background: var(--haldi); color: var(--binding);
+  font: inherit; font-weight: 700; padding: 6px 18px; }
+/* hands-free / continuous listening stays visible on every tab */
+body:not([data-tab="talk"]) .dock:has(.mic.looping) .mic-hint {
+  display: block; position: absolute; right: 84px; bottom: 82px; max-width: 220px; text-align: right;
+  background: var(--card); border-radius: 12px; padding: 6px 10px; box-shadow: var(--shadow); color: var(--ink-2);
+}
+.dock { position: fixed; }
+
+/* heard in hands-free but not taken: faded bubble + what to say */
+.msg.heard-off { align-self: flex-end; display: flex; flex-direction: column; align-items: flex-end; gap: 6px;
+  background: transparent; padding: 0; max-width: 88%; }
+.heard-q { background: rgba(231,237,248,.55); color: var(--muted); border: 1.5px dashed rgba(29,39,64,.22);
+  border-radius: 14px 14px 4px 14px; padding: 7px 12px; font-style: italic; }
+.heard-q::before { content: "🔇"; font-style: normal; font-size: 12px; opacity: .6; margin-right: 6px; }
+.wake-tag { background: var(--haldi-soft); color: var(--binding); border-radius: 999px; padding: 4px 12px; font-size: 13px;
+  font-style: normal; box-shadow: 0 1px 0 rgba(122,31,18,.12); }
+.wake-tag b { font-weight: 800; }
 
 /* Telugu / Kannada (beta): Hindi or English recogniser */
 .voice-chip { display: block; margin: 6px auto 0; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line, #e5d9c3);
   background: var(--card, #fffdf8); color: var(--muted, #7a6a55); font-size: 13px; cursor: pointer; }
 .voice-chip[hidden] { display: none; }
 .voice-chip .on { color: var(--ink, #2b1d0e); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+/* the recogniser switch sits with the mic: on the talk tab only (merged with the bottom-nav layout) */
+body:not([data-tab="talk"]) .voice-chip { display: none; }
+.dock .voice-chip { margin: 0 auto 6px; }
+
+/* the reminder message is editable: looks like the old preview, but a text box */
+textarea.msg-edit { display: block; width: 100%; box-sizing: border-box; border: 1px solid rgba(29,107,58,.25); font: inherit;
+  white-space: pre-wrap; resize: vertical; line-height: 1.45; color: inherit; }
+textarea.msg-edit:focus { outline: 2px solid #1d6b3a; outline-offset: 1px; background: #fff; }
+.msg-edit-hint { margin: 4px 2px 0; font-size: 12px; }
+/* the floating mic on other tabs must not sit on buttons at the right edge ("+ Add" in kal kya lana hai) */
+body:not([data-tab="talk"]) main { padding-bottom: 96px; }
+body:not([data-tab="talk"]) .buy-add { padding-right: 70px; }
+
+/* the tip lets taps through to what is under it (mic, हाँ / ✕); only "Got it" takes a tap */
+.tip-pop { pointer-events: none; top: calc(78px + env(safe-area-inset-top)); bottom: auto; }   /* under the header, away from the mic */
+.tip-pop .tip-ok { pointer-events: auto; }

@@ -10,6 +10,7 @@ from datetime import date, datetime
 from urllib.parse import quote
 
 from . import accounts, galla, hisaab, ledger
+from .wa import link as wa_link
 from .dates import today_ist
 from . import lexicon as L
 from .replies import money, qty_text
@@ -434,6 +435,5 @@ def self_whatsapp(d: dict, lang: str) -> dict:
     text = render_summary(d, lang)
     msg = f"🧾 {shop.get('shop_name', '')}\n" + text.replace(": ", ":\n", 1).replace("। ", "।\n").replace(". ", ".\n")
     mobile = shop.get("mobile")
-    url = f"https://wa.me/91{mobile}?text={quote(msg)}" if mobile and not shop.get("is_demo") else \
-        f"https://wa.me/?text={quote(msg)}"
+    url = wa_link(msg, mobile if mobile and not shop.get("is_demo") else None)
     return {"message": msg, "whatsapp_url": url}
