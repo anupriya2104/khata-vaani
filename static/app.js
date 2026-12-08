@@ -150,7 +150,12 @@
   }
   function scrollBottom() {
     if (!$("#tab-talk").classList.contains("active")) return;
-    requestAnimationFrame(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "smooth" }));
+    requestAnimationFrame(() => {
+      // while the home screen (big "दबाइए और बोलिए") is showing, stay at the top: the greeting behind it is hidden
+      const hero = $("#hero");
+      if (hero && getComputedStyle(hero).display !== "none") return window.scrollTo({ top: 0 });
+      window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "smooth" });
+    });
   }
 
   // ---------------------------------------------------------------- pending card
