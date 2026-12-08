@@ -156,3 +156,17 @@ def test_english_in_hindi_script_gets_english(lang, seq, want):
     for said in seq:
         r = c.post("/api/utterance", json={"session_id": "e" + lang, "text": said, "lang": lang, "lang_hint": lang}).json()
         assert r["reply"]["lang"] == want, (said, r["reply"])
+
+
+@pytest.mark.parametrize("lang", ["te", "kn"])
+@pytest.mark.parametrize("said,yes,want", [("ரமேஷ் 50 கடன்", "ஆம்", "ta"), ("রমেশকে 50 টাকা ধার", "হ্যাঁ", "bn")])
+def test_tamil_or_bengali_typed_on_a_te_kn_screen_gets_that_language(lang, said, yes, want):
+    dialog.reset_sessions()
+    assert dialog.handle("tb", said, lang_hint=lang, reply_lang=lang)["reply"]["lang"] == want
+    assert dialog.handle("tb", yes, lang_hint=lang, reply_lang=lang)["reply"]["lang"] == want
+
+
+def test_yes_heard_as_es():
+    dialog.reset_sessions()
+    dialog.handle("es", "रमेश को 50 उधार", reply_lang="kn")
+    assert dialog.handle("es", "एस", reply_lang="kn")["changed"]

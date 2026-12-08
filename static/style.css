@@ -604,3 +604,12 @@ body:not([data-tab="talk"]) .dock:has(.mic.looping) .mic-hint {
 .wake-tag { background: var(--haldi-soft); color: var(--binding); border-radius: 999px; padding: 4px 12px; font-size: 13px;
   font-style: normal; box-shadow: 0 1px 0 rgba(122,31,18,.12); }
 .wake-tag b { font-weight: 800; }
+
+/* Telugu / Kannada (beta): Hindi or English recogniser */
+.voice-chip { display: block; margin: 6px auto 0; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line, #e5d9c3);
+  background: var(--card, #fffdf8); color: var(--muted, #7a6a55); font-size: 13px; cursor: pointer; }
+.voice-chip[hidden] { display: none; }
+.voice-chip .on { color: var(--ink, #2b1d0e); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+/* the recogniser switch sits with the mic: on the talk tab only (merged with the bottom-nav layout) */
+body:not([data-tab="talk"]) .voice-chip { display: none; }
+.dock .voice-chip { margin: 0 auto 6px; }
