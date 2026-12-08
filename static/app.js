@@ -1374,7 +1374,7 @@
     const ul = $("#custList");
     if (!list.length) { ul.innerHTML = `<li class="empty">${t("no_customers")}</li>`; return; }
     ul.innerHTML = list.map((c) => `<li class="row clickable" data-cid="${c.id}">
-      <div><div class="name">${esc(c.name)}${c.nickname ? ` <span class="muted">(${esc(c.nickname)})</span>` : ""}${c.verified ? "" : ` <span class="tag-new">${esc(t("new_account"))}</span>`} ${vaadaTag(c.promise)}${limTag(c)}</div>
+      <span class="av" aria-hidden="true">${esc((c.name || "?").trim().charAt(0).toUpperCase())}</span><div class="row-main"><div class="name">${esc(c.name)}${c.nickname ? ` <span class="muted">(${esc(c.nickname)})</span>` : ""}${c.verified ? "" : ` <span class="tag-new">${esc(t("new_account"))}</span>`} ${vaadaTag(c.promise)}${limTag(c)}</div>
       <div class="sub">${c.phone ? "📱 " + esc(c.phone.slice(0, 5) + " " + c.phone.slice(5)) : `<button class="chip-add" data-addphone="${c.id}">${t("add_phone")}</button>`} ${c.last_at ? " · " + when(c.last_at) : ""}</div></div>
       ${balHTML(c.balance)}</li>`).join("");
     ul.querySelectorAll("[data-cid]").forEach((li) => li.addEventListener("click", (ev) => {
@@ -1553,7 +1553,7 @@
     $("#supDueBox").innerHTML = d.due.length ? `<div class="sup-due"><b>${esc(t("sup_due_h"))}</b> ${d.due.map((x) =>
       `<span>${esc(x.name)} ${inr(x.balance)} · ${esc(x.overdue ? t("sup_overdue") : t("sup_due_on", { d: fmtDate(x.due_date) }))}</span>`).join("")}</div>` : "";
     $("#supList").innerHTML = S.sups.length ? S.sups.map((x) => `<li class="row sup-row clickable" data-sid="${x.id}">
-        <div><span class="name">${esc(x.name)}</span> ${supDueTag(x)}
+        <span class="av av-sup" aria-hidden="true">${esc((x.name || "?").trim().charAt(0).toUpperCase())}</span><div class="row-main"><span class="name">${esc(x.name)}</span> ${supDueTag(x)}
         <span class="sub">${x.phone ? "📱 " + esc(x.phone) : ""}${x.upi ? " · UPI" : ""}</span></div>
         <b class="amt ${x.balance ? "debt" : ""}">${x.balance ? inr(x.balance) : esc(t("sup_clear"))}</b></li>
         <li class="sup-detail" id="supD${x.id}" hidden></li>`).join("")
@@ -1968,6 +1968,11 @@
     $$(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === navName));
     $$(".tab").forEach((t) => t.classList.toggle("active", t.id === "tab-" + name));
     document.body.dataset.tab = name;
+    // a slim title bar per screen: बोलो keeps the shop's name, other screens show their own name
+    const lbl = document.querySelector(`.tab-btn[data-tab="${navName}"] .nav-lbl`);
+    $("#topTitle").textContent = name === "remind" ? t("h_remind") : lbl ? lbl.textContent : "";
+    const sec = $("#tab-" + name);
+    if (sec) { sec.classList.remove("enter"); void sec.offsetWidth; sec.classList.add("enter"); }
     window.scrollTo(0, 0);
     tip(name);
   }
@@ -2006,6 +2011,13 @@
   });
   $$(".tab-btn").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
   $("#openRemind").addEventListener("click", () => showTab("remind"));
+  // home: tap an example to try it, or the big mic to speak
+  $$("[data-try]").forEach((b) => b.addEventListener("click", () => send(b.textContent.replace(/[“”"]/g, "").trim(), { typed: true })));
+  $("#heroMic").addEventListener("click", () => $("#mic").click());
+  // a short buzz on taps, like an app (phones that allow it)
+  document.addEventListener("click", (e) => {
+    if (e.target.closest("button, .tab-btn, .row.clickable") && navigator.vibrate) { try { navigator.vibrate(8); } catch (_) {} }
+  }, { passive: true });
   $("#remindBack").addEventListener("click", () => showTab("khata"));
   document.body.dataset.tab = "talk";
   function renderEngine() {

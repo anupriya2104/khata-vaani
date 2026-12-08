@@ -24,6 +24,7 @@
       <span class="brand-mark">ख</span>
       <div>
         <h1 data-i18n="app_name">खाता वाणी</h1>
+        <h1 class="top-title" id="topTitle"></h1>
         <p class="shop" id="shop">Khata Vaani</p>
       </div>
     </div>
@@ -50,6 +51,17 @@
 
   <main>
     <section class="tab active" id="tab-talk">
+      <div class="hero" id="hero">
+        <button class="hero-mic" id="heroMic" type="button" aria-label="Speak"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11h-2Z"/></svg></button>
+        <p class="hero-say" data-i18n="hero_say">दबाइए और बोलिए</p>
+        <p class="hero-or" data-i18n="hero_try">जैसे —</p>
+        <div class="hero-chips">
+          <button type="button" class="chip" data-try data-i18n="hero_ex1">रमेश को 50 उधार</button>
+          <button type="button" class="chip" data-try data-i18n="hero_ex2">अनूप ने 100 दिए</button>
+          <button type="button" class="chip" data-try data-i18n="hero_ex3">रमेश का कितना बाकी है</button>
+          <button type="button" class="chip" data-try data-i18n="hero_ex4">याद दिलाओ</button>
+        </div>
+      </div>
       <div class="chat" id="chat" aria-live="polite"></div>
       <div id="card"></div>
       <details class="debug" id="debugBox">

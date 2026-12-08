@@ -267,3 +267,76 @@ input.sw:checked::after { transform: translateX(18px); }
 .buy-qty small { font-size: 11px; }
 .buy-list .row.buy-row { gap: 6px; }
 body:not([data-tab="talk"]) .voice-chip { display: none !important; }
+
+/* ================================================================ app feel (8 Dec night) */
+/* plain light background instead of lined paper */
+.app { background: #f6f3ee; box-shadow: none; }
+:root { --card: #fff; }
+
+/* slim app bar: brand on बोलो, the screen's own name elsewhere */
+.top { padding: 8px 12px 8px 14px; border-bottom: 0; box-shadow: 0 2px 8px -4px rgba(0,0,0,.35); min-height: 56px; }
+.top-title { display: none; margin: 0; font: 700 20px/1.2 var(--font); color: #fff3dc; }
+body:not([data-tab="talk"]) .top h1[data-i18n="app_name"],
+body:not([data-tab="talk"]) .top .shop,
+body:not([data-tab="talk"]) .brand-mark { display: none; }
+body:not([data-tab="talk"]) .top-title { display: block; }
+#tab-khata > .section-head h2,
+#tab-supplier .section-head h2 > span[data-i18n="h_sup"],
+#tab-bahi .section-head h2 > span[data-i18n="h_bahi"] { display: none; }
+#tab-khata > .section-head { justify-content: flex-end; margin-top: 10px; }
+
+/* lists: one white sheet with thin lines between rows, a round initial on the left, amount on the right */
+#custList, #supList, #tab-stock .list:not(.buy-list) { gap: 0; background: #fff; border-radius: 16px; overflow: hidden;
+  box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+#custList > .row, #supList > .row, #tab-stock .list:not(.buy-list) > .row {
+  background: transparent; border: 0; border-radius: 0; box-shadow: none; margin: 0; padding: 12px 14px;
+  border-bottom: 1px solid rgba(29,39,64,.07); }
+#custList > .row:last-child, #tab-stock .list:not(.buy-list) > .row:last-child { border-bottom: 0; }
+#custList > .row:active, #supList > .row:active { background: #f3efe6; }
+.av { flex: none; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center;
+  background: #fbe9c6; color: var(--binding); font-weight: 800; font-size: 18px; }
+.av-sup { background: #e3eef8; color: #1d4f7a; }
+.row-main { flex: 1; min-width: 0; }
+#custList .row .name, #supList .row .name { font-size: 16px; }
+#custList .row .sub, #supList .row .sub { font-size: 12.5px; }
+#custList .row .tag, #custList .row [class*="tag"] { font-size: 11px; }
+.sup-detail:not([hidden]) { margin: 0; border-radius: 0; box-shadow: none; border-bottom: 1px solid rgba(29,39,64,.07); background: #fbfaf6; }
+.sup-row:has(+ .sup-detail:not([hidden])) { border-radius: 0; background: #fbfaf6 !important; }
+.summary { box-shadow: 0 1px 2px rgba(0,0,0,.06); border: 0; }
+
+/* voice-first home: big mic in the middle until the first message */
+.hero { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 28px 10px 10px; }
+#tab-talk:has(#chat .msg) .hero, #tab-talk:has(#card > *) .hero { display: none; }
+.hero-mic { width: 132px; height: 132px; border-radius: 50%; border: 0; display: grid; place-items: center; position: relative;
+  background: radial-gradient(circle at 35% 30%, #a3402a, var(--binding) 60%, #4d140b);
+  box-shadow: 0 0 0 12px rgba(122,31,18,.08), 0 0 0 26px rgba(122,31,18,.04), 0 14px 30px -10px rgba(122,31,18,.7); }
+.hero-mic svg { width: 58px; height: 58px; fill: #fff3dc; }
+.hero-mic:active { transform: scale(.96); }
+body:has(#mic.listening) .hero-mic { background: radial-gradient(circle at 35% 30%, #ffd166, var(--haldi) 60%, #c27d00);
+  animation: hero-pulse 1.3s ease-out infinite; }
+body:has(#mic.listening) .hero-mic svg { fill: var(--binding); }
+@keyframes hero-pulse { 0% { box-shadow: 0 0 0 0 rgba(240,168,28,.55); } 100% { box-shadow: 0 0 0 36px rgba(240,168,28,0); } }
+.hero-say { margin: 22px 0 4px; font-size: 20px; font-weight: 800; color: var(--ink); }
+.hero-or { margin: 10px 0 8px; font-size: 13px; color: var(--muted); }
+.hero-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 360px; }
+.chip { border: 1px solid rgba(122,31,18,.2); background: #fff; color: var(--binding); border-radius: 999px;
+  padding: 8px 14px; font-size: 14px; font-weight: 600; }
+.chip:active { background: #fbe9c6; }
+/* while the home mic shows, the small one in the dock steps back */
+body[data-tab="talk"]:has(#tab-talk .hero:not([hidden])):not(:has(#chat .msg)):not(:has(#card > *)) .dock .mic { display: none; }
+
+/* mic colours: brand maroon at rest (red looked like "recording"), yellow while listening, green while speaking */
+.mic { background: radial-gradient(circle at 35% 30%, #a3402a, var(--binding) 60%, #4d140b);
+  box-shadow: 0 10px 22px -8px rgba(122,31,18,.8), inset 0 -3px 0 rgba(0,0,0,.2); }
+.mic svg { fill: #fff3dc; }
+
+/* motion: screens slide in, sheets slide up, the customer page comes from the right */
+.tab.enter { animation: tab-in .22s ease-out; }
+@keyframes tab-in { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
+dialog.sheet[open] { animation: sheet-up .22s ease-out; }
+#custSheet[open] { animation: page-in .24s ease-out; }
+@keyframes page-in { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+button:active { transform: scale(.98); }
+@media (prefers-reduced-motion: reduce) { .tab.enter, dialog.sheet[open], #custSheet[open], .hero-mic { animation: none !important; } }
+#tab-supplier .section-head h2, #tab-bahi > .section-head:first-child h2 { display: none; }
+#tab-supplier .section-head, #tab-bahi > .section-head:first-child { justify-content: flex-end; }
