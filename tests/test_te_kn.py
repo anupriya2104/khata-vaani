@@ -126,7 +126,7 @@ def test_hindi_recogniser_output_on_a_te_kn_screen(lang):
     # the te/kn mic uses Chrome's Hindi recogniser: English "yes"/"no" arrive as "यस"/"नो" and must work as answers
     # in the conversation's language; a Hinglish entry in Hindi script gets a Hindi reply
     for seq, want in ((["Ramesh took 50 on credit", "यस", "नो"], "en"), (["खाता वाणी रमेश को 50 उधार", "यस", "नो"], "hi"),
-                      (["रमेश टुक 50 ऑन क्रेडिट", "यस"], "hi")):
+                      (["रमेश टुक 50 ऑन क्रेडिट", "यस"], "en")):
         dialog.reset_sessions()
         for said in seq:
             r = dialog.handle("d", said, lang_hint=lang, reply_lang=lang)
@@ -140,3 +140,19 @@ def test_english_yes_no_in_hindi_script_is_never_a_name(said):
     dialog.handle("y", "रमेश को 50 उधार", reply_lang="hi")
     r = dialog.handle("y", said, reply_lang="hi")
     assert "नया खाता" not in r["reply"]["text"] and (r["changed"] or "बदलना" in r["reply"]["text"]), r["reply"]
+
+
+# seen live (Kannada screen): English said into the Hindi recogniser arrives in Hindi script -- "रमेश तोक 50 ऑन
+# क्रेडिट", "रमेश 251 ग्रेड" -- and got Hindi replies. English words with no Hindi word -> English reply.
+@pytest.mark.parametrize("lang", ["te", "kn"])
+@pytest.mark.parametrize("seq,want", [
+    (["रमेश तोक 50 ऑन क्रेडिट", "यस", "नो"], "en"), (["रमेश 251 ग्रेड", "यस"], "en"), (["रमेश 250 ऑन क्रेडिट", "ओके"], "en"),
+    (["खाता वाणी रमेश तोक 50 ऑन क्रेडिट", "यस"], "en"), (["अनूप पेड 100", "यस"], "en"),
+    (["रमेश को 50 उधार", "हाँ"], "hi"), (["रमेश को 50 क्रेडिट", "हाँ"], "hi"),
+])
+def test_english_in_hindi_script_gets_english(lang, seq, want):
+    c = client()
+    c.post("/api/auth/demo")
+    for said in seq:
+        r = c.post("/api/utterance", json={"session_id": "e" + lang, "text": said, "lang": lang, "lang_hint": lang}).json()
+        assert r["reply"]["lang"] == want, (said, r["reply"])
