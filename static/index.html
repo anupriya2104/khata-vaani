@@ -219,31 +219,56 @@
   <datalist id="catList"></datalist>
 </dialog>
 
-<dialog id="settingsSheet" class="sheet">
+<dialog id="askSheet" class="sheet ask-sheet">
+  <form id="askForm" class="mform" novalidate>
+    <h2 id="askTitle"></h2>
+    <input id="askIn" autocomplete="off">
+    <div class="ask-btns"><button class="ghost" type="button" id="askNo" data-i18n="ask_cancel">रद्द</button>
+      <button class="primary" type="submit" data-i18n="ask_ok">ठीक है</button></div>
+  </form>
+</dialog>
+
+<dialog id="settingsSheet" class="sheet set-page">
   <form method="dialog" class="sheet-close"><button aria-label="Close">✕</button></form>
   <h2 data-i18n="settings">सेटिंग</h2>
-  <button class="ghost wide" id="settingsLang" data-i18n="s_lang">भाषा बदलें</button>
-  <label class="toggle"><input type="checkbox" id="alwaysOn" checked> <span data-i18n="s_always"></span></label>
-  <label class="toggle"><input type="checkbox" id="handsFree" checked> <span data-i18n="s_hands"></span></label>
-  <label class="toggle"><input type="checkbox" id="speakOn" checked> <span data-i18n="s_speak"></span></label>
-  <label class="toggle"><input type="checkbox" id="showJson"> <span data-i18n="s_json"></span></label>
-  <label class="toggle"><input type="checkbox" id="askReceipt" checked> <span data-i18n="s_receipt">हर एंट्री के बाद ग्राहक को रसीद भेजने का पूछें</span></label>
-  <div class="status" id="statusBox"></div>
-  <h3 class="sheet-sub" data-i18n="pin_h">🔒 PIN लॉक</h3>
-  <div class="sub" id="pinState"></div>
-  <div class="cust-actions" id="pinBtns">
-    <button class="ghost" id="pinSet" data-i18n="pin_set">PIN लगाएँ</button>
-    <button class="ghost" id="pinChange" data-i18n="pin_change">PIN बदलें</button>
-    <button class="ghost danger" id="pinRemove" data-i18n="pin_remove">PIN हटाएँ</button>
-    <button class="ghost" id="pinLockNow" data-i18n="pin_lock_now">अभी लॉक करें</button>
+  <div class="set-group">
+    <button class="set-row set-link" id="settingsLang" type="button"><span class="set-ic">🌐</span><span class="set-txt" data-i18n="s_lang">भाषा बदलें</span><span class="set-go">›</span></button>
   </div>
-  <label class="toggle" id="pinIdleBox" hidden><span data-i18n="pin_idle">अपने-आप लॉक</span>
-    <select id="pinIdle"><option value="0" data-i18n="pin_idle_off">बंद (सिर्फ़ दुकान बंद पर)</option>
-      <option value="5">5 min</option><option value="15">15 min</option><option value="30">30 min</option></select></label>
-  <h3 class="sheet-sub" data-i18n="install_h">📲 ऐप की तरह इस्तेमाल करें</h3>
-  <button class="ghost wide" id="installBtn" hidden data-i18n="install_btn">होम स्क्रीन पर जोड़ें</button>
-  <div class="sub" id="installNote"></div>
-  <button class="ghost danger" id="resetDemo" data-i18n="s_reset">डेमो डेटा रीसेट करें</button>
+  <h3 class="set-h" data-i18n="set_voice">आवाज़</h3>
+  <div class="set-group">
+    <label class="set-row"><span class="set-ic">🔁</span><span class="set-txt" data-i18n="s_hands"></span><input type="checkbox" class="sw" id="handsFree" checked></label>
+    <label class="set-row"><span class="set-ic">👂</span><span class="set-txt" data-i18n="s_always"></span><input type="checkbox" class="sw" id="alwaysOn" checked></label>
+    <label class="set-row"><span class="set-ic">🔊</span><span class="set-txt" data-i18n="s_speak"></span><input type="checkbox" class="sw" id="speakOn" checked></label>
+  </div>
+  <h3 class="set-h" data-i18n="set_entries">एंट्री</h3>
+  <div class="set-group">
+    <label class="set-row"><span class="set-ic">🧾</span><span class="set-txt" data-i18n="s_receipt">हर एंट्री के बाद ग्राहक को रसीद भेजने का पूछें</span><input type="checkbox" class="sw" id="askReceipt" checked></label>
+  </div>
+  <h3 class="set-h" data-i18n="pin_h">🔒 PIN लॉक</h3>
+  <div class="set-group set-pad">
+    <div class="sub" id="pinState"></div>
+    <div class="cust-actions" id="pinBtns">
+      <button class="ghost" id="pinSet" data-i18n="pin_set">PIN लगाएँ</button>
+      <button class="ghost" id="pinChange" data-i18n="pin_change">PIN बदलें</button>
+      <button class="ghost danger" id="pinRemove" data-i18n="pin_remove">PIN हटाएँ</button>
+      <button class="ghost" id="pinLockNow" data-i18n="pin_lock_now">अभी लॉक करें</button>
+    </div>
+    <label class="set-row" id="pinIdleBox" hidden><span class="set-txt" data-i18n="pin_idle">अपने-आप लॉक</span>
+      <select id="pinIdle"><option value="0" data-i18n="pin_idle_off">बंद (सिर्फ़ दुकान बंद पर)</option>
+        <option value="5">5 min</option><option value="15">15 min</option><option value="30">30 min</option></select></label>
+  </div>
+  <h3 class="set-h" data-i18n="install_h">📲 ऐप की तरह इस्तेमाल करें</h3>
+  <div class="set-group set-pad">
+    <button class="ghost wide" id="installBtn" hidden data-i18n="install_btn">होम स्क्रीन पर जोड़ें</button>
+    <div class="sub" id="installNote"></div>
+  </div>
+  <div class="set-group">
+    <button class="set-row set-link set-danger" id="resetDemo" type="button"><span class="set-ic">↺</span><span class="set-txt" data-i18n="s_reset">डेमो डेटा रीसेट करें</span></button>
+  </div>
+  <details class="set-dev"><summary data-i18n="set_dev">डेवलपर जानकारी</summary>
+    <label class="set-row"><span class="set-txt" data-i18n="s_json"></span><input type="checkbox" class="sw" id="showJson"></label>
+    <div class="status" id="statusBox"></div>
+  </details>
 </dialog>
 
 <dialog id="meSheet" class="sheet">

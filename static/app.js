@@ -72,6 +72,32 @@
   }
   // message previews: show a short link label instead of a long raw URL
   const prevMsg = (m) => esc(m).replace(/https?:\/\/\S+/g, "🔗");
+  // the round mic on the other tabs steps aside while a list scrolls, so it never sits on an amount
+  let scrollT;
+  window.addEventListener("scroll", () => {
+    document.body.classList.add("scrolling");
+    clearTimeout(scrollT); scrollT = setTimeout(() => document.body.classList.remove("scrolling"), 700);
+  }, { passive: true });
+  // in-app input sheet instead of the browser's prompt() ("...onrender.com says")
+  function askValue(title, { numeric = false, value = "" } = {}) {
+    return new Promise((resolve) => {
+      const dlg = $("#askSheet"), inp = $("#askIn");
+      $("#askTitle").textContent = title;
+      inp.value = value || ""; inp.placeholder = numeric ? "₹" : t("ask_ph");
+      inp.inputMode = numeric ? "decimal" : "text"; inp.type = numeric ? "tel" : "text";
+      let done = false;
+      const finish = (v) => { if (done) return; done = true; if (dlg.open) dlg.close(); resolve(v); };
+      $("#askForm").onsubmit = (e) => { e.preventDefault(); finish(inp.value.trim()); };
+      $("#askNo").onclick = () => finish(null);
+      dlg.onclose = () => finish(null);
+      dlg.showModal(); setTimeout(() => inp.focus(), 50);
+    });
+  }
+  const askNumber = async (title, value) => {
+    const v = await askValue(title, { numeric: true, value });
+    if (v == null) return null;
+    const n = parseFloat(v.replace(/[^\d.]/g, "")); return n >= 0 ? n : null;
+  };
   let toastT;
   function toast(msg) {
     const t = $("#toast"); t.textContent = msg; t.classList.add("show");
@@ -481,6 +507,7 @@
   // Chrome spells the name many ways: "खाता वाणी", "खटवानी", "खटाबरी", "कथा वाणी", "khatavani", "khata vani"…
   // first part: खाता/खटा/खट/खाट/कथा/काता (+ Latin kha-ta / khat), second: वाणी/वानी/बानी/बरी/वनी (+ vani/wani/bani)
   const BARE_WAKE = /^\s*(?:वाणी|वानी|बानी|वाणि|vani|vaani|wani)[\s,.!।:-]+/i;
+  const MIS_WAKE = /^\s*(?:(?:खाता|काता|खता)\s*)?(?:भवानी|भवाणी|बवानी|भवानि|पवानी|bhavani|bhawani)[\s,.!।:-]+/i;
   const PARTICLE_NEXT = /^(?:को|ने|का|की|के|से|ko|ne|ka|ki|ke|se|ला|ने|चे|ची|चा)(?:\s|$)/i;
   const WAKE_RE = new RegExp("^\\s*(?:(?:ok|okay|hey|hello|arey?|अरे|ओके|हे|हेलो)\\s+)?(?:" + [
     "[kcgq]h?[aou]{1,2}t+h?[aeo]*(?:\\s+a)?\\s*-?\\s*[vwb]a*[nr]+(?:i|ee|y|e)",   // Khata Vaani, Catawani, Kata Vani, Cut a Vani
@@ -550,6 +577,13 @@
     if (!m && text && S.loop && wakeOn() && !inSession() && !(S.awake > 0)) {
       const b = text.match(BARE_WAKE);
       if (b && !PARTICLE_NEXT.test(text.slice(b[0].length))) m = b;
+    }
+    // "खाता वाणी" is often heard as one word, "भवानी" / "बवानी": at the start of a sentence that goes on with
+    // work, and when no customer is called that, it is the wake word ("भवानी लक्ष्मी को 20 उधार")
+    if (!m && text) {
+      const b = text.match(MIS_WAKE);
+      const known = (S.customers || []).some((c) => /^(?:भवानी|भवाणी|बवानी|bhavani|bhawani)/i.test(c.name || ""));
+      if (b && !known && !PARTICLE_NEXT.test(text.slice(b[0].length)) && text.slice(b[0].length).trim()) m = b;
     }
     if (m && !(S.loop && wakeOn())) {                      // hands-free off: the name is just dropped
       const rest = text.slice(m[0].length).trim();
@@ -1256,18 +1290,17 @@
       try { await api(`/api/expenses/${btn.dataset.xrev}/reverse`, { method: "POST" }); refreshAll(true); }
       catch (e) { toast(e.message); }
     }));
-    const ask = (msg) => { const v = parseFloat((prompt(msg) || "").replace(/[^\d.]/g, "")); return v >= 0 ? v : null; };
     $("#gOpen").addEventListener("click", async () => {
-      const v = ask(t("g_ask_open")); if (v == null) return;
+      const v = await askNumber(t("g_ask_open")); if (v == null) return;
       try { renderGalla(await api("/api/galla", { method: "POST", body: JSON.stringify({ kind: "open", amount: v }) })); toast("✓"); }
       catch (e) { toast(e.message); }
     });
-    $("#gCount").addEventListener("click", () => {
-      const v = ask(t("g_ask_count")); if (v == null) return;
+    $("#gCount").addEventListener("click", async () => {
+      const v = await askNumber(t("g_ask_count")); if (v == null) return;
       showTab("talk"); send(`galle mein ${v} hai`, { typed: true, button: true });
     });
-    $("#gExp").addEventListener("click", () => {
-      const v = (prompt(t("g_ask_exp")) || "").trim(); if (!v) return;
+    $("#gExp").addEventListener("click", async () => {
+      const v = await askValue(t("g_ask_exp")); if (!v) return;
       showTab("talk"); send(`kharcha ${v}`, { typed: true, button: true });
     });
   }
@@ -1321,7 +1354,7 @@
     box.querySelectorAll("[data-q]").forEach((b) => b.addEventListener("click", async () => {
       const body = { action: b.dataset.a };
       if (body.action === "corrected") {
-        const v = parseFloat((prompt(t("q_amount")) || "").replace(/[^\d.]/g, ""));
+        const v = await askNumber(t("q_amount"));
         if (!(v > 0)) return;
         body.amount = v;
       }
@@ -1805,7 +1838,7 @@
           <div><div class="name">${esc(typeLabel(e.type))}${e.item ? " · " + esc(e.item) : ""}</div><div class="sub">#${e.id} · ${when(e.created_at)}</div>${markHTML(e.customer_mark)}</div>
           <span class="amt ${e.effect > 0 ? "due" : e.effect < 0 ? "adv" : "zero"}">${e.effect > 0 ? "+" : e.effect < 0 ? "−" : ""}${inr(e.amount)}</span></li>`).join("") || `<li class="empty">${t("no_entries")}</li>`}</ul>`;
       $("#editLimit").addEventListener("click", async () => {
-        const v = prompt(t("lim_prompt", { name: c.label }), c.limit ? String(c.limit) : "");
+        const v = await askValue(t("lim_prompt", { name: c.label }), { numeric: true, value: c.limit ? String(c.limit) : "" });
         if (v === null) return;
         const n = Number(String(v).replace(/[^\d.]/g, ""));
         if (String(v).trim() && !(n >= 0)) return toast(t("lim_bad"));
@@ -1816,7 +1849,7 @@
       });
       $("#editPhone").addEventListener("click", async () => {
         if (!c.phone) return askPhone({ cid, label: c.label });
-        const v = (prompt(t("phone_prompt"), c.phone || "") || "").replace(/\D/g, "");
+        const v = ((await askValue(t("phone_prompt"), { numeric: true, value: c.phone || "" })) || "").replace(/\D/g, "");
         if (!v) return;
         if (!/^[6-9]\d{9}$/.test(v)) return toast(t("phone_bad"));
         try { await api(`/api/customers/${cid}`, { method: "PATCH", body: JSON.stringify({ phone: v }) }); toast(t("phone_saved")); openCustomer(cid); refreshAll(); }

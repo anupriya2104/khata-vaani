@@ -515,6 +515,9 @@ def strip_wake(text: str) -> tuple[str, bool]:
     return ((text[m.end():].strip(), True) if m else (text, False))
 
 
+_SPLIT_LA = re.compile(r"([\u0900-\u097F]{2,}) (ला|ना) (?=\d|एक|दोन|तीन|चार|पाच|दहा|वीस|तीस|चाळीस|पन्नास|पचास|साठ|सत्तर|ऐंशी|नव्वद|शंभर|सौ)")
+_HAJAR_END = re.compile(r"((?:को|ला|ना|ले|कडे|\S+ला)\s+(?:\d{1,3}|एक|दो|तीन|चार|पांच|पाँच|पाच|दस|बीस|वीस|तीस|चालीस|चाळीस|पचास|पन्नास|साठ|सत्तर|अस्सी|ऐंशी|नब्बे|नव्वद|सौ|शंभर))\s+(?:हजार|हज़ार)[\s।.!?]*$")
+_KIND_WORD = re.compile(r"उधार|उधारी|जमा|दिए|दिये|दिया|दिले|दिली|लिए|लिया|घेतले|मिले|मिळाले|बाकी|रुपये\s+हजार|हजार\s+रुपये|udh|jama|diye|liye")
 def fix_stt(text: str) -> str:
     for wrong, right in STT_FIXES.items():
         text = re.sub(_B + re.escape(wrong) + _E, right, text, flags=re.I)
@@ -522,6 +525,12 @@ def fix_stt(text: str) -> str:
         text = pat.sub(rep, text)
     if _CANCEL_ALONE.match(text):
         return "रद्द"
+    # "रमेशला पन्नास उधार" heard as "रमेश ला पचास हजार": a sentence that ends in a small number + "हजार", with
+    # no उधार/जमा/दिए word anywhere and a name before it, means उधार - no kirana writes ₹50,000 like that
+    # Marathi "रमेशला 50" written by the phone as "रमेश ला 50": the suffix belongs to the name
+    text = _SPLIT_LA.sub(r"\1\2 ", text)
+    if _HAJAR_END.search(text) and not _KIND_WORD.search(text):
+        text = _HAJAR_END.sub(r"\1 उधार", text)
     text = _GALLE.sub("गल्ले", text)
     if _ASKING.search(text):
         for pat, rep in QUESTION_RULES:

@@ -57,3 +57,12 @@ def test_yaad_dilao_misheard():
     for t in ["मत दिलाओ।", "यार दिलाओ", "बात दिलाओ", "रमेश को मत दिलाओ"]:
         assert parse(fix_stt(t), []).intent == "remind", t
     assert fix_stt("उसको मत दो") == "उसको मत दो"
+
+
+def test_marathi_la_split_and_hajar_heard_for_udhaar():
+    from app.lexicon import fix_stt
+    assert fix_stt("रमेश ला पचास हजार") == "रमेशला पचास उधार"
+    assert fix_stt("रमेश ला 50 उधार").startswith("रमेशला 50")
+    assert fix_stt("रमेश ने 5 हजार दिए") == "रमेश ने 5 हजार दिए"     # a real amount with its verb stays
+    assert fix_stt("रमेश को पचास हजार उधार") == "रमेश को पचास हजार उधार"
+    assert fix_stt("दूध ला दो") == "दूध ला दो"                    # Hindi "bring milk" is left alone
