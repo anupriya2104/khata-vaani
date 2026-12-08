@@ -1405,12 +1405,20 @@
     ul.innerHTML = list.map((r) => `<li class="row remind-card" data-rid="${r.customer_id}">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="name">${esc(r.label)}${r.phone ? "" : ` <button class="chip-add no-phone" data-addphone="${r.customer_id}">📱 ${t("no_phone_tag")}</button>`}</span>${balHTML(r.balance)}</div>
       ${r.promise || ageTag(r) || limTag(r) ? `<div class="tags">${r.promise ? vaadaTag(r.promise) : ""} ${ageTag(r)}${limTag(r)}</div>` : ""}
-      <div class="msgprev ${r.lang === "ta" ? "ta" : ""}">${prevMsg(r.message)}</div>
+      <textarea class="msgprev msg-edit ${r.lang === "ta" ? "ta" : ""}" data-msg="${r.customer_id}" rows="${msgRows(r.message)}"
+        aria-label="${esc(t("msg_preview"))}">${esc(r.message)}</textarea>
       <div class="btns"><a class="wa" href="${esc(r.whatsapp_url)}" target="_blank" rel="noopener"${r.phone ? "" : ` data-askphone="${r.customer_id}" data-label="${esc(r.label)}"`}>${t("wa_send")}</a>
       ${r.qr_url ? `<button class="ghost" data-share="${r.customer_id}">${t("share_qr")}</button>` : ""}
       <button class="ghost" data-copy="${esc(r.message)}">${t("copy")}</button></div>
       </li>`).join("");
     ul.querySelectorAll("[data-addphone]").forEach((b) => b.addEventListener("click", () => askPhone({ cid: +b.dataset.addphone, label: list.find((r) => String(r.customer_id) === b.dataset.addphone)?.label })));
+    ul.querySelectorAll("textarea[data-msg]").forEach((ta) => ta.addEventListener("input", () => {
+      const r = list.find((x) => String(x.customer_id) === ta.dataset.msg);
+      if (r) r.message = ta.value;                                  // used by "share with QR"
+      const li = ta.closest("li");
+      const a = li.querySelector("a.wa"); if (a) a.href = withText(a.href, ta.value);
+      const cp = li.querySelector("[data-copy]"); if (cp) cp.dataset.copy = ta.value;
+    }));
     ul.querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", () => {
       navigator.clipboard && navigator.clipboard.writeText(b.dataset.copy).then(() => toast(t("copied")), () => toast(t("copy_fail")));
     }));
@@ -1485,6 +1493,10 @@
 
   // ---------------------------------------------------------------- supplier khata: what the shop owes wholesalers
   const supWithPhone = () => (S.sups || []).filter((x) => x.phone);
+  // a WhatsApp link with its message replaced by what the shopkeeper edited
+  const withText = (href, text) => /[?&]text=/.test(href) ? href.replace(/([?&]text=)[^&]*/, "$1" + encodeURIComponent(text))
+    : href + (href.includes("?") ? "&" : "?") + "text=" + encodeURIComponent(text);
+  const msgRows = (m) => Math.min(12, Math.max(3, String(m || "").split("\n").length + 1));
   const waLink = (phone, text) => `https://wa.me/${phone ? "91" + phone : ""}?text=${encodeURIComponent(text)}`;
   function loadSuppliers() { api("/api/suppliers").then(renderSuppliers).catch(() => {}); }
   function supDueTag(x) {
@@ -1769,7 +1781,9 @@
           ${r.qr_url ? `<button class="ghost" id="custShare">${t("share_qr")}</button>` : ""}
         </div>
         <details class="cp-msg"><summary>💬 ${esc(t("msg_preview"))}</summary>
-          <div class="msgprev ${r.lang === "ta" ? "ta" : ""}">${prevMsg(r.message)}</div></details>` : ""}
+          <textarea class="msgprev msg-edit ${r.lang === "ta" ? "ta" : ""}" id="custMsg" rows="${msgRows(r.message)}"
+            aria-label="${esc(t("msg_preview"))}">${esc(r.message)}</textarea>
+          <div class="sub msg-edit-hint">${esc(t("msg_edit_hint"))}</div></details>` : ""}
         ${vaadaBox(c, d)}
         <div class="limit-row"><span>${esc(t("lim_label"))}: <b>${c.limit ? inr(c.limit) : esc(t("lim_none"))}</b>${limTag(c)}</span>
           <button class="ghost" id="editLimit">${c.limit ? t("lim_change") : t("lim_set")}</button></div>
@@ -1803,6 +1817,11 @@
         catch (e) { toast(e.message); }
       });
       $("#custShare")?.addEventListener("click", () => shareWithQr(r));
+      $("#custMsg")?.addEventListener("input", (ev) => {          // the edited text is what every button sends
+        r.message = ev.target.value;
+        const a = $("#custBody .cp-bar a.wa");
+        if (a) a.href = withText(a.href, r.message);
+      });
       $("#vForm")?.addEventListener("submit", async (ev) => {
         ev.preventDefault();
         const amt = $("#vAmt").value ? parseFloat($("#vAmt").value) : null;
@@ -1932,10 +1951,16 @@
     $("#tipText").textContent = msg;
     $("#tipPop").hidden = false;
   }
-  $("#tipOk").addEventListener("click", () => {
+  function closeTip() {
     if (tipNow) store.set("kv_tip_" + tipNow, true);
     tipNow = null; $("#tipPop").hidden = true;
-  });
+  }
+  $("#tipOk").addEventListener("click", closeTip);
+  // a tip never blocks the app: taps go through it (see CSS) and any tap outside "Got it" closes it, while the tap
+  // still does its own job (on stage the open tip sat on the mic and the confirm buttons, and nothing worked)
+  document.addEventListener("pointerdown", (ev) => {
+    if (!$("#tipPop").hidden && !ev.target.closest("#tipOk") && !ev.target.closest("[data-tip]")) closeTip();
+  }, true);
   document.addEventListener("click", (ev) => {
     const b = ev.target.closest("[data-tip]");
     if (b) { ev.stopPropagation(); tip(b.dataset.tip, null, true); }

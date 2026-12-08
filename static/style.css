@@ -613,3 +613,16 @@ body:not([data-tab="talk"]) .dock:has(.mic.looping) .mic-hint {
 /* the recogniser switch sits with the mic: on the talk tab only (merged with the bottom-nav layout) */
 body:not([data-tab="talk"]) .voice-chip { display: none; }
 .dock .voice-chip { margin: 0 auto 6px; }
+
+/* the reminder message is editable: looks like the old preview, but a text box */
+textarea.msg-edit { display: block; width: 100%; box-sizing: border-box; border: 1px solid rgba(29,107,58,.25); font: inherit;
+  white-space: pre-wrap; resize: vertical; line-height: 1.45; color: inherit; }
+textarea.msg-edit:focus { outline: 2px solid #1d6b3a; outline-offset: 1px; background: #fff; }
+.msg-edit-hint { margin: 4px 2px 0; font-size: 12px; }
+/* the floating mic on other tabs must not sit on buttons at the right edge ("+ Add" in kal kya lana hai) */
+body:not([data-tab="talk"]) main { padding-bottom: 96px; }
+body:not([data-tab="talk"]) .buy-add { padding-right: 70px; }
+
+/* the tip lets taps through to what is under it (mic, हाँ / ✕); only "Got it" takes a tap */
+.tip-pop { pointer-events: none; top: calc(78px + env(safe-area-inset-top)); bottom: auto; }   /* under the header, away from the mic */
+.tip-pop .tip-ok { pointer-events: auto; }
