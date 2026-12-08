@@ -123,7 +123,7 @@
   // ---------------------------------------------------------------- chat
   function addMsg(kind, text, extra = {}) {
     const el = document.createElement("div");
-    el.className = `msg ${kind}${extra.typed ? " typed" : ""}${extra.lang === "ta" ? " ta" : ""}`;
+    el.className = `msg ${kind}${extra.typed ? " typed" : ""}${extra.lang === "ta" ? " ta" : ""}${extra.greet ? " greet" : ""}`;
     el.textContent = text;
     if (kind === "bot" && extra.reply) {
       const b = document.createElement("button");
@@ -159,6 +159,7 @@
     const p = res && res.pending;
     S.state = res ? res.state : "idle";
     if (!p) { card.innerHTML = ""; return; }
+    if (document.body.dataset.tab !== "talk") showTab("talk");   // a question to answer is never hidden on another tab
     if (p.kind === "bill") return renderBillCard(p);
     if (p.kind === "offer_remind") {
       const d = p.summary;
@@ -926,10 +927,12 @@
     applyI18n();
     refreshAll();
     if (!changed && $("#chat").children.length) return;
-    addMsg("sys", t("lang_set"));
+    // a new language starts a clean chat: old greetings in other languages don't pile up
+    if (changed) $("#chat").innerHTML = "";
+    addMsg("sys", t("lang_set"), { greet: true });
     try {
       const w = await api(`/api/welcome?lang=${code}`);
-      addMsg("bot", w.text, { reply: w });
+      addMsg("bot", w.text, { reply: w, greet: true });
       loadVoices();
       speak(w);   // this click is a user gesture, so the browser allows speech now
     } catch { /* */ }
@@ -2013,7 +2016,11 @@
   $("#openRemind").addEventListener("click", () => showTab("remind"));
   // home: tap an example to try it, or the big mic to speak
   $$("[data-try]").forEach((b) => b.addEventListener("click", () => send(b.textContent.replace(/[“”"]/g, "").trim(), { typed: true })));
-  $("#heroMic").addEventListener("click", () => $("#mic").click());
+  // the mic sits in the middle of the bottom bar: from any screen it opens बोलो and listens there,
+  // so the confirm card is always in front of the shopkeeper
+  document.addEventListener("click", (e) => {
+    if (e.target.closest("#mic") && document.body.dataset.tab !== "talk") showTab("talk");
+  }, true);
   // a short buzz on taps, like an app (phones that allow it)
   document.addEventListener("click", (e) => {
     if (e.target.closest("button, .tab-btn, .row.clickable") && navigator.vibrate) { try { navigator.vibrate(8); } catch (_) {} }
@@ -2402,6 +2409,6 @@
       setTimeout(launchAction, 300);
     }
     if (!S.lang) return openLangPicker(true);   // first visit: the shopkeeper picks a language before anything else
-    try { const w = await api(`/api/welcome?lang=${S.lang}`); addMsg("bot", w.text, { reply: w }); } catch { /* */ }
+    try { const w = await api(`/api/welcome?lang=${S.lang}`); addMsg("bot", w.text, { reply: w, greet: true }); } catch { /* */ }
   })();
 })();

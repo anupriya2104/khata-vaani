@@ -46,9 +46,15 @@
     te: { hero_say: "నొక్కి మాట్లాడండి", hero_try: "ఉదా —", hero_ex1: "Ramesh ko 50 udhaar", hero_ex2: "Anup ne 100 diye", hero_ex3: "Ramesh ka kitna baaki", hero_ex4: "yaad dilao" },
     kn: { hero_say: "ಒತ್ತಿ ಮಾತನಾಡಿ", hero_try: "ಉದಾ —", hero_ex1: "Ramesh ko 50 udhaar", hero_ex2: "Anup ne 100 diye", hero_ex3: "Ramesh ka kitna baaki", hero_ex4: "yaad dilao" },
   };
+  const LABELS = {
+    hi: { s_hands: "जवाब के बाद अपने-आप फिर सुनें", s_always: "हाथ-मुक्त: माइक खुला रहे, सिर्फ़ 'खाता वाणी…' वाली बात ले" },
+    en: { s_hands: "Listen again by itself after a reply", s_always: "Hands-free: mic stays on, takes only 'Khata Vaani…' sentences" },
+    mr: { s_hands: "उत्तरानंतर आपोआप पुन्हा ऐका", s_always: "हात-मुक्त: माइक चालू, फक्त 'खाता वाणी…' ने सुरू होणारे घेईल" },
+  };
   const I = window.BK_I18N || {};
   for (const [lang, words] of Object.entries(HERO)) I[lang] = Object.assign({}, words, I[lang] || {});
   for (const [lang, words] of Object.entries(SET)) I[lang] = Object.assign({}, words, I[lang] || {});
   for (const [lang, words] of Object.entries(ADD)) I[lang] = Object.assign({}, words, I[lang] || {});
+  for (const [lang, words] of Object.entries(LABELS)) if (I[lang]) Object.assign(I[lang], words);
   for (const [lang, words] of Object.entries(RENAME)) if (I[lang]) Object.assign(I[lang], words);
 })();

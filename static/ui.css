@@ -306,7 +306,7 @@ body:not([data-tab="talk"]) .top-title { display: block; }
 
 /* voice-first home: big mic in the middle until the first message */
 .hero { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 28px 10px 10px; }
-#tab-talk:has(#chat .msg) .hero, #tab-talk:has(#card > *) .hero { display: none; }
+#tab-talk:has(#chat .msg:not(.greet)) .hero, #tab-talk:has(#card > *) .hero { display: none; }
 .hero-mic { width: 132px; height: 132px; border-radius: 50%; border: 0; display: grid; place-items: center; position: relative;
   background: radial-gradient(circle at 35% 30%, #a3402a, var(--binding) 60%, #4d140b);
   box-shadow: 0 0 0 12px rgba(122,31,18,.08), 0 0 0 26px rgba(122,31,18,.04), 0 14px 30px -10px rgba(122,31,18,.7); }
@@ -323,7 +323,7 @@ body:has(#mic.listening) .hero-mic svg { fill: var(--binding); }
   padding: 8px 14px; font-size: 14px; font-weight: 600; }
 .chip:active { background: #fbe9c6; }
 /* while the home mic shows, the small one in the dock steps back */
-body[data-tab="talk"]:has(#tab-talk .hero:not([hidden])):not(:has(#chat .msg)):not(:has(#card > *)) .dock .mic { display: none; }
+
 
 /* mic colours: brand maroon at rest (red looked like "recording"), yellow while listening, green while speaking */
 .mic { background: radial-gradient(circle at 35% 30%, #a3402a, var(--binding) 60%, #4d140b);
@@ -340,3 +340,66 @@ button:active { transform: scale(.98); }
 @media (prefers-reduced-motion: reduce) { .tab.enter, dialog.sheet[open], #custSheet[open], .hero-mic { animation: none !important; } }
 #tab-supplier .section-head h2, #tab-bahi > .section-head:first-child h2 { display: none; }
 #tab-supplier .section-head, #tab-bahi > .section-head:first-child { justify-content: flex-end; }
+
+/* ================================================================ round 2 from the phone video (9 Dec) */
+/* the mic lives in the middle of the bottom bar on every screen: it never sits on a list again */
+.bottom-nav .tab-btn[data-tab="talk"] { display: none; }
+.bottom-nav .nav-gap { flex: 0 0 84px; }
+.bottom-nav { position: relative; padding-top: 6px; min-height: 62px; }
+.dock .mic, body:not([data-tab="talk"]) .mic,
+body.scrolling:not([data-tab="talk"]) .mic:not(.listening):not(.looping) {
+  position: fixed; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom)); transform: translateX(-50%) !important;
+  width: 70px !important; height: 70px !important; flex: none !important; z-index: 12; opacity: 1 !important; pointer-events: auto !important;
+  display: grid !important; border: 5px solid #fff; box-shadow: 0 8px 20px -6px rgba(122,31,18,.75);
+}
+.dock .mic svg { width: 32px !important; height: 32px !important; }
+.dock .mic:active { transform: translateX(-50%) scale(.94) !important; }
+.dock .mic.listening { border-color: #fff7e0; }
+@media (min-width: 521px) { .dock .mic { left: calc(50% ); } }
+/* बोलो: the typing row gets the full width; other screens: no row at all */
+.dock-row { padding: 8px 14px 6px; }
+.dock-row .type-form { flex: 1; }
+body:not([data-tab="talk"]) .dock-row { height: 0; padding: 0; overflow: visible; }
+body[data-tab="talk"] .dock .mic-hint { text-align: center; padding: 0 16px 4px; }
+main { padding-bottom: 120px; }
+#tab-talk { padding-bottom: 60px; }
+
+/* home: hero until the first real message; old greetings stay hidden behind it */
+#tab-talk:has(#chat .msg:not(.greet)) .hero, #tab-talk:has(#card > *) .hero { display: none; }
+#tab-talk:not(:has(#chat .msg:not(.greet))):not(:has(#card > *)) #chat .greet { display: none; }
+#tab-talk:has(#chat .msg:not(.greet)) .hero { display: none; }
+.hero { padding: 36px 10px 6px; min-height: 52vh; justify-content: center; }
+.hero-wave { display: flex; gap: 6px; align-items: center; height: 56px; }
+.hero-wave i { display: block; width: 7px; border-radius: 4px; background: var(--binding); opacity: .85; height: 16px;
+  animation: wave 1.4s ease-in-out infinite; }
+.hero-wave i:nth-child(2) { animation-delay: .1s; } .hero-wave i:nth-child(3) { animation-delay: .2s; }
+.hero-wave i:nth-child(4) { animation-delay: .3s; } .hero-wave i:nth-child(5) { animation-delay: .4s; }
+.hero-wave i:nth-child(6) { animation-delay: .5s; } .hero-wave i:nth-child(7) { animation-delay: .6s; }
+@keyframes wave { 0%, 100% { height: 14px; } 50% { height: 46px; } }
+body:has(#mic.listening) .hero-wave i { background: #e0a000; animation-duration: .6s; }
+body:has(#mic.speaking) .hero-wave i { background: var(--green); }
+.hero-say { margin-top: 14px; font-size: 22px; }
+.hero-arrow { margin-top: 18px; font-size: 26px; color: var(--binding); animation: bob 1.4s ease-in-out infinite; }
+@keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .hero-wave i, .hero-arrow { animation: none; } }
+
+/* याद दिलाओ: the title bar already says it; the page keeps only ← and ⓘ */
+#tab-remind .section-head h2 > span[data-i18n="h_remind"] { display: none; }
+/* reminder message boxes: four lines, scroll for the rest */
+#remindList textarea, .remind-card textarea { max-height: 7.2em; min-height: 5.5em; }
+
+/* supplier rows: the due tag on its own line, never broken in the middle */
+.sup-row .row-main > .name { display: block; }
+.sup-row .row-main .tag { display: inline-block; white-space: nowrap; margin: 3px 0 2px; font-size: 11px; }
+.sup-row .row-main .sub { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hero { min-height: 0; padding-top: 28px; }
+/* the state line sits above the typing row, and only while the mic is busy */
+.dock { display: flex; flex-direction: column; }
+.dock .mic-hint { order: -1; }
+body:not(:has(#mic.listening)):not(:has(#mic.looping)):not(:has(#mic.speaking)):not(:has(#mic.busy)) .dock .mic-hint { display: none; }
+html:lang(en) .top h1 { font-size: 20px; letter-spacing: 0; }
+/* the typing row sits above the round mic, never behind it */
+body[data-tab="talk"] .dock-row { padding-bottom: 40px; }
+#tab-talk { padding-bottom: 100px; }
+html:lang(en) .lang-btn { font-size: 0; gap: 0; }
+html:lang(en) .lang-btn #langBtnText { font-size: 14px; }
