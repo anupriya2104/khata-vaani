@@ -70,7 +70,11 @@ PAST_DONE = L._n(["kiye", "kiya", "kie", "किए", "किये", "किय
 NOT_A_NAME = (dates.DATE_MARKERS | frozenset(dates.MONTH) | frozenset(dates.WEEKDAY) | dates.TOMORROW | dates.DAY_AFTER
               | dates.WEEK_WORDS | dates.DAY_WORDS | dates.MONTH_WORDS | PROMISE_NOUNS
               | FIELD_AMOUNT | FIELD_NAME | CHANGE_WORDS | L.CANCEL_WORDS | L.REMOVE_WORDS | L.ENTRY_WORDS
-              | L.COMMAND_VERBS)
+              | L.COMMAND_VERBS
+              # "some / any / all": the app's own "कुछ सेव नहीं हुआ" heard back became a customer called कुछ
+              | L._n(["कुछ", "kuch", "kuchh", "कोई", "koi", "सब", "sab", "sabhi", "सभी",
+                      # "was / happened / went": verb endings, not people
+                      "हुआ", "हुई", "हुए", "hua", "hui", "hue", "गया", "गई", "गए", "gaya", "gayi", "था", "थी", "थे"]))
 
 
 def _promise_words(s: set) -> bool:
