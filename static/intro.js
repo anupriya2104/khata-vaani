@@ -72,7 +72,7 @@
         <rect x="80" y="2" width="14" height="8" fill="#f0a81c"/><path d="M10 2 L0 6 L10 10 Z" fill="#e8d3a6"/><circle cx="1.5" cy="6" r="1.4" fill="#1d2740"/></svg>`;
       el.innerHTML = `<div class="ki-stage">
           <div class="ki-book"><div class="ki-spin"><div class="ki-back"></div><div class="ki-page l"></div><div class="ki-page r"></div><div class="ki-glow"></div>
-            <div class="ki-cover">ख</div>${penSvg}</div></div>
+            <div class="ki-cover"><svg viewBox="0 0 40 52" width="38" height="50" aria-hidden="true"><defs><linearGradient id="kim" x1="0" x2="1"><stop offset="0" stop-color="#ffe7a0"/><stop offset=".45" stop-color="#f6c453"/><stop offset="1" stop-color="#b9790c"/></linearGradient></defs><rect x="12" y="2" width="16" height="28" rx="8" fill="url(#kim)"/><rect x="11.4" y="20" width="17.2" height="3" rx="1.5" fill="#fff0bd"/><path d="M6 22 a14 14 0 0 0 28 0" fill="none" stroke="#e0a321" stroke-width="3"/><path d="M20 36 v10 M13 48 h14" stroke="#e0a321" stroke-width="3" stroke-linecap="round"/></svg></div>${penSvg}</div></div>
           <div class="ki-title" id="kiTitle"></div>
           <svg class="ki-line" viewBox="0 0 210 14"><path d="M4 9 C 60 2, 150 14, 206 5"/></svg>
           <div class="ki-tag">बोलो, हिसाब लिखो</div></div>`;
