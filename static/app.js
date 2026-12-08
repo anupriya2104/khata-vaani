@@ -19,13 +19,13 @@
   };
   store.set("bk_sid", S.sid);
 
-  const LANG_BCP = { hi: "hi-IN", en: "en-IN", ta: "ta-IN", mr: "mr-IN", bn: "bn-IN" };
+  const LANG_BCP = { hi: "hi-IN", en: "en-IN", ta: "ta-IN", mr: "mr-IN", bn: "bn-IN", te: "hi-IN", kn: "hi-IN" };  // te/kn beta: Hindi recogniser (takes Hinglish, writes English words too)
   const LANGS = window.BK_LANGS;
   const I18N = window.BK_I18N;
   const uiLang = () => (I18N[S.lang] ? S.lang : "en");
   const t = (k, vars) => {
     const ul = uiLang();
-    let v = (I18N[ul] || {})[k] ?? ((ul === "ta" || ul === "bn") ? I18N.en[k] : undefined) ?? I18N.hi[k] ?? k;
+    let v = (I18N[ul] || {})[k] ?? ((ul === "ta" || ul === "bn" || ul === "te" || ul === "kn") ? I18N.en[k] : undefined) ?? I18N.hi[k] ?? k;
     if (vars) for (const [a, b] of Object.entries(vars)) v = v.replace("{" + a + "}", b);
     return v;
   };
@@ -64,8 +64,9 @@
     const d = new Date(iso);
     const today = new Date();
     const sameDay = d.toDateString() === today.toDateString();
-    return sameDay ? d.toLocaleTimeString("hi-IN", { hour: "2-digit", minute: "2-digit" })
-      : d.toLocaleDateString("hi-IN", { day: "numeric", month: "short" });
+    const loc = (S.lang || "hi") + "-IN";              // "4 Dec" / "4 దిస" / "4 डिसें." in the app's language
+    return sameDay ? d.toLocaleTimeString(loc, { hour: "2-digit", minute: "2-digit" })
+      : d.toLocaleDateString(loc, { day: "numeric", month: "short" });
   }
   let toastT;
   function toast(msg) {
@@ -438,10 +439,12 @@
       if (res.changed) refreshAll(true);
       S.busy = false;
       setMic("idle");
+      S.prevReply = S.lastReply;                     // an echo can be of the reply before this one too
       S.lastReply = { words: echoWords(res.reply.speak || res.reply.text), at: 0 };
       await speak(res.reply);
       S.lastReply.at = Date.now();
-      if (S.loop && !opts.typed) {          // a short gap so the mic does not catch the end of the reply
+      S.qState = res.state || "idle";               // what the app is waiting for now, whichever way it was asked
+      if (S.loop && (!opts.typed || opts.button)) {   // a card button answers like a spoken word: go on listening
         S.silent = 0;
         S.awake = res.state && res.state !== "idle" ? ANSWER_WINDOW : 0;
         if (wakeOn()) keepSession();                 // the conversation goes on: next sentence needs no name
@@ -464,7 +467,7 @@
   const BARE_WAKE = /^\s*(?:वाणी|वानी|बानी|वाणि|vani|vaani|wani)[\s,.!।:-]+/i;
   const PARTICLE_NEXT = /^(?:को|ने|का|की|के|से|ko|ne|ka|ki|ke|se|ला|ने|चे|ची|चा)(?:\s|$)/i;
   const WAKE_RE = new RegExp("^\\s*(?:(?:ok|okay|hey|hello|arey?|अरे|ओके|हे|हेलो)\\s+)?(?:" + [
-    "kh?aa?t+h?a*\\s*-?\\s*[vwb]a*[nr]+(?:i|ee|y)",
+    "[kcgq]h?[aou]{1,2}t+h?[aeo]*(?:\\s+a)?\\s*-?\\s*[vwb]a*[nr]+(?:i|ee|y|e)",   // Khata Vaani, Catawani, Kata Vani, Cut a Vani
     "(?:ख|खा|का|क|प|पा)(?:ता|त|टा|ट|था|थ|ठा)\\s*-?\\s*(?:वा|व|बा|ब|भा)(?:णी|नी|णि|नि|री|ली|ड़ी|णी)",
     "(?:খাতা|খাটা|কাতা|খাটো|খতা)\\s*(?:বাণী|বানী|ভানী|বাণি|বানি|মানি)", "(?:காதா|கத்தா|கதா|காத்தா|கட்டா|கத|காத)\\s*(?:வாணி|வானி|பானி|வாணீ)",
   ].join("|") + ")(?=$|[\\s,.!।:-])[\\s,.!।:-]*", "i");
@@ -472,7 +475,7 @@
   // while the app waits for "सही है?" must not change the entry
   const ANSWER_RE = new RegExp("^\\s*(?:" + [
     "haa?n?|haan+|ha+|han|ji+|jee|yes|yeah|ok(?:ay)?|theek|thik|sahi|sab\\s*sahi|nahi+n?|nai|na+|no|mat|galat|badlo|badal|change|cancel|radd?|ruko|bas|done|upi|cash|nakad|naqad|nagad|rokh?|udhaa?r|jama|haanji|likh\\w*|save|don'?t|dont|never|leave|chhod\\w*|rehne|jaane|wrong|correct|right|all\\s*good|not",
-    "हाँ|हां|हा|जी|ओके|ठीक|सही|सब\\s*सही|नहीं|नही|ना|मत|गलत|ग़लत|बदलो|बदल|रद्द|रुको|बस|नकद|नगद|कैश|रोख|उधार|जमा|यूपीआई|हो|होय|नको|बरोबर|बरं|लिख\\S*|छोड़\\S*|छोड\\S*|रहने|जाने|हटा\\S*|सब\\s*ठीक|लिहा|राहू|सोडा",
+    "हाँ|हां|हा|जी|ओके|यस|येस|एस|नो|नॉट|राइट|करेक्ट|कैंसल|ठीक|सही|सब\\s*सही|नहीं|नही|ना|मत|गलत|ग़लत|बदलो|बदल|रद्द|रुको|बस|नकद|नगद|कैश|रोख|उधार|जमा|यूपीआई|हो|होय|नको|बरोबर|बरं|लिख\\S*|छोड़\\S*|छोड\\S*|रहने|जाने|हटा\\S*|सब\\s*ठीक|लिहा|राहू|सोडा",
     "ஆமா|ஆம்|சரி|இல்லை|வேண்டாம்|ரத்து|போதும்|ரொக்கம்|கடன்|எழுது\\S*|விடு\\S*",
     "হ্যাঁ|হাঁ|হ্যা|না|ঠিক|বাতিল|ব্যস|নগদ|ধার|লিখ\\S*|ছেড়ে|থাক",
   ].join("|") + ")(?=$|[\\s,.!।?])", "i");
@@ -499,15 +502,26 @@
   // if the shopkeeper said it. A sentence of 3+ words made only of the last reply's words, heard within a few
   // seconds of it, is that echo and is dropped.
   const echoWords = (txt) => String(txt || "").toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean);
+  // Chrome rarely hears the reply word for word ("कुछ सेव नहीं हुआ" came back as "कुछ से नहीं हुआ" and slipped
+  // through, then "कुछ" became a new customer): so a heard word also counts when one is the start of the other, and
+  // 75% of the words is enough. A short answer ("हाँ सही है", "nahi rehne do") is never an echo, even though its
+  // words are in the question ("सही है? 'हाँ' बोलिए").
   function isEcho(text) {
-    const r = S.lastReply;
-    if (!r || !r.words.length || !r.at || Date.now() - r.at > 8000) return false;
+    return echoOf(S.lastReply, text) || echoOf(S.prevReply, text);
+  }
+  function echoOf(r, text) {
+    if (!r || !r.words.length) return false;
+    if (r.at && Date.now() - r.at > 12000) return false;             // (at = 0: the reply is still being spoken)
     const heard = echoWords(text);
     if (heard.length < 3) return false;
-    const said = new Set(r.words);
-    return heard.every((w) => said.has(w));
+    if (heard.length <= 4 && ANSWER_RE.test(text)) return false;
+    const near = (w) => r.words.some((x) => x === w || (Math.min(x.length, w.length) >= 2 && (x.startsWith(w) || w.startsWith(x))));
+    const hit = heard.filter(near).length;
+    if (hit / heard.length >= 0.75) { dbg("echo dropped: " + text.slice(0, 40)); return true; }
+    return false;
   }
   function deliver(text) {
+    dbg("deliver: " + (text || "(empty)").slice(0, 50));
     if (text && isEcho(text)) { S.lastReply = null; return S.loop ? quietTurn(true) : setMic("idle"); }
     let m = text ? text.match(WAKE_RE) : null;
     // the phone often drops "खाता" and writes only "वाणी शर्मा से ...": while waiting for the name, that counts,
@@ -526,13 +540,18 @@
       keepSession();
       const rest = text.slice(m[0].length).trim();
       if (rest) { S.awake = 0; return send(rest); }
-      S.awake = ANSWER_WINDOW + 1;                         // just the name: "जी?" and listen for the command
+      S.awake = ANSWER_WINDOW + 1; S.qState = "idle";      // just the name: "जी?" and listen for the command
       setMic("listening");
       return speak({ speak: t("wake_yes"), lang: S.lang }).then(() => { if (S.loop && !S.busy) startListening(); });
     }
     if (S.awake > 1) { S.awake = 0; keepSession(); return send(text); }   // right after a tap or the name alone
     if (S.awake > 0) {                                     // the app asked something
       if (isAnswer(text)) { S.awake = 0; keepSession(); return send(text); }
+      // within the session, the next entry simply goes on unless a real question is open ("सही है?"): an offer
+      // ("send a receipt?") or no question at all (right after the name alone) does not block it
+      if (inSession() && (!S.qState || S.qState === "idle" || /^offer_/.test(S.qState))) {
+        S.awake = 0; keepSession(); return send(text);
+      }
       return ignored(text, false);                         // not an answer: the question stays open
     }
     if (inSession()) { keepSession(); return send(text); } // next customer, same session
@@ -568,7 +587,10 @@
   function quietTurn(ignored) {
     showWake();
     if (wakeOn()) {
-      if (!ignored && S.awake > 0) S.awake -= 1;           // the answer window closes after a quiet turn
+      // "any sentence" (right after a tap or the name alone) closes after a quiet turn; an open question
+      // ("सही है?") stays answerable until it is answered or the mic sleeps: a pause before "हाँ" is normal
+      // (only a turn that began after the tap: a tap near the end of an empty turn must not be undone by it)
+      if (!ignored && S.awake > ANSWER_WINDOW && (S.listenAt || 0) > (S.tapAt || 0)) S.awake = ANSWER_WINDOW;
       if (Date.now() - (S.lastWake || 0) > WAKE_SLEEP_MS) { S.awake = 0; pauseLoop(); toast(t("wake_sleep")); return; }
       setMic("idle");
       return setTimeout(() => { if (S.loop && !S.busy && !S.speaking) startListening(); }, 300);
@@ -805,6 +827,7 @@
     $("#langBtnText").textContent = L ? L.native : "Language";
     setMic(S.listening ? "listening" : "idle");
     renderEngine();
+    renderVoiceChip();
   }
   function openLangPicker(firstRun) {
     $("#langGrid").innerHTML = LANGS.map((L) => `<button class="lang-card ${L.code === S.lang ? "selected" : ""}"
@@ -831,7 +854,10 @@
     if (changed && !(S.shop && S.shop.is_demo)) api("/api/me", { method: "PATCH", body: JSON.stringify({ lang: code }) }).catch(() => {});
     $("#langSheet").close();
     if ($("#settingsSheet").open) $("#settingsSheet").close();
-    stopListening(); stopSpeaking();
+    // stop hands-free too: otherwise its loop opens the mic again by itself, and the next tap (meant to start)
+    // stops it, so the first sentence in the new language was lost. Half-heard words are dropped as well.
+    pauseLoop(); stopListening(); stopSpeaking();
+    S.heard = ""; S.awake = 0;
     applyI18n();
     refreshAll();
     if (!changed && $("#chat").children.length) return;
@@ -848,8 +874,33 @@
 
   // ---------------------------------------------------------------- speech in
   function speechLang() {
+    if (VOICE_CHOICE.includes(S.lang)) return voiceEnglish() ? "en-IN" : "hi-IN";
     return LANG_BCP[S.lang] || "hi-IN";
   }
+  // Telugu / Kannada screens (beta) have no recogniser of their own: Chrome's Hindi one takes Hinglish but hears
+  // English badly ("took 50" -> "250", a lone "yes" -> nothing); the English one is the reverse. The shopkeeper
+  // picks with the chip under the mic; remembered per language.
+  const VOICE_CHOICE = ["te", "kn"];
+  const voiceEnglish = () => { try { return localStorage.getItem("bk_voice_" + S.lang) === "en"; } catch { return false; } };
+  function renderVoiceChip() {
+    const b = document.getElementById("voiceChip");
+    if (!b) return;
+    b.hidden = !VOICE_CHOICE.includes(S.lang);
+    if (b.hidden) return;
+    const en = voiceEnglish();
+    b.innerHTML = `🎙 <span class="${en ? "" : "on"}">हिंदी / Hinglish</span> · <span class="${en ? "on" : ""}">English</span>`;
+    b.setAttribute("aria-pressed", en ? "true" : "false");
+  }
+  document.getElementById("voiceChip")?.addEventListener("click", () => {
+    const en = !voiceEnglish();
+    try { localStorage.setItem("bk_voice_" + S.lang, en ? "en" : "hi"); } catch {}
+    renderVoiceChip(); renderEngine();
+    toast("🎙 " + (en ? "English" : "हिंदी / Hinglish"));
+    if (S.listening) {                     // listen again at once with the other recogniser
+      const loop = S.loop; stopListening();
+      if (loop) setTimeout(() => { if (S.loop && !S.listening && !S.busy) startListening(); }, 350);
+    }
+  });
   function setMic(mode) {
     const m = $("#mic");
     m.classList.remove("listening", "busy", "speaking");
@@ -861,6 +912,7 @@
   }
   function startListening() {
     if (S.listening || S.busy) return;
+    S.listenAt = Date.now();
     stopSpeaking();
     if (S.features.server_stt && window.MediaRecorder && navigator.mediaDevices) return recordForServer();
     if (SR) return browserListen();
@@ -880,30 +932,42 @@
     }
     S.rec = rec; S.listening = true; setMic("listening");
     rec.lang = speechLang(); rec.interimResults = true; rec.maxAlternatives = 1; rec.continuous = false;
-    let finalText = "", errored = false;
+    let finalText = "", lastInterim = "", errored = false;
+    dbg("start " + rec.lang + (grace ? " (rest)" : ""));
+    rec.onaudiostart = () => dbg("mic on");
+    rec.onspeechstart = () => dbg("speech");
     rec.onresult = (ev) => {
       let interim = "";
       for (let i = ev.resultIndex; i < ev.results.length; i++) {
         const r = ev.results[i];
         if (r.isFinal) finalText += r[0].transcript; else interim += r[0].transcript;
       }
+      if (interim.trim()) lastInterim = interim.trim();
       if ((finalText + interim).trim()) rec._got = true;
+      dbg((finalText ? "final: " + finalText : "heard: " + interim).slice(0, 60));
       $("#live").textContent = ((S.heard ? S.heard + " " : "") + finalText + " " + interim).trim();
     };
     rec.onerror = (ev) => {
+      dbg("error: " + ev.error);
       if (ev.error === "not-allowed" || ev.error === "service-not-allowed") { errored = true; toast(t("mic_perm")); }
       else if (ev.error === "network") { errored = true; toast(t("sr_network")); }
       else if (ev.error === "language-not-supported") { errored = true; toast(t("sr_lang")); }
+      else if (ev.error === "audio-capture") { errored = true; toast(t("mic_taken")); }   // another app has the mic
     };
     rec.onend = () => {
       S.listening = false; S.rec = null; setMic("idle"); $("#live").textContent = "";
+      dbg("end" + (finalText ? "" : lastInterim ? " (no final, using: " + lastInterim + ")" : ""));
       if (errored) { S.heard = ""; pauseLoop(); return; }
-      const said = finalText.trim();
+      // laptop Chrome often ends a turn without a "final" result: what it showed in grey is what was said
+      // ("Catawani" stood on the screen and was then thrown away). A stop by the shopkeeper still drops it.
+      const said = (finalText || (rec._stopped ? "" : lastInterim)).trim();
       // a phone stops at the first small pause: keep what was heard and listen once more briefly,
       // so "galle mein ... 2000 hai" arrives as one sentence, not as "galle" and then "2000"
       if (said && graceMs()) {
         S.heard = (S.heard ? S.heard + " " : "") + said;
-        return browserListen(true);
+        // not straight from onend: laptop Chrome refuses a new start inside the old one's end, and the words
+        // already heard were then lost (the mic went red right after "Catawani")
+        return setTimeout(() => browserListen(true), 120);
       }
       const all = ((S.heard || "") + " " + said).trim();
       S.heard = "";
@@ -911,7 +975,30 @@
       if (!all && rec._stopped) return setMic("idle"); // the shopkeeper stopped it: no "आवाज़ साफ़ नहीं आई"
       deliver(all);
     };
-    try { rec.start(); } catch { S.listening = false; setMic("idle"); }
+    try { rec.start(); S.startFails = 0; } catch (e) {
+      dbg("start failed: " + (e && e.name));
+      S.listening = false; S.rec = null; setMic("idle");
+      // never lose what was already heard; otherwise try again shortly (a few times) in hands-free
+      if (S.heard) { const all = S.heard; S.heard = ""; return deliver(all); }
+      S.startFails = (S.startFails || 0) + 1;
+      if (S.loop && S.startFails <= 3) setTimeout(() => { if (S.loop && !S.busy && !S.listening) startListening(); }, 500);
+    }
+  }
+  // ?debug=1 (remembered): a small strip with what the browser's speech engine reports, to see why words are missed
+  const DEBUG = (() => { try { const q = new URLSearchParams(location.search).get("debug");
+    if (q !== null) localStorage.setItem("bk_debug", q === "0" ? "" : "1"); return !!localStorage.getItem("bk_debug"); } catch { return false; } })();
+  function dbg(msg) {
+    if (!DEBUG) return;
+    let el = document.getElementById("sttDebug");
+    if (!el) {
+      el = document.createElement("pre"); el.id = "sttDebug";
+      el.style.cssText = "position:fixed;left:4px;bottom:150px;z-index:9999;max-width:70vw;margin:0;padding:4px 6px;" +
+        "font:11px/1.3 monospace;background:rgba(0,0,0,.72);color:#9f9;border-radius:6px;pointer-events:none;white-space:pre-wrap";
+      document.body.appendChild(el);
+    }
+    const st = `loop=${S.loop ? 1 : 0} awake=${S.awake || 0} sess=${Date.now() < (S.sessionUntil || 0) ? 1 : 0} q=${S.qState || "-"}`;
+    S.dbgLines = [...(S.dbgLines || []).slice(-7), new Date().toTimeString().slice(3, 8) + " " + msg];
+    el.textContent = S.dbgLines.join("\n") + "\n" + st;
   }
   async function recordForServer() {
     let stream;
@@ -1898,7 +1985,19 @@
   // ---------------------------------------------------------------- input wiring
   $("#mic").addEventListener("click", () => {
     if (S.speaking) { stopSpeaking(); return startListening(); }
-    if (S.listening) { pauseLoop(); return stopListening(); }     // a tap while listening pauses everything
+    if (S.listening) {
+      // hands-free already listening: a tap means "I want to say something" -- take the next sentence without
+      // the name and keep listening. A second tap within 1.5 s stops it (it used to stop on the first tap, so a
+      // shopkeeper tapping to speak switched the mic off and the sentence was lost)
+      if (S.loop && Date.now() - (S.tapAt || 0) > 1500) {
+        S.tapAt = Date.now();
+        S.awake = ANSWER_WINDOW + 1; S.lastWake = Date.now(); keepSession(); showWake();
+        setMic("listening"); toast(t("wake_yes"));
+        return;
+      }
+      S.tapAt = 0; pauseLoop(); return stopListening();
+    }
+    S.tapAt = Date.now();
     if (S.always) {
       const first = !S.loop;
       S.loop = true; S.silent = 0; S.awake = ANSWER_WINDOW + 1; S.lastWake = Date.now();

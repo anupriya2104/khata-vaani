@@ -444,7 +444,10 @@ def health(request: Request) -> dict:
 @app.post("/api/utterance")
 def utterance(u: Utterance) -> dict:
     # conversation state is kept per shop, so two shops can never continue each other's entry
-    lang = u.lang if u.lang in dialog.SUPPORTED_LANGS else (reminders.current_shop().get("lang") or "hi")
+    # a Telugu / Kannada screen is passed through as it is: the dialog then replies in what was spoken (English or
+    # Hindi). Swapping it for the shop's saved language forced every reply into Hindi on the demo shop.
+    lang = u.lang if (u.lang in dialog.SUPPORTED_LANGS or u.lang in dialog.SCREEN_ONLY) \
+        else (reminders.current_shop().get("lang") or "hi")
     return dialog.handle(f"{ledger.shop_id()}:{u.session_id}", u.text, u.lang_hint, lang)
 
 
@@ -797,7 +800,7 @@ def set_prefs(body: ShopPrefs) -> dict:
 def day_close(lang: str = "hi") -> dict:
     """The closing summary for the button (the same numbers 'dukaan band' speaks)."""
     from . import closing
-    lang = lang if lang in closing.TEXT else "hi"
+    lang = lang if lang in closing.TEXT else ("en" if lang in ("te", "kn") else "hi")
     d = closing.day_summary()
     return {"summary": d, "text": closing.render_summary(d, lang), "self": closing.self_whatsapp(d, lang)}
 
@@ -957,7 +960,11 @@ def welcome(lang: str = "hi") -> dict:
            "en": "Hello! Tap the mic and speak, for example: 'Anup took 200 on credit' or 'Ramesh paid 500'.",
            "ta": "வணக்கம்! மைக்கை அழுத்தி பேசுங்க, உதா: 'லட்சுமி 200 கடன்' அல்லது 'ரமேஷ் 500 கொடுத்தார்'.",
            "mr": "नमस्कार! माइक दाबून बोला, जसे: 'अनुपला दोनशे रुपये उधार' किंवा 'रमेशने पाचशे दिले'.",
-           "bn": "নমস্কার! মাইক টিপে বলুন, যেমন: 'অনুপকে দুশো টাকা ধার' বা 'রমেশ পাঁচশো টাকা দিল'।"}
+           "bn": "নমস্কার! মাইক টিপে বলুন, যেমন: 'অনুপকে দুশো টাকা ধার' বা 'রমেশ পাঁচশো টাকা দিল'।",
+           # Telugu / Kannada (beta): the screen is in the language, the voice is English or Hindi for now
+           # (Hindi / Hinglish: the mic uses Chrome's Hindi recogniser, which mangles whole English sentences)
+           "te": "నమస్కారం! మైక్ నొక్కి హిందీ / హింగ్లిష్‌లో చెప్పండి, ఉదా: 'Anup ko 200 udhaar' లేదా 'Ramesh ne 500 diye'.",
+           "kn": "ನಮಸ್ಕಾರ! ಮೈಕ್ ಒತ್ತಿ ಹಿಂದಿ / ಹಿಂಗ್ಲಿಷ್‌ನಲ್ಲಿ ಹೇಳಿ, ಉದಾ: 'Anup ko 200 udhaar' ಅಥವಾ 'Ramesh ne 500 diye'."}
     text = msg.get(lang, msg["hi"])
     return {"text": text, "speak": text, "lang": lang if lang in msg else "hi"}
 

@@ -17,7 +17,7 @@ from . import billing, closing, dates, galla, guard, hisaab, ledger, limits, llm
 from . import lexicon as L
 from .nlu import Parsed, _only_command_words, parse
 from .numbers import parse_numbers, valid_phone
-from .replies import FALLBACK, TYPE_WORD, Money, describe_entry, item_part, join, money, qty_text, render
+from .replies import FALLBACK, SCREEN_ONLY, TYPE_WORD, Money, describe_entry, item_part, join, money, qty_text, render
 from .textnorm import normalize, phonetic_key
 from difflib import SequenceMatcher
 
@@ -30,6 +30,7 @@ RECENT_SECONDS = 600      # a follow-up without a name refers to the customer of
 class Session:
     id: str
     lang: str = "hi"
+    spoke: bool = False             # a full sentence has set the reply language (Telugu / Kannada screen)
     state: str = "idle"
     pending: dict | None = None
     asking: str | None = None
@@ -477,19 +478,42 @@ def handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str | 
     rest, named = L.strip_wake(heard)
     if named and not rest:                      # just the app's name: "जी, बोलिए" (never "आवाज़ साफ़ नहीं आई")
         sess = get_session(sid)
-        lang = reply_lang if reply_lang in SUPPORTED_LANGS else (sess.lang or "hi")
+        if reply_lang in SUPPORTED_LANGS:
+            lang = reply_lang
+        elif reply_lang in SCREEN_ONLY:                  # Telugu / Kannada screen: English unless Hindi was spoken
+            lang = sess.lang if sess.lang in ("en", "hi") and sess.spoke else "en"
+        else:
+            lang = sess.lang or "hi"
         out = _resp(sess, render("wake_yes", lang), parsed=None)
         out["state"], out["heard"] = sess.state, heard
         return out
-    out = _handle(sid, rest if named else heard, lang_hint, reply_lang)
+    spoken = L.strip_wake((text or "").strip())[0]      # as Chrome wrote it, for the reply language (te / kn)
+    out = _handle(sid, rest if named else heard, lang_hint, reply_lang, spoken=spoken)
     out["heard"] = rest if named else heard
     return out
 
 
-def _handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str | None = None) -> dict:
+EN_WORDS_IN_DEVANAGARI = frozenset(normalize(w) for w in ("यस", "येस", "एस", "नो", "ओके", "ओके।", "राइट", "करेक्ट", "कॉरेक्ट",
+                                                          "कैंसल", "डन", "नॉट", "यप", "थैंक्यू"))
+# On a Telugu / Kannada screen the mic is Chrome's Hindi recogniser, so English arrives in Hindi script:
+# "Ramesh took 50 on credit" -> "रमेश तोक 50 ऑन क्रेडिट". These words say "English was spoken"; the Hindi words
+# below say "Hindi was spoken". A sentence with English words and no Hindi word gets an English reply.
+EN_SENTENCE_IN_DEVANAGARI = EN_WORDS_IN_DEVANAGARI | frozenset(normalize(w) for w in (
+    "तोक", "टोक", "टुक", "टूक", "टेक", "टेकन", "ऑन", "ओन", "क्रेडिट", "केडिट", "क्रेडिड", "ग्रेड", "कैरेट", "पेड", "पैड",
+    "गेव", "रिटर्न्ड", "रिसीव्ड", "रिसीव", "बॉरोड", "प्लीज़", "प्लीज", "एंड", "ऐंड", "फ्रॉम", "हाउ", "मच", "ओज़", "ओस",
+    "ओव्स", "डज़", "सेंड", "रिमाइंडर", "लिमिट", "अराइव्ड", "डैमेज्ड", "सेल", "सोल्ड", "टुडे", "व्हाट", "हू"))
+HINDI_IN_DEVANAGARI = frozenset(normalize(w) for w in (
+    "को", "ने", "का", "की", "के", "से", "उधार", "उधर", "जमा", "दिए", "दिया", "दिये", "दी", "दे", "मिले", "मिला", "बाकी", "है",
+    "हैं", "था", "लिखो", "लिख", "कितना", "कितने", "हाँ", "हां", "नहीं", "और", "अब", "पर", "में", "वाला", "आए", "आये", "हो",
+    "गए", "बेचा", "खराब", "लाना", "क्या", "कौन", "करो", "कर", "दो", "रुपये", "रुपए", "सौ", "हज़ार", "हजार"))
+
+
+def _handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str | None = None,
+            spoken: str | None = None) -> dict:
     """reply_lang = the shop language picked in the app. When set, every reply is in that language,
     whatever language (or mix) the shopkeeper speaks. Without it, replies follow the detected language."""
     sess = get_session(sid)
+    raw = (spoken if spoken is not None else text or "").strip()
     text = L.fix_stt((text or "").strip())
     customers = ledger.list_customers()
     p = llm.enhance(parse(text, customers), customers)
@@ -499,6 +523,30 @@ def _handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str |
         lang = lang_hint
     if reply_lang in SUPPORTED_LANGS:
         lang = reply_lang
+    elif reply_lang in SCREEN_ONLY:
+        # Telugu / Kannada screen (beta): reply in what was spoken. Decided from the words themselves, not from
+        # the parser's guess (the LLM can tag "Ramesh took 50 on credit" as Hindi): Devanagari or Hinglish
+        # words -> Hindi, otherwise English; a short answer ("yes", "haan") keeps the language of the last turn
+        toks = set(normalize(text).split())
+        # a short Latin answer ("nahi", "haan", or a button's command) keeps the conversation's language
+        # English yes / no / ok as Chrome's Hindi recogniser writes them ("यस", "नो") are not Hindi either
+        english_in_deva = short and toks and toks <= EN_WORDS_IN_DEVANAGARI
+        # judged on what Chrome wrote, before the slip fixes turn "251 ग्रेड" into "251 उधार"
+        raw_toks = set(normalize(raw).split())
+        english_sentence = bool(raw_toks & EN_SENTENCE_IN_DEVANAGARI) and not (raw_toks & HINDI_IN_DEVANAGARI)
+        if re.search(r"[\u0B80-\u0BFF]", raw):          # Tamil typed or spoken: answer in Tamil
+            lang = "ta"
+        elif re.search(r"[\u0980-\u09FF]", raw):        # Bengali
+            lang = "bn"
+        elif (re.search(r"[\u0900-\u097F]", raw) and not english_in_deva and not english_sentence) \
+                or (not short and len(toks & L.HINGLISH_MARKERS) >= 2):
+            lang = "hi"
+        elif short and sess.spoke and sess.lang in ("en", "hi"):
+            lang = sess.lang
+        else:
+            lang = "en"
+        if not short:
+            sess.spoke = True
     sess.lang = lang
 
     if not text:
