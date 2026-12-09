@@ -410,3 +410,16 @@ html:lang(en) .lang-btn #langBtnText { font-size: 14px; }
 .pin-logo { background: none !important; overflow: hidden; }
 .pin-logo img { width: 100%; height: 100%; display: block; border-radius: 16px; }
 .brand-mark { box-shadow: 0 0 0 1.5px #f0a81c, 0 3px 8px -2px rgba(0,0,0,.45) !important; }
+
+/* ---------------------------------------------------------------- phone check 9 Dec (afternoon) */
+/* the app name in the top bar: room for the matras above the letters (they were cut off) */
+.top h1, .top-title { line-height: 1.35 !important; padding-top: 2px; overflow: visible; }
+.brand > div { overflow: visible; }
+/* कल क्या लाना है: the add row uses the full width again (old space for the floating mic removed) */
+body:not([data-tab="talk"]) .buy-add { padding-right: 0; }
+.buy-add { display: grid; grid-template-columns: 1fr 64px auto; gap: 8px; }
+.buy-add #buyQty { width: auto; text-align: center; }
+.set-dev #resetDemo { background: #fff; border-radius: 12px; margin-top: 6px; }
+.buy-add { grid-template-columns: minmax(0, 1fr) 60px auto; }
+.buy-add input { min-width: 0; width: 100%; }
+.buy-add .ghost { white-space: nowrap; padding: 0 14px; }

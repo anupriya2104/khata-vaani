@@ -72,6 +72,17 @@
   }
   // message previews: show a short link label instead of a long raw URL
   const prevMsg = (m) => esc(m).replace(/https?:\/\/\S+/g, "🔗");
+  // settings: the developer section (speech engine lines, JSON, demo reset) is hidden from shopkeepers.
+  // It opens with ?debug=1, or by tapping the "सेटिंग" title 5 times (for us before a demo).
+  (() => {
+    const show = () => { const d = $("#setDev"); if (d) d.hidden = false; };
+    if (new URLSearchParams(location.search).has("debug")) show();
+    let n = 0, tm;
+    $("#setTitle")?.addEventListener("click", () => {
+      clearTimeout(tm); tm = setTimeout(() => { n = 0; }, 1500);
+      if (++n >= 5) { n = 0; show(); toast("🛠"); }
+    });
+  })();
   // the round mic on the other tabs steps aside while a list scrolls, so it never sits on an amount
   let scrollT;
   window.addEventListener("scroll", () => {

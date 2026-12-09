@@ -246,7 +246,7 @@
 
 <dialog id="settingsSheet" class="sheet set-page">
   <form method="dialog" class="sheet-close"><button aria-label="Close">✕</button></form>
-  <h2 data-i18n="settings">सेटिंग</h2>
+  <h2 data-i18n="settings" id="setTitle">सेटिंग</h2>
   <div class="set-group">
     <button class="set-row set-link" id="settingsLang" type="button"><span class="set-ic">🌐</span><span class="set-txt" data-i18n="s_lang">भाषा बदलें</span><span class="set-go">›</span></button>
   </div>
@@ -278,10 +278,8 @@
     <button class="ghost wide" id="installBtn" hidden data-i18n="install_btn">होम स्क्रीन पर जोड़ें</button>
     <div class="sub" id="installNote"></div>
   </div>
-  <div class="set-group">
+  <details class="set-dev" id="setDev" hidden><summary data-i18n="set_dev">डेवलपर जानकारी</summary>
     <button class="set-row set-link set-danger" id="resetDemo" type="button"><span class="set-ic">↺</span><span class="set-txt" data-i18n="s_reset">डेमो डेटा रीसेट करें</span></button>
-  </div>
-  <details class="set-dev"><summary data-i18n="set_dev">डेवलपर जानकारी</summary>
     <label class="set-row"><span class="set-txt" data-i18n="s_json"></span><input type="checkbox" class="sw" id="showJson"></label>
     <div class="status" id="statusBox"></div>
   </details>
