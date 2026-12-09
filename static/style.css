@@ -626,3 +626,9 @@ body:not([data-tab="talk"]) .buy-add { padding-right: 70px; }
 /* the tip lets taps through to what is under it (mic, हाँ / ✕); only "Got it" takes a tap */
 .tip-pop { pointer-events: none; top: calc(78px + env(safe-area-inset-top)); bottom: auto; }   /* under the header, away from the mic */
 .tip-pop .tip-ok { pointer-events: auto; }
+
+/* end-of-day report preview (editable before it goes to WhatsApp) */
+.msg.report-msg { max-width: 100%; width: 100%; box-sizing: border-box; }
+.report-msg .report-h { font-weight: 700; margin-bottom: 6px; }
+.report-msg textarea.report-text { font-size: 14px; max-height: 60vh; }
+.report-msg .cust-actions { margin-top: 8px; }
