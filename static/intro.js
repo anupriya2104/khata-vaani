@@ -142,23 +142,15 @@
 
       let audio = null, blocked = false;
       const t0 = performance.now();
-      const hint = document.createElement("div");
-      hint.style.cssText = "position:absolute;left:0;right:0;bottom:calc(28px + env(safe-area-inset-bottom));text-align:center;font:500 14px Mukta,system-ui,sans-serif;color:#ffd98a;opacity:0;transition:opacity .3s";
-      hint.textContent = "🔊 आवाज़ के लिए छुएँ · Tap for sound";
       if (sound && speakOn() && !calm) {
         try {
           audio = new Audio("/static/intro.mp3"); audio.volume = 0.8; audio.preload = "auto";
           setTimeout(() => {
             if (gone) return;
-            audio.play().catch(() => { blocked = true; el.appendChild(hint); requestAnimationFrame(() => { hint.style.opacity = "1"; }); });
+            audio.play().catch(() => { blocked = true; });   // a browser tab without a tap yet: stays silent
           }, AUDIO_AT);
         } catch (_) { audio = null; }
       }
-      // tap while the tune is blocked: start it from where the animation is
-      const unblock = () => {
-        blocked = false; hint.style.opacity = "0";
-        try { audio.currentTime = Math.max(0, (performance.now() - t0 - AUDIO_AT) / 1000); audio.play().catch(() => {}); } catch (_) { /* */ }
-      };
       let gone = false;
       const end = () => {
         if (gone) return; gone = true;
@@ -170,7 +162,8 @@
         if (into === "app") { setTimeout(resolve, 460); return; }
         setTimeout(() => { anims.forEach((a) => a.cancel()); el.remove(); st.remove(); running = null; resolve(); }, 1050);
       };
-      el.addEventListener("pointerdown", () => { if (blocked && audio) unblock(); else end(); });
+      // a stray tap never cuts the intro short: taps count only once "खाता वाणी" has formed
+      el.addEventListener("pointerdown", () => { if (performance.now() - t0 >= (calm ? 0 : SETTLE)) end(); });
       setTimeout(end, calm ? 900 : END);
     });
     return running;
