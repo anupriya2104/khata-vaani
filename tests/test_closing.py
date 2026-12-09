@@ -97,7 +97,7 @@ def test_send_summary_to_own_whatsapp_and_new_sentence_after_offer():
     assert r["state"] == "confirm"
 
 
-@pytest.mark.parametrize("lang,word", [("en", "Today's hisaab"), ("ta", "இன்றைய கணக்கு"),
+@pytest.mark.parametrize("lang,word", [("en", "Today's accounts"), ("ta", "இன்றைய கணக்கு"),
                                        ("mr", "आजचा हिशोब"), ("bn", "আজকের হিসাব")])
 def test_summary_in_shop_language(lang, word):
     r = talk("dukaan band", lang=lang)
@@ -116,7 +116,7 @@ def test_day_close_api_is_per_shop():
     b = client()
     assert sign_up(b, "9876500055").status_code == 200
     d = b.get("/api/day-close?lang=en").json()
-    assert d["summary"]["customers_owing"] == 0 and d["summary"]["overdue"] == [] and "Today's hisaab" in d["text"]
+    assert d["summary"]["customers_owing"] == 0 and d["summary"]["overdue"] == [] and "Today's accounts" in d["text"]
     assert "phone=919876500055" in d["self"]["whatsapp_url"]   # a real shop's summary goes to its own number
 
 

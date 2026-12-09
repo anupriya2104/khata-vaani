@@ -77,7 +77,7 @@ def turn_on(cid: int, base: str) -> dict:
 # ------------------------------------------------------------------ receipts
 RECEIPT = {
     "hi": "नमस्ते {name} जी 🙏\n{shop}\n{date}: {what}\nअब {bal_line}\n\nपूरा हिसाब देखें, सही/गलत बताएं:\n{link}",
-    "en": "Namaste {name} ji 🙏\n{shop}\n{date}: {what}\nNow {bal_line}\n\nSee your full hisaab and mark it right or wrong:\n{link}",
+    "en": "Hello {name} 🙏\n{shop}\n{date}: {what}\nNow {bal_line}\n\nSee your full account and mark it right or wrong:\n{link}",
     "ta": "வணக்கம் {name} 🙏\n{shop}\n{date}: {what}\nஇப்போது {bal_line}\n\nமுழு கணக்கைப் பாருங்கள், சரி/தவறு சொல்லுங்கள்:\n{link}",
     "mr": "नमस्कार {name} 🙏\n{shop}\n{date}: {what}\nआता {bal_line}\n\nपूर्ण हिशोब पहा, बरोबर/चूक सांगा:\n{link}",
     "bn": "নমস্কার {name} 🙏\n{shop}\n{date}: {what}\nএখন {bal_line}\n\nপুরো হিসাব দেখুন, ঠিক/ভুল জানান:\n{link}",

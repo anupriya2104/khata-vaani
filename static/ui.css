@@ -423,3 +423,12 @@ body:not([data-tab="talk"]) .buy-add { padding-right: 0; }
 .buy-add { grid-template-columns: minmax(0, 1fr) 60px auto; }
 .buy-add input { min-width: 0; width: 100%; }
 .buy-add .ghost { white-space: nowrap; padding: 0 14px; }
+
+/* "Ramesh ko hisaab link bhejo": the send button glows until it is tapped */
+.pulse-now { animation: btn-glow 1.2s ease-out 4; border-color: var(--gold, #f0a81c) !important; }
+@keyframes btn-glow { 0% { box-shadow: 0 0 0 0 rgba(240,168,28,.7); } 100% { box-shadow: 0 0 0 16px rgba(240,168,28,0); } }
+
+/* long button words ("QR से पैसे माँगें", "QR ने पैसे मागा") wrap to two lines instead of being cut */
+.remind-card .btns > *, .cust-actions > * { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.2;
+  display: inline-flex; align-items: center; justify-content: center; text-align: center; padding-left: 8px; padding-right: 8px; }
+.remind-card .btns { align-items: stretch; }

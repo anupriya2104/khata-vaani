@@ -27,15 +27,63 @@
     const ul = uiLang();
     let v = (I18N[ul] || {})[k] ?? ((ul === "ta" || ul === "bn" || ul === "te" || ul === "kn") ? I18N.en[k] : undefined) ?? I18N.hi[k] ?? k;
     if (vars) for (const [a, b] of Object.entries(vars)) v = v.replace("{" + a + "}", b);
+    // Marathi joins the ending to a name: "सुनीता ला" -> "सुनीताला"
+    if (ul === "mr" && vars) v = v.replace(/([\u0900-\u094F]) (ला|ना|चे|ची|चा|च्या|कडून|कडे|ने)(?=[\s,.?!।]|$)/g, "$1$2");
     return v;
   };
   const typeLabel = (type) => t("type_" + (type || "unknown"));
+
+  // ---------------------------------------------------------------- names in Roman letters on the English screen
+  // A customer typed in Hindi ("सुनीता") reads "Sunita" when the app is in English. Messages to customers (text
+  // boxes) and the language cards keep their own script.
+  const DV = {
+    v: { "अ": "a", "आ": "a", "इ": "i", "ई": "i", "उ": "u", "ऊ": "u", "ऋ": "ri", "ए": "e", "ऐ": "ai", "ओ": "o", "औ": "au", "ऑ": "o" },
+    m: { "ा": "a", "ि": "i", "ी": "i", "ु": "u", "ू": "u", "ृ": "ri", "े": "e", "ै": "ai", "ो": "o", "ौ": "au", "ॉ": "o", "ॅ": "e" },
+    c: { "क": "k", "ख": "kh", "ग": "g", "घ": "gh", "ङ": "n", "च": "ch", "छ": "chh", "ज": "j", "झ": "jh", "ञ": "n", "ट": "t",
+      "ठ": "th", "ड": "d", "ढ": "dh", "ण": "n", "त": "t", "थ": "th", "द": "d", "ध": "dh", "न": "n", "प": "p", "फ": "ph",
+      "ब": "b", "भ": "bh", "म": "m", "य": "y", "र": "r", "ल": "l", "व": "v", "श": "sh", "ष": "sh", "स": "s", "ह": "h", "ळ": "l",
+      "क़": "q", "ख़": "kh", "ग़": "g", "ज़": "z", "ड़": "d", "ढ़": "rh", "फ़": "f" },
+  };
+  function latinWord(w) {
+    let out = "", inh = false;
+    for (const ch of w.normalize("NFC")) {
+      if (DV.c[ch]) { out += DV.c[ch] + "a"; inh = true; }
+      else if (DV.m[ch] !== undefined) { if (inh) out = out.slice(0, -1); out += DV.m[ch]; inh = false; }
+      else if (ch === "्") { if (inh) out = out.slice(0, -1); inh = false; }
+      else if (DV.v[ch]) { out += DV.v[ch]; inh = false; }
+      else if (ch === "ं" || ch === "ँ") { out += "n"; inh = false; }
+      else if (ch === "ः") { out += "h"; inh = false; }
+      else if (ch === "़") { /* nukta */ }
+      else { out += ch; inh = false; }
+    }
+    if (inh && out.length > 1) out = out.slice(0, -1);    // Hindi drops the last "a": सुनीता -> Sunita, रमेश -> Ramesh
+    return out.charAt(0).toUpperCase() + out.slice(1);
+  }
+  const latin = (s) => String(s).replace(/[\u0900-\u0963\u0966-\u097F]+/g, latinWord);
+  const KEEP_SCRIPT = "textarea, input, [contenteditable], #langSheet, .lang-card, .msgprev, #voiceChip, script, style";
+  function latinTree(root) {
+    if (uiLang() !== "en" || !root) return;
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const todo = [];
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      if (/[\u0900-\u0963\u0966-\u097F]/.test(n.nodeValue) && !(n.parentElement && n.parentElement.closest(KEEP_SCRIPT))) todo.push(n);
+    }
+    todo.forEach((n) => { const v = latin(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; });
+  }
+  new MutationObserver((muts) => {
+    if (uiLang() !== "en") return;
+    for (const m of muts) {
+      if (m.type === "characterData") latinTree(m.target.parentElement);
+      else m.addedNodes.forEach((n) => latinTree(n.nodeType === 3 ? n.parentElement : n));
+    }
+  }).observe(document.body, { childList: true, subtree: true, characterData: true });
   const catLabel = (c) => { const v = t("cat_" + c); return v === "cat_" + c ? c : v; };
   // promise dates: "15 Dec, Tue" in the shop's language
   const fmtDate = (iso) => {
     try {
       const L = (window.BK_LANGS || []).find((x) => x.code === S.lang);
-      return new Date(iso + "T00:00:00").toLocaleDateString((L && L.bcp) || "en-IN", { day: "numeric", month: "long", weekday: "short" });
+      // "-u-nu-latn": plain digits (11), as on every other number in the app, not Marathi / Bengali ones (११)
+      return new Date(iso + "T00:00:00").toLocaleDateString(((L && L.bcp) || "en-IN") + "-u-nu-latn", { day: "numeric", month: "long", weekday: "short" });
     } catch { return iso; }
   };
   const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
@@ -66,7 +114,7 @@
     const sameDay = d.toDateString() === today.toDateString();
     // the app's own language for dates ("4 December" / "4 డిసెంబర్"), not the mic's: Telugu / Kannada listen with
     // the Hindi recogniser but must not show Hindi dates
-    const loc = (S.lang || "hi") + "-IN";
+    const loc = (S.lang || "hi") + "-IN-u-nu-latn";
     return sameDay ? d.toLocaleTimeString(loc, { hour: "numeric", minute: "2-digit" })
       : d.toLocaleDateString(loc, { day: "numeric", month: "long" });
   }
@@ -162,6 +210,8 @@
   function scrollBottom() {
     if (!$("#tab-talk").classList.contains("active")) return;
     requestAnimationFrame(() => {
+      // "सबको याद दिलाओ" opens the reminders right after the reply: that page starts at its top, not its bottom
+      if (!$("#tab-talk").classList.contains("active")) return;
       // while the home screen (big "दबाइए और बोलिए") is showing, stay at the top: the greeting behind it is hidden
       const hero = $("#hero");
       if (hero && getComputedStyle(hero).display !== "none") return window.scrollTo({ top: 0 });
@@ -325,7 +375,7 @@
     }
     const now = new Date();
     $("#card").innerHTML = `<div class="receipt bill">
-      <header><span class="who">🧾 ${t("bill")}${cust ? " · " + esc(cust) : ""}</span><span class="pill bill">${p.lines.length} ${t("items")}</span></header>
+      <header><span class="who">🧾 ${t("bill")}${cust ? " · " + esc(cust) : ""}</span><span class="pill bill">${p.lines.length} ${p.lines.length === 1 && uiLang() === "en" ? "item" : t("items")}</span></header>
       <div class="body"><div class="bill-meta">${esc($("#shop").textContent)} · ${now.toLocaleDateString("en-IN")} ${now.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</div>
         ${p.lines.length ? `<table class="bill-lines">${lineRows(p.lines)}</table>` : `<div class="asking">${t("bill_empty_hint")}</div>`}
         <div class="bill-total"><span>${t("total")}</span><b>${inr(p.total)}</b></div>
@@ -690,6 +740,7 @@
     if (!a) return;
     if (a.type === "open_form") openForm(a.prefill);
     else if (a.type === "reminder") openCustomer(a.customer_id, true);
+    else if (a.type === "hisaab_link") openCustomer(a.customer_id, true, "hisaab");
     else if (a.type === "show_tab" && a.tab === "remind") showTab("remind");
     else if (a.type === "show_customer") flash("#totalDue");
     else if (a.type === "bill_saved") addReceipt(a.bill);
@@ -910,6 +961,16 @@
     setMic(S.listening ? "listening" : "idle");
     renderEngine();
     renderVoiceChip();
+    // what is already on screen is drawn again in the new language at once, without waiting for the server
+    if (S.sum) renderSummary();
+    if (S.rems) renderReminders(S.rems);
+    latinTree(document.body);
+    if (S.sum && S.customers) renderCustomers(S.customers);
+    if (document.body.dataset.tab) {
+      const nav = document.body.dataset.tab === "remind" ? "khata" : document.body.dataset.tab;
+      const lbl = document.querySelector(`.tab-btn[data-tab="${nav}"] .nav-lbl`);
+      $("#topTitle").textContent = document.body.dataset.tab === "remind" ? t("h_remind") : lbl ? lbl.textContent : "";
+    }
   }
   function openLangPicker(firstRun) {
     $("#langGrid").innerHTML = LANGS.map((L) => `<button class="lang-card ${L.code === S.lang ? "selected" : ""}"
@@ -941,6 +1002,12 @@
     // stops it, so the first sentence in the new language was lost. Half-heard words are dropped as well.
     pauseLoop(); stopListening(); stopSpeaking();
     S.heard = ""; S.awake = 0;
+    if (changed) {
+      // a question left open in the old language ("Ramesh को WhatsApp पर रसीद भेजें?") would stay on the English
+      // screen: the new language starts a fresh talk, with no half-done entry carried over
+      S.sid = rid(); store.set("bk_sid", S.sid);
+      renderCard(null);
+    }
     applyI18n();
     refreshAll();
     if (!changed && $("#chat").children.length) return;
@@ -1146,25 +1213,37 @@
   // ---------------------------------------------------------------- data views
   async function refreshAll(flashIt) {
     try {
-      const [sum, custs, rems, ents, prods, bills, qs] = await Promise.all([api("/api/summary"), api("/api/customers"),
+      // one slow or failed call (a sleeping server) must not leave every screen old: each part is drawn on its own
+      const got = await Promise.allSettled([api("/api/summary"), api("/api/customers"),
         api("/api/reminders"), api("/api/entries?limit=80"), api("/api/products"), api("/api/bills?today=true"),
         api("/api/questions")]);
-      renderQuestions(qs);
+      const [sum, custs, rems, ents, prods, bills, qs] = got.map((g) => (g.status === "fulfilled" ? g.value : null));
+      if (!sum) throw (got[0].reason || new Error("summary"));
+      if (qs) renderQuestions(qs);
       api("/api/galla").then(renderGalla).catch(() => {});
       loadBuy();
       loadSuppliers();
       api("/api/closings?limit=14").then((r) => renderClosings(r.closings)).catch(() => {});
-      S.customers = custs;
-      $("#totalDue").textContent = inr(sum.total_outstanding);
-      $("#owingCount").textContent = `${sum.customers_owing} ${t("customers_n")}`;
-      $("#todayGiven").textContent = inr(sum.today_given);
-      $("#todayRecv").textContent = inr(sum.today_received);
+      S.sum = sum;
+      renderSummary();
       if (flashIt) flash(".summary");
-      $("#todaySales").textContent = inr(sum.sales ? sum.sales.total : sum.today_sales);
-      S.sales = sum.sales; S.products = prods;
-      renderCustomers(custs); renderReminders(rems); renderEntries(ents);
-      renderProducts(); renderBills(bills); renderSales(sum.sales);
+      S.sales = sum.sales;
+      if (prods) S.products = prods;
+      if (custs) { S.customers = custs; renderCustomers(custs); }
+      if (rems) { S.rems = rems; renderReminders(rems); }
+      if (ents) renderEntries(ents);
+      if (prods) renderProducts();
+      if (bills) renderBills(bills);
+      renderSales(sum.sales);
     } catch (e) { toast(t("load_err") + " " + e.message); }
+  }
+  function renderSummary() {
+    const sum = S.sum;
+    $("#totalDue").textContent = inr(sum.total_outstanding);
+    $("#owingCount").textContent = `${sum.customers_owing} ${t("customers_n")}`;
+    $("#todayGiven").textContent = inr(sum.today_given);
+    $("#todayRecv").textContent = inr(sum.today_received);
+    $("#todaySales").textContent = inr(sum.sales ? sum.sales.total : sum.today_sales);
   }
   function flash(sel) { const el = $(sel); if (!el) return; el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash"); }
   function markHTML(m) {
@@ -1825,7 +1904,7 @@
       ${past ? `<div class="vpast-list">${past}</div>` : ""}
     </div>`;
   }
-  async function openCustomer(cid, reminderFirst) {
+  async function openCustomer(cid, reminderFirst, focus) {
     try {
       const d = await api(`/api/customers/${cid}`);
       const c = d.customer, r = d.reminder;
@@ -1920,8 +1999,12 @@
       });
       const dlg = $("#custSheet");
       if (!dlg.open) dlg.showModal();
-      if (reminderFirst) dlg.querySelector(".wa")?.focus();
-      tip("hisaab");
+      if (focus === "hisaab") {
+        // "Ramesh ko hisaab link bhejo": the link's button is brought into view and glows; one tap sends it
+        const hb = $("#hShare") || $("#hOn");
+        if (hb) { hb.scrollIntoView({ block: "center", behavior: "smooth" }); hb.classList.add("pulse-now"); hb.focus({ preventScroll: true }); }
+      } else if (reminderFirst) dlg.querySelector(".wa")?.focus();
+      if (focus !== "hisaab") tip("hisaab");
     } catch (e) { toast(e.message); }
   }
 

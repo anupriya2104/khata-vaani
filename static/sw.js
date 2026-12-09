@@ -1,7 +1,7 @@
 /* Khata Vaani service worker: makes the app installable and opens it fast.
    Ledger data is never cached here: every /api/ call goes to the server, so balances are always live.
    Code and styles: network first, cached copy when offline. Icons: cache first. Pages: network first, last copy offline. */
-const VERSION = "kv-2026-12-09-logo";
+const VERSION = "kv-2026-12-10-video3";
 const SHELL = ["/static/icons/icon-192.png", "/static/icons/icon-512.png", "/static/icons/mic-96.png", "/static/icons/logo-128.png", "/manifest.webmanifest"];
 const NEVER = ["/api/", "/h/", "/pay/", "/sw.js"];
 const OFFLINE = `<!doctype html><html lang="hi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

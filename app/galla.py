@@ -214,7 +214,7 @@ TEXT = {
                match="Drawer matches ✓ Should be {amt}, and it is {amt}.",
                short="Should be {exp}, the drawer has {cnt} — {d} short.",
                extra="Should be {exp}, the drawer has {cnt} — {d} extra.",
-               expect="The drawer should have {exp} now.", parts="(morning {o} + cash sales {s} + udhaar paid in cash {r} − cash expenses {x})",
+               expect="The drawer should have {exp} now.", parts="(morning {o} + cash sales {s} + credit paid back in cash {r} − cash expenses {x})",
                hint=" Any expense not written down? Say e.g. 'tea expense 150'. Money that came by UPI is not in the drawer.",
                exp_confirm="Expense: {cat}{note}, {amt} ({method}). Save it?",
                exp_saved="Expense saved: {cat} {amt}. Total spent today {total}.",
@@ -262,15 +262,15 @@ TEXT = {
 }
 CAT_NAME = {
     "hi": {"bijli": "बिजली", "kiraya": "किराया", "chai-nashta": "चाय-नाश्ता", "tankhwah": "तनख्वाह", "aana-jaana": "आना-जाना",
-           "paani": "पानी", "safai": "सफ़ाई", "phone": "फ़ोन", "kharcha": "खर्चा"},
+           "paani": "पानी", "safai": "सफ़ाई", "phone": "फ़ोन", "kharcha": "अन्य"},
     "mr": {"bijli": "वीज", "kiraya": "भाडे", "chai-nashta": "चहा-नाश्ता", "tankhwah": "पगार", "aana-jaana": "प्रवास",
-           "paani": "पाणी", "safai": "साफसफाई", "phone": "फोन", "kharcha": "खर्च"},
+           "paani": "पाणी", "safai": "साफसफाई", "phone": "फोन", "kharcha": "इतर"},
     "ta": {"bijli": "மின்சாரம்", "kiraya": "வாடகை", "chai-nashta": "டீ-சிற்றுண்டி", "tankhwah": "சம்பளம்",
-           "aana-jaana": "போக்குவரத்து", "paani": "தண்ணீர்", "safai": "சுத்தம்", "phone": "போன்", "kharcha": "செலவு"},
+           "aana-jaana": "போக்குவரத்து", "paani": "தண்ணீர்", "safai": "சுத்தம்", "phone": "போன்", "kharcha": "மற்றவை"},
     "bn": {"bijli": "বিদ্যুৎ", "kiraya": "ভাড়া", "chai-nashta": "চা-জলখাবার", "tankhwah": "বেতন", "aana-jaana": "যাতায়াত",
-           "paani": "জল", "safai": "পরিষ্কার", "phone": "ফোন", "kharcha": "খরচ"},
+           "paani": "জল", "safai": "পরিষ্কার", "phone": "ফোন", "kharcha": "অন্যান্য"},
     "en": {"bijli": "electricity", "kiraya": "rent", "chai-nashta": "tea and snacks", "tankhwah": "salary",
-           "aana-jaana": "transport", "paani": "water", "safai": "cleaning", "phone": "phone", "kharcha": "expense"},
+           "aana-jaana": "transport", "paani": "water", "safai": "cleaning", "phone": "phone", "kharcha": "other"},
 }
 
 
