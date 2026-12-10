@@ -612,7 +612,7 @@ body:not([data-tab="talk"]) .dock:has(.mic.looping) .mic-hint {
 .voice-chip .on { color: var(--ink, #2b1d0e); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 /* the recogniser switch sits with the mic: on the talk tab only (merged with the bottom-nav layout) */
 body:not([data-tab="talk"]) .voice-chip { display: none; }
-.dock .voice-chip { margin: 0 auto 6px; }
+.dock .voice-chip { margin: 0 auto 6px; position: relative; z-index: 2; background: var(--card, #fff); }
 
 /* the reminder message is editable: looks like the old preview, but a text box */
 textarea.msg-edit { display: block; width: 100%; box-sizing: border-box; border: 1px solid rgba(29,107,58,.25); font: inherit;
