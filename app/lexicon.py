@@ -365,7 +365,7 @@ YES_WORDS = YES_WORDS | _n(["यस", "येस", "एस", "यस्", "य�
 NO_WORDS = NO_WORDS | _n(["नो", "नॉट", "रॉन्ग", "रोंग"])
 CANCEL_WORDS = CANCEL_WORDS | _n(["कैंसल", "कैन्सिल"])
 GIVEN_WORDS = GIVEN_WORDS | _n(["क्रेडिट", "टुक", "टूक", "तोक", "टोक", "टेक", "टेकन", "बॉरोड"])
-RECEIVED_VERBS = RECEIVED_VERBS | _n(["पेड", "पैड", "गेव", "रिटर्न्ड", "रिसीव्ड"])
+RECEIVED_VERBS = RECEIVED_VERBS | _n(["पेड", "पैड", "गेव", "रिटर्न्ड", "रिसीव्ड", "sent", "transferred", "gpayed", "gpay"])
 YES_PHRASES = ("go ahead", "save it", "write it", "हाँ लिख दो", "लिख दो", "likh do", "सेव कर दो", "सेव करो",
                "save karo", "লিখে দাও", "சரி எழுது")
 # "the one I just wrote": with a remove word, it means undo the last entry
@@ -376,7 +376,9 @@ WRONG_WORDS = WRONG_WORDS | _n(["चूक", "चुकीचा", "चुकी
 QUERY_WORDS = QUERY_WORDS | _n(["किती", "কত", "কতো"])
 TOTAL_WORDS = TOTAL_WORDS | _n(["एकूण", "सगळे", "सगळ्यांचे", "सर्व", "মোট", "সব", "সবার", "আজ"])
 BALANCE_WORDS = BALANCE_WORDS | _n(["थकबाकी", "येणे", "বাকি", "পাওনা"])
-REMIND_WORDS = REMIND_WORDS | _n(["आठवण", "মনে", "রিমাইন্ডার", "তাগাদা"])
+REMIND_WORDS = REMIND_WORDS | _n(["आठवण", "মনে", "রিমাইন্ডার", "তাগাদা", "reminders", "reminding", "आठवणी"])
+# "remind everyone", "send reminders to all": everybody who owes, never a customer named "Everyone"
+TOTAL_WORDS = TOTAL_WORDS | _n(["everyone", "everybody", "all", "customers", "सबको", "सगळ्यांना", "सर्वांना"])
 FULL_WORDS = FULL_WORDS | _n(["पूर्ण", "सगळे", "পুরো", "সব"])
 CLEAR_WORDS = CLEAR_WORDS | _n(["हिशोब", "চুকতা", "হিসাব", "পরিষ্কার"])
 for _v, _ws in {1: ["पहिला", "पहिली", "প্রথম"], 2: ["दुसरा", "दुसरी", "দ্বিতীয়"], 3: ["तिसरा", "तिसरी", "তৃতীয়"]}.items():
@@ -408,6 +410,9 @@ FILLER = FILLER | _n(["हद", "हद्द", "गई", "गयी", "या�
 # "all / everything": part of "सब सही", "सगळं बरोबर", "all correct", never a customer's name
 FILLER = FILLER | _n(["सगळं", "सगळ", "सगळा", "सगळी", "सगळ्या", "sagla", "sagle", "सारे", "सारा", "saare", "saara",
                       "everything", "every", "all", "সবই", "সবকিছু", "எல்லாமே", "ellame", "எல்லா"])
+# "send reminders", "Ramesh ko hisaab bhejo", "रमेशला पाठवा": the verb, never a customer's name
+FILLER = FILLER | _n(["send", "sending", "bhejo", "bhej", "bhejna", "भेजो", "भेज", "भेजना", "भेजिए", "पाठवा", "पाठव",
+                      "पाठवून", "পাঠাও", "পাঠান"])
 
 
 # "Ramesh च्या खात्यावर 2 maggi", "Ramesh கணக்கில்", "Ramesh-এর খাতায়": on the customer's khata (like Hindi
@@ -481,6 +486,29 @@ STT_RULES = [
     # "मैगी आठ पैकेट" heard as "आर्ट" / "art": next to a count word or an amount it is आठ (eight)
     (re.compile(_B + r"(?:आर्ट|आर्ट्स|art|arth)(?= (?:पैकेट|पैकेट्स|पेकेट|पीस|किलो|kilo|kg|लीटर|डिब्बा|डिब्बे|बोतल|"
                 r"packet|packets|piece|pieces|सौ|हज़ार|हजार|रुपये|रुपए|का|के|की|को)" + _E + ")", re.I), "आठ"),
+    # ---- English, as Chrome's en-IN recogniser writes it in a shop
+    # "send Ramesh his hisabling": hisaab link run together
+    (re.compile(r"\b(?:hisaab|hisab|hisa|his ab)\s?(?:ling|link|lynk|lin)s?\b", re.I), "hisaab link"),
+    # "ped Sharma 500": paid, in front of a name and an amount
+    (re.compile(r"(^|\s)(?:ped|pade|payed)(?= \S+ (?:rs\.? |rupees |₹)?\d)", re.I), r"\1paid"),
+    # "soul to Maggi and one milk": sold two
+    (re.compile(r"\b(?:soul|sole|sold|sol) (?:to|too)\b(?= (?:maggi|milk|tea|sugar|rice|atta|oil|soap|biscuits?|bread|"
+                r"eggs?|dal|salt|parle|amul|packets?)\b)", re.I), "sold two"),
+    # "12th packet Maggi arrived": a count, not an ordinal, in front of a pack word
+    (re.compile(r"\b(\d+)(?:st|nd|rd|th) (?=(?:packets?|packs?|pieces?|kg|kilo|kilos|litres?|liters?|boxes?|bottles?)\b)",
+                re.I), r"\1 "),
+    # "opening test 2000": opening cash
+    (re.compile(r"\bopening (?:test|cast|catch|kesh|kash)\b", re.I), "opening cash"),
+    # "cash in Raw is 1950", "casan Roar is 1950": cash in (the) drawer
+    (re.compile(r"\b(?:cash in|casan|cashing|cash and|kashin|cash on) (?:the )?(?:raw|roar|draw|drawers?|drover|dror|"
+                r"rower|drawer's)\b", re.I), "cash in drawer"),
+    # "spent Rs 20 on tea", "spend rupees 20": the shop's own expense
+    (re.compile(r"\b(?:spent|spend|spending)\s+(?:(?:rs\.?|rupees|rupee|₹)\s*)?(\d[\d,]*)\b", re.I), r"expense \1"),
+    # "अनूप ने सौ दिए" heard as "अनूप ने सॉरी": सौ दी run together
+    (re.compile(r"(ने|नी) (?:सॉरी|सोरी|सौरी|सारी)(?=[\s।.,!?]|$)"), r"\1 सौ दिए"),
+    # ---- Marathi
+    # "सुनीताला तीस उधार" heard as "सुनीता लाती सुधार" / "सुनीताला ती सुधार"
+    (re.compile(r"ला ?ती सुधार"), "ला तीस उधार"),
 ]
 
 

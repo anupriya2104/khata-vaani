@@ -489,7 +489,8 @@ def classify(text: str, has_known_customer: bool, has_amount: bool, products: li
     if has_known_customer or s & L.REMOVE_WORDS or s & L.UNDO_WORDS:
         return None
     # "kaat" (cut) is damage only next to goods: "50 kaat do" is a deduction
-    if s & DAMAGE_WORDS and not has_amount_word(s) and (named or (any(t.isdigit() for t in toks)
+    # a count said in words counts too: "two packet got damaged"
+    if s & DAMAGE_WORDS and not has_amount_word(s) and (named or ((any(t.isdigit() for t in toks) or parse_numbers(toks))
                                                               and s & (DAMAGE_WORDS - CUT_WORDS))):
         return "stock_damage"          # also for goods not in the catalogue: the reply says so
     if named and s & STOCK_IN_WORDS and not (s & LEFT_WORDS - {"baaki", "बाकी"}):

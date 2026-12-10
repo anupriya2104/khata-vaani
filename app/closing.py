@@ -159,8 +159,8 @@ TEXT = {
                sales="बिक्री {t}: नकद {c}, UPI {u}, उधार {d}।", total="कुल बाकी {t}, {n} ग्राहकों पर।",
                overdue="सबसे पुराना बाकी: {list}।", od="{name} {bal} ({days} दिन)", low="कम स्टॉक: {list}।",
                q="{n} ग्राहक सवाल बाकी हैं।", ask="सब ठीक है तो 'ओके' बोलिए — दुकान बंद हो जाएगी।", ask_remind=" कल के लिए 'याद दिलाओ' बोलिए तो इन {n} के रिमाइंडर तैयार कर दूँ।", quiet="आज कोई एंट्री नहीं हुई।"),
-    "en": dict(exp="Expenses {t}.", gexp="The drawer should have {e}.", gok="Counted {c}: matches ✓.", gshort="Counted {c}: {d} short.", gextra="Counted {c}: {d} extra.", head="Today's hisaab ({date}):", ent="{n} entries.", money="Udhaar given {g}, received {r}.",
-               sales="Sales {t}: cash {c}, UPI {u}, udhaar {d}.", total="Total due {t} from {n} customers.",
+    "en": dict(exp="Expenses {t}.", gexp="The drawer should have {e}.", gok="Counted {c}: matches ✓.", gshort="Counted {c}: {d} short.", gextra="Counted {c}: {d} extra.", head="Today's accounts ({date}):", ent="{n} entries.", money="Credit given {g}, received {r}.",
+               sales="Sales {t}: cash {c}, UPI {u}, credit {d}.", total="Total due {t} from {n} customers.",
                overdue="Owing longest: {list}.", od="{name} {bal} ({days} days)", low="Running low: {list}.",
                q="{n} customer questions are open.", ask="If all is fine, say 'okay' and the shop closes.", ask_remind=" Say 'remind' to prepare reminders for these {n} for tomorrow.",
                quiet="No entries today."),
@@ -279,7 +279,7 @@ def render_summary(d: dict, lang: str, speak: bool = False) -> str:
 
 HEADLINE = {
     "hi": "आज: बिक्री {s}, उधार वसूली {c}, खर्च {e}। पूरा हिसाब और स्टॉक नीचे कार्ड में है।",
-    "en": "Today: sales {s}, udhaar collected {c}, expenses {e}. The full hisaab and stock are in the card below.",
+    "en": "Today: sales {s}, credit collected {c}, expenses {e}. The full accounts and stock are in the card below.",
     "mr": "आज: विक्री {s}, उधार वसुली {c}, खर्च {e}. पूर्ण हिशोब आणि स्टॉक खाली कार्डमध्ये आहे.",
     "ta": "இன்று: விற்பனை {s}, கடன் வசூல் {c}, செலவு {e}. முழு கணக்கும் சரக்கும் கீழே உள்ள அட்டையில்.",
     "bn": "আজ: বিক্রি {s}, ধার আদায় {c}, খরচ {e}। পুরো হিসাব আর স্টক নিচের কার্ডে।",

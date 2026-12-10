@@ -667,6 +667,9 @@ def _idle(sess: Session, p: Parsed, text: str, lang: str, customers: list[dict])
     ph = _phone_add(sess, p, text, lang, customers)
     if ph is not None:
         return ph
+    _w = set(normalize(text).split())
+    if p.customer and p.amount is None and (_w & LINK_WORDS or (_w & SEND_WORDS and _w & (closing.HISAAB_WORDS | ACCOUNT_WORDS))):
+        return _hisaab_link(sess, p, lang, customers)      # "Ramesh ko hisaab (link) bhejo", "send Ramesh his account"
     if p.customer and p.amount is None and p.intent != "entry" and set(normalize(text).split()) & closing.HISAAB_WORDS:
         return _query(sess, p, lang, customers)            # "Anup ka hisaab"
     if p.intent == "entry":
@@ -753,6 +756,23 @@ def _query(sess: Session, p: Parsed, lang: str, customers: list[dict]) -> dict:
     return _resp(sess, render("query_total", lang, total=Money(s["total_outstanding"]), n=s["customers_owing"],
                               top=top["label"], topbal=Money(top["balance"]), g=Money(s["today_given"]),
                               r=Money(s["today_received"])), {"type": "show_tab", "tab": "khata"}, parsed=p)
+
+
+# "hisaab link", "हिसाब लिंक", "हिशोब लिंक": the customer's own page, sent from their screen
+LINK_WORDS = frozenset(normalize(w) for w in ["link", "links", "लिंक", "লিংক", "লিঙ্ক", "லிங்க்", "லிங்கு", "లింక్"])
+SEND_WORDS = frozenset(normalize(w) for w in ["send", "share", "bhejo", "bhej", "भेजो", "भेज", "भेजिए", "भेजना", "पाठवा",
+                                               "पाठव", "পাঠাও", "পাঠান", "அனுப்பு", "அனுப்புங்க"])
+ACCOUNT_WORDS = frozenset(normalize(w) for w in ["account", "statement", "khata", "खाता"])
+
+
+def _hisaab_link(sess: Session, p: Parsed, lang: str, customers: list[dict]) -> dict:
+    """Opens the customer's page with the "send hisaab link" button ready: WhatsApp opens only from a tap."""
+    kind, val = _resolve(p, customers)
+    if kind == "new":
+        return _resp(sess, render("not_found", lang, name=p.customer), parsed=p)
+    c = val if kind == "ok" else val[0]
+    return _resp(sess, render("hisaab_link_ready", lang, name=c["label"]),
+                 {"type": "hisaab_link", "customer_id": c["id"]}, parsed=p)
 
 
 def _remind(sess: Session, p: Parsed, lang: str, customers: list[dict]) -> dict:
@@ -1201,10 +1221,21 @@ def _shop_idle(sess: Session, p: Parsed, text: str, lang: str, customers: list[d
 
 
 # ----------------------------------------------------------------- damaged / expired goods
+_HAPPENED = frozenset(normalize(w) for w in ["got", "get", "gets", "became", "went", "is", "are", "was", "were", "have",
+                                              "has", "been", "ho", "हो", "gaye", "gaya", "gayi", "gae", "गए", "गये", "गया",
+                                              "गई", "गयी", "hai", "है", "हैं", "झाले", "झाली", "झाला", "गेले", "गेली",
+                                              "गेला", "packet", "packets", "पैकेट", "पाकीट"])
 def _stock_damage(sess, p, text, lang, products) -> dict:
     r = billing.parse_damage(text, products)
     if not r["lines"] and not r["choices"]:
         seg = r["unknown"][0] if r["unknown"] else text
+        # "two packet got damaged": a count and no item at all -- ask which item, don't call "two packet got" a product
+        toks = normalize(seg).split()
+        nums = {i for sp in parse_numbers(toks) for i in range(sp.start, sp.end)}
+        left = [x for i, x in enumerate(toks) if i not in nums and x not in L.UNITS and x not in L.FILLER
+                and x not in _HAPPENED and x not in billing.DAMAGE_WORDS]
+        if not left:
+            return _resp(sess, _r("damage_which", lang), parsed=p)
         return _resp(sess, _r("stock_unknown", lang, seg=seg), {"type": "show_tab", "tab": "stock"}, parsed=p)
     sess.stock = {"lines": r["lines"], "choices": r["choices"], "transcript": text, "damage": True}
     return _stock_next(sess, p, lang)

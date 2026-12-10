@@ -73,6 +73,9 @@ BUY = _n(["lana", "laana", "lani", "laani", "lane", "laane", "लाना", "�
           "मँगाना", "मंगाना", "मँगानी", "मंगानी", "मंगवाना", "मँगवाना", "मंगवानी", "buy", "bring", "purchase", "restock",
           "shopping", "आणायचं", "आणायचे", "आणायची", "आणायला", "आणावे", "आणावं", "खरेदी", "मागवायचं", "मागवायचे",
           "வாங்கணும்", "வாங்கனும்", "வாங்க", "வாங்கவேண்டும்", "vaanganum", "vanganum", "আনতে", "কিনতে", "আনব", "কিনব"])
+# "कुल कितना उधार दिया / gaya", "how much credit was given": the total given, not what is still owed
+_GIVEN_PAST = _n(["given", "gave", "liya", "लिया", "ली", "लिए", "took", "taken", "gaya", "गया", "gayi", "गई", "दिले",
+                  "घेतले", "घेतली"])
 NE, KO = _n(["ne", "ने", "नी", "यांनी"]), _n(["ko", "को", "ला", "কে"])
 # words never taken as an item name
 _GRAMMAR = QUESTION | TOP | TODAY | YESTERDAY | THIS | LAST | WEEK | MONTH | DAYS | GIVEN | RECEIVED | GAVE | SALES \
@@ -196,6 +199,11 @@ def understand(text: str, customers: list[dict], products: list[dict]) -> Spec |
         return None
     if metric == "balance" and not top:
         return None                           # "Ramesh ka kitna baaki?" is answered by the usual balance reply
+    # "how much total credit is due", "कुल कितना उधार है", "एकूण किती उधार बाकी": what is still owed, not
+    # everything ever given, so the usual total-balance reply answers it
+    if metric == "given" and period == "all" and not cids and not top and (s & (BALANCE | L.TOTAL_WORDS)) \
+            and not (s & (GAVE | _GIVEN_PAST)):
+        return None
     return Spec(metric=metric, period=period, days=days, customer_ids=cids, products=prods, item_word=item_word,
                 top=top and not cids)
 

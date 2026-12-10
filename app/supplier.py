@@ -193,7 +193,9 @@ BIZ_WORDS = L._n(["traders", "trader", "trading", "agency", "agencies", "enterpr
                   "wholesale", "ट्रेडर्स", "ट्रेडर", "एजेंसी", "भंडार", "एंटरप्राइजेज", "होलसेल"])
 ARRIVE = L._n(["aaye", "aaya", "aayi", "aai", "aale", "aali", "ale", "aye", "aya", "ayi", "mila", "mile", "aagaye", "aagaya", "arrived", "came",
                "received", "delivered", "delivery", "आए", "आये", "आया", "आई", "आयी", "मिला", "मिले", "आले", "आला", "आली",
-               "मिळाले", "मिळाला", "வந்தது", "வந்துச்சு", "வந்தன", "এল", "এসেছে", "পেলাম"])
+               "मिळाले", "मिळाला", "வந்தது", "வந்துச்சு", "வந்தன", "এল", "এসেছে", "পেলাম",
+               # "Sharma sent 12 Maggi", "शर्माकडून 12 मॅगी आल्या"
+               "sent", "supplied", "आल्या", "आलेत", "आलं", "आलेले", "भेजे", "भेजा"])
 PAID = L._n(["diye", "diya", "diyе", "dediye", "dediya", "paid", "pay", "bheje", "bheja", "chukaye", "chukaya",
              "दिए", "दिये", "दिया", "भेजे", "भेजा", "चुकाए", "चुकाया", "चुकता", "दिले", "दिला", "भरले",
              "கொடுத்தேன்", "கொடுத்தோம்", "கட்டினேன்", "দিলাম", "দিয়েছি", "শোধ"])
@@ -221,10 +223,21 @@ DUE_CUE = L._n(["tak", "तक", "tareekh", "tarikh", "तारीख", "tarik"
 CASH_ALL = L._n(["cash", "nakad", "nagad", "नकद", "नक़द", "रोख", "ரொக்கம்", "নগদ"])
 
 
+# Marathi joins the case ending to the name: "शर्माला 500 दिले", "शर्माकडून माल आला"
+_MR_ENDS = ("कडून", "कडे", "च्या", "ला", "ना", "चे", "ची", "चा", "ने", "नी")
+
+
+def _bare(t: str) -> str:
+    for e in _MR_ENDS:
+        if t.endswith(e) and len(t) > len(e) + 1:
+            return t[: -len(e)]
+    return t
+
+
 def _name_hit(toks: list[str], s: dict) -> set[int]:
     want = [phonetic_key(w) for w in normalize(s["name"]).split() if w not in BIZ_WORDS] or \
         [phonetic_key(w) for w in normalize(s["name"]).split()]
-    keys = [phonetic_key(t) for t in toks]
+    keys = [phonetic_key(t) if phonetic_key(t) in want else phonetic_key(_bare(t)) for t in toks]
     if not want or want[0] not in keys:
         return set()
     hit = {i for i, k in enumerate(keys) if k in want}

@@ -8,6 +8,7 @@ text ("1200 रुपये") for TTS. Wording is gender-neutral and uses the re
 from __future__ import annotations
 
 import re
+from .textnorm import latin_display
 
 T: dict[str, dict[str, str]] = {
     "confirm_credit_given": {
@@ -64,7 +65,7 @@ T: dict[str, dict[str, str]] = {
     },
     "ask_phone": {
         "hi": "{name} नाम पहली बार आया है। इनका मोबाइल नंबर बोलिए या टाइप कीजिए, या 'छोड़ो' बोलिए।",
-        "en": "{name} is not in your khata yet. Say or type their mobile number, or say 'skip'.",
+        "en": "{name} is not in your accounts yet. Say or type their mobile number, or say 'skip'.",
         "ta": "{name} பெயர் புதிது. மொபைல் எண் சொல்லுங்க அல்லது டைப் பண்ணுங்க, இல்லைன்னா 'வேண்டாம்' சொல்லுங்க.",
     },
     "phone_invalid": {
@@ -146,9 +147,9 @@ T: dict[str, dict[str, str]] = {
         "ta": "குரல் தெளிவாக இல்லை, மீண்டும் சொல்லுங்க.",
     },
     "give_up": {
-        "hi": "माफ़ कीजिए, समझ नहीं आया। नीचे फ़ॉर्म में भर दीजिए।",
-        "en": "Sorry, I couldn't understand. Please fill in the form below.",
-        "ta": "மன்னிக்கவும், புரியவில்லை. கீழே உள்ள படிவத்தில் நிரப்புங்க.",
+        "hi": "माफ़ कीजिए, समझ नहीं आया। एक बार फिर बोलिए, या नीचे लिख दीजिए।",
+        "en": "Sorry, I didn't get that. Please say it once more, or type it below.",
+        "ta": "மன்னிக்கவும், புரியவில்லை. இன்னொரு முறை சொல்லுங்க, அல்லது கீழே எழுதுங்க.",
     },
     "cancelled": {"hi": "ठीक है, रद्द कर दिया। कुछ सेव नहीं हुआ।", "en": "Okay, cancelled. Nothing was saved.",
                   "ta": "சரி, ரத்து செய்தேன். எதுவும் சேமிக்கவில்லை."},
@@ -192,11 +193,20 @@ T: dict[str, dict[str, str]] = {
 
 
 # Marathi and Bengali replies (same keys and placeholders as above)
-_MR = {'confirm_credit_given': "{who} — {amount} उधार{item}. आधी {old} बाकी, आता {new} होईल. बरोबर आहे का? 'हो' म्हणा किंवा बदल सांगा.", 'confirm_credit_received': '{who} यांच्याकडून {amount} मिळाले. आधी {old} बाकी, आता {new} राहील. बरोबर आहे का?', 'confirm_sale': 'रोख विक्री: {amount}{item}. खात्यात काही बदल नाही. बरोबर आहे का?', 'new_account_note': ' (नवीन खाते{phone})', 'saved': 'जतन झाले. {name} यांचे आता {bal} बाकी आहे.', 'saved_advance': 'जतन झाले. {name} यांचे {adv} जमा आहेत.', 'saved_zero': 'जतन झाले. {name} यांचा हिशोब पूर्ण झाला.', 'saved_sale': 'जतन झाले.', 'ask_amount': '{who} यांच्यासाठी किती रुपये?', 'ask_amount_noname': 'किती रुपये?', 'ask_customer': 'कोणाच्या खात्यात लिहू? नाव सांगा.', 'ask_type': '{who}, {amount} — उधार दिले की पैसे मिळाले?', 'choose_customer': "या नावाची {n} खाती आहेत: {options}. कोणते? क्रमांक सांगा, किंवा 'नवीन' म्हणा.", 'ask_phone': "{name} हे नाव पहिल्यांदा आले आहे. त्यांचा मोबाइल नंबर सांगा किंवा टाइप करा, किंवा 'सोडा' म्हणा.", 'phone_invalid': "हा नंबर बरोबर वाटत नाही: {phone}. 6 ते 9 ने सुरू होणारे 10 अंक हवेत. पुन्हा सांगा किंवा 'सोडा'.", 'ask_nickname': "ओळखीसाठी एखादे नाव सांगा, जसे 'शिंपी' किंवा 'मंदिर गल्ली'. किंवा 'सोडा' म्हणा.", 'phone_duplicate': 'हा नंबर आधीच {other} यांच्या खात्यावर आहे ({bal} बाकी). हे तेच ग्राहक आहेत का?', 'overpay': '{name} यांचे फक्त {bal} बाकी आहे, पण {amount} मिळाले. वरचे {extra} आगाऊ म्हणून लिहू का?', 'overpay_declined': 'ठीक आहे, फक्त {bal} जमा होईल. ', 'undo_confirm': 'मागची नोंद: {desc}. ही काढू का? (उलटी नोंद लिहिली जाईल, जुनी नोंद पुसली जाणार नाही)', 'undone': 'नोंद काढली. {name} यांचे आता {bal} बाकी आहे.', 'undone_sale': 'नोंद काढली.', 'nothing_to_undo': 'काढण्यासाठी कोणतीही नोंद नाही.', 'fix_confirm': 'मागची नोंद ({old}) काढून नवीन लिहू का: {new}? ', 'fix_need_field': 'मागची नोंद: {desc}. बरोबर रक्कम किंवा नाव सांगा.', 'fixed': 'दुरुस्त झाले. {name} यांचे आता {bal} बाकी आहे.', 'query_customer': '{name} यांचे {bal} बाकी आहे.', 'query_customer_adv': '{name} यांचे {adv} जमा आहेत.', 'query_customer_zero': '{name} यांचा हिशोब पूर्ण आहे, काही बाकी नाही.', 'query_total': 'एकूण {total} उधार बाकी आहे, {n} ग्राहकांकडे. सर्वात जास्त: {top}, {topbal}. आज {g} उधार दिले आणि {r} मिळाले.', 'query_total_zero': 'कोणाचेही काही बाकी नाही.', 'not_found': '{name} नावाचे खाते सापडले नाही.', 'retry': 'आवाज स्पष्ट आला नाही, पुन्हा सांगा.', 'give_up': 'माफ करा, समजले नाही. खालच्या फॉर्ममध्ये भरा.', 'cancelled': 'ठीक आहे, रद्द केले. काहीही जतन झाले नाही.', 'what_to_change': "काय बदलायचे? नाव, रक्कम, किंवा 'उधार'/'जमा' सांगा.", 'pending_first': "आधी या नोंदीसाठी 'हो' किंवा 'नाही' सांगा: ", 'remind_ready': '{name} यांच्यासाठी आठवण तयार आहे ({bal} बाकी). WhatsApp बटण दाबा, संदेश तुम्ही स्वतः पाठवा.', 'remind_nothing': '{name} यांचे काही बाकी नाही, आठवणीची गरज नाही.', 'remind_all': "{n} ग्राहकांच्या आठवणी तयार आहेत. स्क्रीनवर पाहा आणि WhatsApp वर पाठवा.", 'settle_confirm': '{name} यांनी पूर्ण {bal} चुकते केले — {bal} मिळाले? बरोबर आहे का?', 'settle_zero': '{name} यांचे आधीच काही बाकी नाही.', 'idle_yes': 'आता कोणतीही नोंद थांबलेली नाही. सांगा, काय लिहायचे?'}
-_BN = {'confirm_credit_given': "{who} — {amount} ধার{item}। আগে {old} বাকি ছিল, এখন {new} হবে। ঠিক আছে? 'হ্যাঁ' বলুন বা কী বদলাতে হবে বলুন।", 'confirm_credit_received': '{who}-এর কাছ থেকে {amount} পাওয়া গেল। আগে {old} বাকি ছিল, এখন {new} থাকবে। ঠিক আছে?', 'confirm_sale': 'নগদ বিক্রি: {amount}{item}। খাতায় কিছু বদলাবে না। ঠিক আছে?', 'new_account_note': ' (নতুন খাতা{phone})', 'saved': 'সেভ হয়েছে। {name}-এর এখন {bal} বাকি।', 'saved_advance': 'সেভ হয়েছে। {name}-এর {adv} জমা আছে।', 'saved_zero': 'সেভ হয়েছে। {name}-এর হিসাব মিটে গেছে।', 'saved_sale': 'সেভ হয়েছে।', 'ask_amount': '{who}-এর জন্য কত টাকা?', 'ask_amount_noname': 'কত টাকা?', 'ask_customer': 'কার খাতায় লিখব? নাম বলুন।', 'ask_type': '{who}, {amount} — ধার দিলেন, না টাকা পেলেন?', 'choose_customer': "এই নামে {n}টি খাতা আছে: {options}। কোনটা? নম্বর বলুন, বা 'নতুন' বলুন।", 'ask_phone': "{name} নামটি প্রথমবার এল। ওনার মোবাইল নম্বর বলুন বা টাইপ করুন, অথবা 'বাদ' বলুন।", 'phone_invalid': "এই নম্বরটা ঠিক মনে হচ্ছে না: {phone}। 6 থেকে 9 দিয়ে শুরু 10টি সংখ্যা চাই। আবার বলুন বা 'বাদ' বলুন।", 'ask_nickname': "চেনার জন্য একটা নাম বলুন, যেমন 'দর্জি' বা 'মন্দিরের গলি'। অথবা 'বাদ' বলুন।", 'phone_duplicate': 'এই নম্বরটা আগেই {other}-এর খাতায় আছে ({bal} বাকি)। ইনি কি একই খদ্দের?', 'overpay': '{name}-এর মাত্র {bal} বাকি, কিন্তু {amount} পাওয়া গেছে। বাড়তি {extra} অগ্রিম হিসেবে লিখব?', 'overpay_declined': 'ঠিক আছে, শুধু {bal} জমা হবে। ', 'undo_confirm': 'আগের এন্ট্রি: {desc}। এটা বাদ দেব? (উল্টো এন্ট্রি লেখা হবে, পুরনো রেকর্ড মুছবে না)', 'undone': 'বাদ দেওয়া হয়েছে। {name}-এর এখন {bal} বাকি।', 'undone_sale': 'বাদ দেওয়া হয়েছে।', 'nothing_to_undo': 'বাদ দেওয়ার মতো কোনো এন্ট্রি নেই।', 'fix_confirm': 'আগের এন্ট্রি ({old}) বাদ দিয়ে নতুন লিখব: {new}? ', 'fix_need_field': 'আগের এন্ট্রি: {desc}। সঠিক টাকা বা নাম বলুন।', 'fixed': 'ঠিক করা হয়েছে। {name}-এর এখন {bal} বাকি।', 'query_customer': '{name}-এর {bal} বাকি।', 'query_customer_adv': '{name}-এর {adv} জমা আছে।', 'query_customer_zero': '{name}-এর হিসাব মেটানো, কিছু বাকি নেই।', 'query_total': 'মোট {total} বাকি, {n} জন খদ্দেরের কাছে। সবচেয়ে বেশি: {top}, {topbal}। আজ {g} ধার দেওয়া হয়েছে আর {r} পাওয়া গেছে।', 'query_total_zero': 'কারও কিছু বাকি নেই।', 'not_found': '{name} নামে কোনো খাতা পাওয়া গেল না।', 'retry': 'আওয়াজ পরিষ্কার এল না, আবার বলুন।', 'give_up': 'দুঃখিত, বোঝা গেল না। নিচের ফর্মে লিখে দিন।', 'cancelled': 'ঠিক আছে, বাতিল করা হলো। কিছু সেভ হয়নি।', 'what_to_change': "কী বদলাতে হবে? নাম, টাকা, অথবা 'ধার'/'জমা' বলুন।", 'pending_first': "আগে এই এন্ট্রির জন্য 'হ্যাঁ' বা 'না' বলুন: ", 'remind_ready': '{name}-এর জন্য রিমাইন্ডার তৈরি ({bal} বাকি)। WhatsApp বোতাম টিপুন, মেসেজ আপনি নিজে পাঠাবেন।', 'remind_nothing': '{name}-এর কিছু বাকি নেই, রিমাইন্ডারের দরকার নেই।', 'remind_all': "{n} জন খদ্দেরের রিমাইন্ডার তৈরি। স্ক্রিনে দেখে WhatsApp-এ পাঠান।", 'settle_confirm': '{name} পুরো {bal} শোধ করেছেন — {bal} পাওয়া গেছে? ঠিক আছে?', 'settle_zero': '{name}-এর আগে থেকেই কিছু বাকি নেই।', 'idle_yes': 'এখন কোনো এন্ট্রি অপেক্ষায় নেই। বলুন, কী লিখব?'}
+_MR = {'confirm_credit_given': "{who} — {amount} उधार{item}. आधी {old} बाकी, आता {new} होईल. बरोबर आहे का? 'हो' म्हणा किंवा बदल सांगा.", 'confirm_credit_received': '{who} यांच्याकडून {amount} मिळाले. आधी {old} बाकी, आता {new} राहील. बरोबर आहे का?', 'confirm_sale': 'रोख विक्री: {amount}{item}. खात्यात काही बदल नाही. बरोबर आहे का?', 'new_account_note': ' (नवीन खाते{phone})', 'saved': 'जतन झाले. {name} यांचे आता {bal} बाकी आहे.', 'saved_advance': 'जतन झाले. {name} यांचे {adv} जमा आहेत.', 'saved_zero': 'जतन झाले. {name} यांचा हिशोब पूर्ण झाला.', 'saved_sale': 'जतन झाले.', 'ask_amount': '{who} यांच्यासाठी किती रुपये?', 'ask_amount_noname': 'किती रुपये?', 'ask_customer': 'कोणाच्या खात्यात लिहू? नाव सांगा.', 'ask_type': '{who}, {amount} — उधार दिले की पैसे मिळाले?', 'choose_customer': "या नावाची {n} खाती आहेत: {options}. कोणते? क्रमांक सांगा, किंवा 'नवीन' म्हणा.", 'ask_phone': "{name} हे नाव पहिल्यांदा आले आहे. त्यांचा मोबाइल नंबर सांगा किंवा टाइप करा, किंवा 'सोडा' म्हणा.", 'phone_invalid': "हा नंबर बरोबर वाटत नाही: {phone}. 6 ते 9 ने सुरू होणारे 10 अंक हवेत. पुन्हा सांगा किंवा 'सोडा'.", 'ask_nickname': "ओळखीसाठी एखादे नाव सांगा, जसे 'शिंपी' किंवा 'मंदिर गल्ली'. किंवा 'सोडा' म्हणा.", 'phone_duplicate': 'हा नंबर आधीच {other} यांच्या खात्यावर आहे ({bal} बाकी). हे तेच ग्राहक आहेत का?', 'overpay': '{name} यांचे फक्त {bal} बाकी आहे, पण {amount} मिळाले. वरचे {extra} आगाऊ म्हणून लिहू का?', 'overpay_declined': 'ठीक आहे, फक्त {bal} जमा होईल. ', 'undo_confirm': 'मागची नोंद: {desc}. ही काढू का? (उलटी नोंद लिहिली जाईल, जुनी नोंद पुसली जाणार नाही)', 'undone': 'नोंद काढली. {name} यांचे आता {bal} बाकी आहे.', 'undone_sale': 'नोंद काढली.', 'nothing_to_undo': 'काढण्यासाठी कोणतीही नोंद नाही.', 'fix_confirm': 'मागची नोंद ({old}) काढून नवीन लिहू का: {new}? ', 'fix_need_field': 'मागची नोंद: {desc}. बरोबर रक्कम किंवा नाव सांगा.', 'fixed': 'दुरुस्त झाले. {name} यांचे आता {bal} बाकी आहे.', 'query_customer': '{name} यांचे {bal} बाकी आहे.', 'query_customer_adv': '{name} यांचे {adv} जमा आहेत.', 'query_customer_zero': '{name} यांचा हिशोब पूर्ण आहे, काही बाकी नाही.', 'query_total': 'एकूण {total} उधार बाकी आहे, {n} ग्राहकांकडे. सर्वात जास्त: {top}, {topbal}. आज {g} उधार दिले आणि {r} मिळाले.', 'query_total_zero': 'कोणाचेही काही बाकी नाही.', 'not_found': '{name} नावाचे खाते सापडले नाही.', 'retry': 'आवाज स्पष्ट आला नाही, पुन्हा सांगा.', 'give_up': 'माफ करा, समजले नाही. पुन्हा एकदा बोला, किंवा खाली लिहा.', 'cancelled': 'ठीक आहे, रद्द केले. काहीही जतन झाले नाही.', 'what_to_change': "काय बदलायचे? नाव, रक्कम, किंवा 'उधार'/'जमा' सांगा.", 'pending_first': "आधी या नोंदीसाठी 'हो' किंवा 'नाही' सांगा: ", 'remind_ready': '{name} यांच्यासाठी आठवण तयार आहे ({bal} बाकी). WhatsApp बटण दाबा, संदेश तुम्ही स्वतः पाठवा.', 'remind_nothing': '{name} यांचे काही बाकी नाही, आठवणीची गरज नाही.', 'remind_all': "{n} ग्राहकांच्या आठवणी तयार आहेत. स्क्रीनवर पाहा आणि WhatsApp वर पाठवा.", 'settle_confirm': '{name} यांनी पूर्ण {bal} चुकते केले — {bal} मिळाले? बरोबर आहे का?', 'settle_zero': '{name} यांचे आधीच काही बाकी नाही.', 'idle_yes': 'आता कोणतीही नोंद थांबलेली नाही. सांगा, काय लिहायचे?'}
+_BN = {'confirm_credit_given': "{who} — {amount} ধার{item}। আগে {old} বাকি ছিল, এখন {new} হবে। ঠিক আছে? 'হ্যাঁ' বলুন বা কী বদলাতে হবে বলুন।", 'confirm_credit_received': '{who}-এর কাছ থেকে {amount} পাওয়া গেল। আগে {old} বাকি ছিল, এখন {new} থাকবে। ঠিক আছে?', 'confirm_sale': 'নগদ বিক্রি: {amount}{item}। খাতায় কিছু বদলাবে না। ঠিক আছে?', 'new_account_note': ' (নতুন খাতা{phone})', 'saved': 'সেভ হয়েছে। {name}-এর এখন {bal} বাকি।', 'saved_advance': 'সেভ হয়েছে। {name}-এর {adv} জমা আছে।', 'saved_zero': 'সেভ হয়েছে। {name}-এর হিসাব মিটে গেছে।', 'saved_sale': 'সেভ হয়েছে।', 'ask_amount': '{who}-এর জন্য কত টাকা?', 'ask_amount_noname': 'কত টাকা?', 'ask_customer': 'কার খাতায় লিখব? নাম বলুন।', 'ask_type': '{who}, {amount} — ধার দিলেন, না টাকা পেলেন?', 'choose_customer': "এই নামে {n}টি খাতা আছে: {options}। কোনটা? নম্বর বলুন, বা 'নতুন' বলুন।", 'ask_phone': "{name} নামটি প্রথমবার এল। ওনার মোবাইল নম্বর বলুন বা টাইপ করুন, অথবা 'বাদ' বলুন।", 'phone_invalid': "এই নম্বরটা ঠিক মনে হচ্ছে না: {phone}। 6 থেকে 9 দিয়ে শুরু 10টি সংখ্যা চাই। আবার বলুন বা 'বাদ' বলুন।", 'ask_nickname': "চেনার জন্য একটা নাম বলুন, যেমন 'দর্জি' বা 'মন্দিরের গলি'। অথবা 'বাদ' বলুন।", 'phone_duplicate': 'এই নম্বরটা আগেই {other}-এর খাতায় আছে ({bal} বাকি)। ইনি কি একই খদ্দের?', 'overpay': '{name}-এর মাত্র {bal} বাকি, কিন্তু {amount} পাওয়া গেছে। বাড়তি {extra} অগ্রিম হিসেবে লিখব?', 'overpay_declined': 'ঠিক আছে, শুধু {bal} জমা হবে। ', 'undo_confirm': 'আগের এন্ট্রি: {desc}। এটা বাদ দেব? (উল্টো এন্ট্রি লেখা হবে, পুরনো রেকর্ড মুছবে না)', 'undone': 'বাদ দেওয়া হয়েছে। {name}-এর এখন {bal} বাকি।', 'undone_sale': 'বাদ দেওয়া হয়েছে।', 'nothing_to_undo': 'বাদ দেওয়ার মতো কোনো এন্ট্রি নেই।', 'fix_confirm': 'আগের এন্ট্রি ({old}) বাদ দিয়ে নতুন লিখব: {new}? ', 'fix_need_field': 'আগের এন্ট্রি: {desc}। সঠিক টাকা বা নাম বলুন।', 'fixed': 'ঠিক করা হয়েছে। {name}-এর এখন {bal} বাকি।', 'query_customer': '{name}-এর {bal} বাকি।', 'query_customer_adv': '{name}-এর {adv} জমা আছে।', 'query_customer_zero': '{name}-এর হিসাব মেটানো, কিছু বাকি নেই।', 'query_total': 'মোট {total} বাকি, {n} জন খদ্দেরের কাছে। সবচেয়ে বেশি: {top}, {topbal}। আজ {g} ধার দেওয়া হয়েছে আর {r} পাওয়া গেছে।', 'query_total_zero': 'কারও কিছু বাকি নেই।', 'not_found': '{name} নামে কোনো খাতা পাওয়া গেল না।', 'retry': 'আওয়াজ পরিষ্কার এল না, আবার বলুন।', 'give_up': 'দুঃখিত, বোঝা গেল না। আরেকবার বলুন, বা নিচে লিখে দিন।', 'cancelled': 'ঠিক আছে, বাতিল করা হলো। কিছু সেভ হয়নি।', 'what_to_change': "কী বদলাতে হবে? নাম, টাকা, অথবা 'ধার'/'জমা' বলুন।", 'pending_first': "আগে এই এন্ট্রির জন্য 'হ্যাঁ' বা 'না' বলুন: ", 'remind_ready': '{name}-এর জন্য রিমাইন্ডার তৈরি ({bal} বাকি)। WhatsApp বোতাম টিপুন, মেসেজ আপনি নিজে পাঠাবেন।', 'remind_nothing': '{name}-এর কিছু বাকি নেই, রিমাইন্ডারের দরকার নেই।', 'remind_all': "{n} জন খদ্দেরের রিমাইন্ডার তৈরি। স্ক্রিনে দেখে WhatsApp-এ পাঠান।", 'settle_confirm': '{name} পুরো {bal} শোধ করেছেন — {bal} পাওয়া গেছে? ঠিক আছে?', 'settle_zero': '{name}-এর আগে থেকেই কিছু বাকি নেই।', 'idle_yes': 'এখন কোনো এন্ট্রি অপেক্ষায় নেই। বলুন, কী লিখব?'}
 for _k in T:
     T[_k]['mr'] = _MR[_k]
     T[_k]['bn'] = _BN[_k]
+
+# "Ramesh ko hisaab link bhejo": the customer's page opens with the send button ready (WhatsApp needs a tap)
+T["hisaab_link_ready"] = {
+    "hi": "{name} का हिसाब लिंक तैयार है। 'हिसाब लिंक भेजें' बटन दबाइए, WhatsApp खुल जाएगा।",
+    "en": "{name}'s account link is ready. Tap 'Send account link' and WhatsApp opens.",
+    "ta": "{name} கணக்கு லிங்க் தயார். 'கணக்கு இணைப்பை அனுப்பு' பொத்தானை அழுத்துங்க, WhatsApp திறக்கும்.",
+    "mr": "{name} यांची हिशोब लिंक तयार आहे. 'हिशोब लिंक पाठवा' बटण दाबा, WhatsApp उघडेल.",
+    "bn": "{name}-এর হিসাবের লিংক তৈরি। 'হিসাব লিংক পাঠান' বোতাম টিপুন, WhatsApp খুলবে।",
+}
 
 # Unusual-amount guard (app/guard.py): one extra line before the read-back, in all five languages.
 T.update({
@@ -436,7 +446,7 @@ B = {
     },
     "bill_ask_pay": {
         "hi": "कुल {total}, {n} सामान। पैसे कैसे — नकद, UPI, या उधार (किसके खाते में)?",
-        "en": "Total {total} for {n} items. How is it paid — cash, UPI, or udhaar (whose account)?",
+        "en": "Total {total} for {n} items. How is it paid — cash, UPI, or on credit (whose account)?",
     },
     "bill_ask_pay_cust": {
         "hi": "कुल {total}, {n} सामान। {name} के खाते में उधार लिखूँ? या नकद / UPI बोलिए।",
@@ -447,7 +457,7 @@ B = {
         "en": "{paid} paid. Whose account gets the remaining {due}? Say the name.",
     },
     "bill_ask_customer": {
-        "hi": "उधार किसके खाते में लिखूँ? नाम बोलिए।", "en": "Whose account should the udhaar go to? Say the name.",
+        "hi": "उधार किसके खाते में लिखूँ? नाम बोलिए।", "en": "Whose account should the credit go to? Say the name.",
     },
     "pay_cash": {"hi": "पूरा नकद", "en": "all cash"},
     "pay_upi": {"hi": "पूरा UPI से", "en": "all by UPI"},
@@ -650,6 +660,14 @@ for _lang, _d in (("ta", {
         T[_k][_lang] = _v
 
 T.update({
+    # "two packet got damaged": which goods?
+    "damage_which": {
+        "hi": "कौन सा सामान खराब हुआ? जैसे बोलिए: '2 पैकेट मैगी खराब हो गई'।",
+        "en": "Which item got damaged? Say it like: '2 packets of Maggi got damaged'.",
+        "ta": "எந்த பொருள் கெட்டுப்போனது? இப்படி சொல்லுங்க: '2 பாக்கெட் மேகி கெட்டுப்போச்சு'.",
+        "mr": "कोणते सामान खराब झाले? असे सांगा: '2 पाकीट मॅगी खराब झाली'.",
+        "bn": "কোন জিনিস নষ্ট হয়েছে? এভাবে বলুন: '2 প্যাকেট ম্যাগি নষ্ট হয়েছে'।",
+    },
     "ask_receipt": {
         "hi": " {name} को WhatsApp पर रसीद भेजूँ?", "en": " Send {name} a receipt on WhatsApp?",
         "ta": " {name}-க்கு WhatsApp-ல் ரசீது அனுப்பவா?", "mr": " {name} ला WhatsApp वर पावती पाठवू?",
@@ -662,7 +680,7 @@ T.update({
     },
     "receipt_skip": {"hi": "ठीक है।", "en": "OK.", "ta": "சரி.", "mr": "ठीक आहे.", "bn": "ঠিক আছে।"},
     "shop_closed": {
-        "hi": "दुकान बंद। आज का हिसाब सेव है। कल मिलते हैं 🙏", "en": "Shop closed. Today's hisaab is saved. See you tomorrow 🙏",
+        "hi": "दुकान बंद। आज का हिसाब सेव है। कल मिलते हैं 🙏", "en": "Shop closed. Today's accounts are saved. See you tomorrow 🙏",
         "ta": "கடை மூடப்பட்டது. இன்றைய கணக்கு சேமிக்கப்பட்டது. நாளை சந்திப்போம் 🙏",
         "mr": "दुकान बंद. आजचा हिशोब जतन झाला. उद्या भेटू 🙏", "bn": "দোকান বন্ধ। আজকের হিসাব সেভ হয়েছে। কাল দেখা হবে 🙏",
     },
@@ -684,7 +702,7 @@ T.update({
     },
     "self_ready": {
         "hi": "आज का हिसाब आपके WhatsApp के लिए तैयार है। बटन दबाकर भेजिए।",
-        "en": "Today's hisaab is ready for your own WhatsApp. Tap the button to send.",
+        "en": "Today's accounts are ready for your own WhatsApp. Tap the button to send.",
         "ta": "இன்றைய கணக்கு உங்கள் WhatsApp-க்கு தயார். பொத்தானை அழுத்தி அனுப்புங்கள்.",
         "mr": "आजचा हिशोब तुमच्या WhatsApp साठी तयार आहे. बटण दाबून पाठवा.",
         "bn": "আজকের হিসাব আপনার WhatsApp-এর জন্য তৈরি। বোতাম টিপে পাঠান।",
@@ -835,7 +853,7 @@ T.update({
         "ta": "{name} க்கு கடன் வரம்பு இல்லை."},
     "limit_no_such": {
         "hi": "{name} नाम का कोई खाता नहीं मिला। पहले उनका उधार लिखिए, फिर लिमिट बोलिए।",
-        "en": "No account found for {name}. Write their first udhaar, then set the limit.",
+        "en": "No account found for {name}. Write their first credit entry, then set the limit.",
         "mr": "{name} नावाचे खाते सापडले नाही. आधी त्यांची उधारी लिहा, मग लिमिट सांगा.",
         "bn": "{name} নামে কোনো খাতা পাওয়া যায়নি। আগে ওনার বাকি লিখুন, তারপর লিমিট বলুন।",
         "ta": "{name} பெயரில் கணக்கு இல்லை. முதலில் அவர்களின் கடனை எழுதுங்கள், பிறகு வரம்பு சொல்லுங்கள்."},
@@ -1008,9 +1026,18 @@ ADVANCE_FIX = {
 }
 
 
+_MR_JOIN = re.compile(r"([\u0900-\u094F]) (ला|ना|चे|ची|चा|च्या|कडून|कडे|ने)(?=[\s,.?!।]|$)")
+_ONE_EN = re.compile(r"\b1 (item|entrie|customer|packet|piece|bottle|box|reminder)s\b")
+
+
 def _advance_words(text: str, lang: str) -> str:
     for pat, rep in ADVANCE_FIX.get(lang, ()):
         text = pat.sub(rep, text)
+    if lang == "mr":       # Marathi joins the ending to a name: "सुनीता ला" -> "सुनीताला" (not to "Ramesh (chai stall) ला")
+        text = _MR_JOIN.sub(r"\1\2", text)
+    if lang == "en":       # "1 items" -> "1 item", "1 entries" -> "1 entry"
+        text = _ONE_EN.sub(lambda m: "1 " + ("entry" if m.group(1) == "entrie" else m.group(1)), text)
+        text = latin_display(text)      # a name typed in Hindi ("सुनीता") reads "Sunita" in an English reply
     return text
 
 

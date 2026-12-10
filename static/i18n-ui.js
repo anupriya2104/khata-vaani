@@ -37,8 +37,24 @@
     te: { set_voice: "వాయిస్", set_entries: "ఎంట్రీలు", set_dev: "డెవలపర్ సమాచారం", ask_ph: "మొత్తం రాయండి", ask_ok: "సరే", ask_cancel: "రద్దు" },
     kn: { set_voice: "ಧ್ವನಿ", set_entries: "ನಮೂದುಗಳು", set_dev: "ಡೆವಲಪರ್ ಮಾಹಿತಿ", ask_ph: "ಮೊತ್ತ ಬರೆಯಿರಿ", ask_ok: "ಸರಿ", ask_cancel: "ರದ್ದು" },
   };
+  const HERO = {
+    hi: { hero_say: "दबाइए और बोलिए", hero_try: "जैसे —", hero_ex1: "रमेश को 50 उधार", hero_ex2: "अनूप ने 100 दिए", hero_ex3: "रमेश का कितना बाकी है", hero_ex4: "याद दिलाओ" },
+    en: { hero_say: "Tap and speak", hero_try: "Try —", hero_ex1: "Ramesh 50 on credit", hero_ex2: "Anup paid 100", hero_ex3: "How much does Ramesh owe", hero_ex4: "Send reminders" },
+    ta: { hero_say: "அழுத்தி பேசுங்கள்", hero_try: "உதாரணம் —", hero_ex1: "ரமேஷ் 50 கடன்", hero_ex2: "அனுப் 100 கொடுத்தார்", hero_ex3: "ரமேஷ் எவ்வளவு பாக்கி", hero_ex4: "நினைவூட்டு" },
+    mr: { hero_say: "दाबा आणि बोला", hero_try: "जसे —", hero_ex1: "रमेशला 50 उधार", hero_ex2: "अनूपने 100 दिले", hero_ex3: "रमेशचे किती बाकी", hero_ex4: "आठवण करा" },
+    bn: { hero_say: "চাপুন আর বলুন", hero_try: "যেমন —", hero_ex1: "রমেশকে 50 ধার", hero_ex2: "অনুপ 100 দিল", hero_ex3: "রমেশের কত বাকি", hero_ex4: "মনে করাও" },
+    te: { hero_say: "నొక్కి మాట్లాడండి", hero_try: "ఉదా —", hero_ex1: "Ramesh ko 50 udhaar", hero_ex2: "Anup ne 100 diye", hero_ex3: "Ramesh ka kitna baaki", hero_ex4: "yaad dilao" },
+    kn: { hero_say: "ಒತ್ತಿ ಮಾತನಾಡಿ", hero_try: "ಉದಾ —", hero_ex1: "Ramesh ko 50 udhaar", hero_ex2: "Anup ne 100 diye", hero_ex3: "Ramesh ka kitna baaki", hero_ex4: "yaad dilao" },
+  };
+  const LABELS = {
+    hi: { s_hands: "जवाब के बाद अपने-आप फिर सुनें", s_always: "हाथ-मुक्त: माइक खुला रहे, सिर्फ़ 'खाता वाणी…' वाली बात ले" },
+    en: { s_hands: "Listen again by itself after a reply", s_always: "Hands-free: mic stays on, takes only 'Khata Vaani…' sentences" },
+    mr: { s_hands: "उत्तरानंतर आपोआप पुन्हा ऐका", s_always: "हात-मुक्त: माइक चालू, फक्त 'खाता वाणी…' ने सुरू होणारे घेईल" },
+  };
   const I = window.BK_I18N || {};
+  for (const [lang, words] of Object.entries(HERO)) I[lang] = Object.assign({}, words, I[lang] || {});
   for (const [lang, words] of Object.entries(SET)) I[lang] = Object.assign({}, words, I[lang] || {});
   for (const [lang, words] of Object.entries(ADD)) I[lang] = Object.assign({}, words, I[lang] || {});
+  for (const [lang, words] of Object.entries(LABELS)) if (I[lang]) Object.assign(I[lang], words);
   for (const [lang, words] of Object.entries(RENAME)) if (I[lang]) Object.assign(I[lang], words);
 })();

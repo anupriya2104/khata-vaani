@@ -132,6 +132,19 @@ def transliterate(text: str) -> str:
     return " ".join(_translit_word(w) for w in normalize(text).split())
 
 
+_INDIC_RUN = re.compile(r"[\u0900-\u097F\u0980-\u09FF\u0B80-\u0BFF]+")
+
+
+def latin_display(text: str) -> str:
+    """'सुनीता (मंदिर गली)' -> 'Sunita (Mandir Gali)': names typed in Hindi read in Roman letters on the English
+    screen. Only the Indic letters change; brackets, digits and ₹ stay as they are."""
+    def one(m: re.Match) -> str:
+        w = _translit_word(m.group(0))
+        w = w.replace("aa", "a").replace("ii", "i").replace("uu", "u")
+        return w[:1].upper() + w[1:]
+    return _INDIC_RUN.sub(one, text)
+
+
 def phonetic_key(text: str) -> str:
     """A loose sound-alike key so that 'अनूप', 'Anoop' and 'Anup' compare equal."""
     t = transliterate(text)
