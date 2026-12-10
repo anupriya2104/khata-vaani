@@ -1412,14 +1412,21 @@
       const first = document.querySelector("#remindList .hl"); if (first) first.scrollIntoView({ behavior: "smooth", block: "center" });
     }, 300);
   }
+  // the end-of-day report: a preview the shopkeeper can change before it goes to WhatsApp (to their own number)
   function addSelfSummary(a) {
     const el = document.createElement("div");
-    el.className = "msg bot receipt-msg";
-    el.textContent = a.message;
-    const box = document.createElement("div");
-    box.className = "cust-actions";
-    box.innerHTML = `<a class="wa" target="_blank" rel="noopener" href="${esc(a.whatsapp_url)}">${t("wa_me")}</a>`;
-    el.appendChild(box);
+    el.className = "msg bot receipt-msg report-msg";
+    el.innerHTML = `<div class="report-h">🧾 ${esc(t("day_title"))}</div>
+      <textarea class="msgprev msg-edit report-text" rows="${Math.min(18, msgRows(a.message) + 2)}"
+        aria-label="${esc(t("day_title"))}">${esc(a.message)}</textarea>
+      <div class="sub msg-edit-hint">${esc(t("msg_edit_hint"))}</div>
+      <div class="cust-actions"><a class="wa" target="_blank" rel="noopener" href="${esc(a.whatsapp_url)}">${t("wa_me")}</a>
+        <button type="button" class="copy-report">${esc(t("copy"))}</button></div>`;
+    const ta = el.querySelector("textarea"), link = el.querySelector("a.wa");
+    ta.addEventListener("input", () => { link.href = withText(link.href, ta.value); });
+    el.querySelector(".copy-report").addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(ta.value); toast(t("copied")); } catch { toast(t("copy_fail")); }
+    });
     $("#chat").appendChild(el); scrollBottom();
   }
   function addEntryReceipt(r) {

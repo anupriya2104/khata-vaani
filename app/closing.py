@@ -429,11 +429,126 @@ def list_closings(limit: int = 30) -> list[dict]:
     return [{"id": r["id"], "day": r["day"], "at": r["created_at"], "figures": json.loads(r["figures"])} for r in rows]
 
 
-def self_whatsapp(d: dict, lang: str) -> dict:
-    """The summary as a WhatsApp message to the shop's own number: a daily record outside the app."""
+# ------------------------------------------------------------- the end-of-day WhatsApp report
+# One message a shopkeeper can keep in WhatsApp as the day's record: a bold heading per section, one item per line,
+# only the sections that have something in them. *text* is bold in WhatsApp.
+REPORT = {
+    "hi": dict(title="आज का हिसाब", sales="बिक्री", cash="नकद", upi="UPI", udhaar="उधार", entries="{n} एंट्री",
+               khata="उधार खाता", given="दिया", got="वसूला", due="कुल बाकी {t} ({n} ग्राहक)",
+               exp="खर्च", galla="गल्ला", g_expected="होना चाहिए {e}", g_ok="गिना {c} ✓", g_short="गिना {c} · {d} कम ⚠️",
+               g_extra="गिना {c} · {d} ज़्यादा", oldest="सबसे पुराना बाकी", days="{n} दिन", promise="आज वादा",
+               missed="वादा टूटा", sup="सप्लायर", sup_owe="कुल देना {t}", sup_due="{name} {amt} — {d}",
+               overdue="तारीख निकल गई", low="कम स्टॉक", buy="कल क्या लाना है", q="{n} ग्राहक सवाल बाकी",
+               quiet="आज कोई एंट्री नहीं हुई।", sign="— खाता वाणी"),
+    "en": dict(title="Today's hisaab", sales="Sales", cash="cash", upi="UPI", udhaar="udhaar", entries="{n} entries",
+               khata="Udhaar khata", given="given", got="collected", due="Total due {t} ({n} customers)",
+               exp="Expenses", galla="Cash drawer", g_expected="should have {e}", g_ok="counted {c} ✓",
+               g_short="counted {c} · {d} short ⚠️", g_extra="counted {c} · {d} extra", oldest="Owing longest",
+               days="{n} days", promise="Promised for today", missed="Promise missed", sup="Suppliers",
+               sup_owe="You owe {t} in all", sup_due="{name} {amt} — {d}", overdue="overdue", low="Running low",
+               buy="To buy tomorrow", q="{n} customer questions open", quiet="No entries today.", sign="— Khata Vaani"),
+    "mr": dict(title="आजचा हिशोब", sales="विक्री", cash="रोख", upi="UPI", udhaar="उधार", entries="{n} नोंदी",
+               khata="उधार खाते", given="दिले", got="वसूल", due="एकूण बाकी {t} ({n} ग्राहक)",
+               exp="खर्च", galla="गल्ला", g_expected="हवे {e}", g_ok="मोजले {c} ✓", g_short="मोजले {c} · {d} कमी ⚠️",
+               g_extra="मोजले {c} · {d} जास्त", oldest="सर्वात जुनी बाकी", days="{n} दिवस", promise="आज वचन",
+               missed="वचन मोडले", sup="पुरवठादार", sup_owe="एकूण देणे {t}", sup_due="{name} {amt} — {d}",
+               overdue="तारीख उलटली", low="कमी स्टॉक", buy="उद्या काय आणायचं", q="{n} ग्राहक प्रश्न बाकी",
+               quiet="आज एकही नोंद नाही.", sign="— खाता वाणी"),
+    "ta": dict(title="இன்றைய கணக்கு", sales="விற்பனை", cash="ரொக்கம்", upi="UPI", udhaar="கடன்", entries="{n} பதிவுகள்",
+               khata="கடன் கணக்கு", given="கொடுத்தது", got="வசூல்", due="மொத்த மீதி {t} ({n} பேர்)",
+               exp="செலவு", galla="கல்லா", g_expected="இருக்க வேண்டியது {e}", g_ok="எண்ணியது {c} ✓",
+               g_short="எண்ணியது {c} · {d} குறைவு ⚠️", g_extra="எண்ணியது {c} · {d} அதிகம்", oldest="நீண்ட நாள் மீதி",
+               days="{n} நாள்", promise="இன்று வாக்குறுதி", missed="வாக்குறுதி தவறியது", sup="சப்ளையர்",
+               sup_owe="மொத்தம் கொடுக்க வேண்டியது {t}", sup_due="{name} {amt} — {d}", overdue="தேதி கடந்தது",
+               low="குறைந்த சரக்கு", buy="நாளை வாங்க வேண்டியது", q="{n} வாடிக்கையாளர் கேள்விகள்",
+               quiet="இன்று பதிவுகள் இல்லை.", sign="— காதா வாணி"),
+    "bn": dict(title="আজকের হিসাব", sales="বিক্রি", cash="নগদ", upi="UPI", udhaar="ধার", entries="{n}টি এন্ট্রি",
+               khata="ধারের খাতা", given="দেওয়া", got="আদায়", due="মোট বাকি {t} ({n} জন)",
+               exp="খরচ", galla="ক্যাশবাক্স", g_expected="থাকার কথা {e}", g_ok="গোনা {c} ✓", g_short="গোনা {c} · {d} কম ⚠️",
+               g_extra="গোনা {c} · {d} বেশি", oldest="সবচেয়ে পুরনো বাকি", days="{n} দিন", promise="আজ কথা দিয়েছে",
+               missed="কথা রাখেনি", sup="সাপ্লায়ার", sup_owe="মোট দিতে হবে {t}", sup_due="{name} {amt} — {d}",
+               overdue="তারিখ পেরিয়ে গেছে", low="কম স্টক", buy="কাল কী আনতে হবে", q="{n}টি গ্রাহক প্রশ্ন বাকি",
+               quiet="আজ কোনো এন্ট্রি হয়নি।", sign="— খাতা বাণী"),
+}
+
+
+def report_text(d: dict, lang: str) -> str:
+    """The end-of-day report as WhatsApp text (bold headings, bullets). Telugu / Kannada get English."""
+    lang = lang if lang in REPORT else ("en" if lang in ("te", "kn") else "hi")
+    r = REPORT[lang]
+    m = lambda v: money(v, lang)  # noqa: E731
     shop = accounts.get_shop(ledger.shop_id()) or {}
-    text = render_summary(d, lang)
-    msg = f"🧾 {shop.get('shop_name', '')}\n" + text.replace(": ", ":\n", 1).replace("। ", "।\n").replace(". ", ".\n")
+    from datetime import timedelta
+    from .dates import show
+    day = date.fromisoformat(d["date"])
+    when = show(day, lang, today=day + timedelta(days=10))      # "9 दिसंबर, बुधवार" (not "आज", the title says it)
+    out = [f"🧾 *{shop.get('shop_name') or r['title']}*", f"{r['title']} · {when}", ""]
+    tt = d.get("totals") or {}
+    if not d.get("entries"):
+        out.append(r["quiet"])
+    else:
+        sales = tt.get("sales", 0)
+        if sales:
+            split = " · ".join(f"{r[k]} {m(tt.get(k, 0))}" for k in ("cash", "upi", "udhaar") if tt.get(k))
+            out.append(f"💰 *{r['sales']} {m(sales)}*" + (f"\n{split}" if split else ""))
+        out.append(f"📝 {r['entries'].format(n=d['entries'])}")
+    lines = []
+    if d.get("given") or d.get("received"):
+        lines.append(f"{r['given']} {m(d.get('given', 0))} · {r['got']} {m(d.get('received', 0))}")
+    if d.get("customers_owing"):
+        lines.append(r["due"].format(t=m(d["total_outstanding"]), n=d["customers_owing"]))
+    if lines:
+        out += ["", f"📒 *{r['khata']}*"] + lines
+    g = d.get("galla") or {}
+    if g.get("expenses_total") or g.get("expected") is not None:
+        out += [""]
+        if g.get("expenses_total"):
+            out.append(f"💸 *{r['exp']} {m(g['expenses_total'])}*")
+        if g.get("expected") is not None:
+            line = f"🗄 {r['galla']}: " + r["g_expected"].format(e=m(g["expected"]))
+            if g.get("diff") is not None:
+                key = "g_ok" if abs(g["diff"]) < 0.01 else ("g_short" if g["diff"] < 0 else "g_extra")
+                line += " · " + r[key].format(c=m(g["counted"]), d=m(abs(g["diff"])))
+            out.append(line)
+    if d.get("overdue"):
+        out += ["", f"⏰ *{r['oldest']}*"] + [f"• {o['label']} — {m(o['balance'])} ({r['days'].format(n=o['days'])})"
+                                             for o in d["overdue"]]
+    try:
+        from . import vaada
+        b = vaada.board()
+        if b["today"]:
+            out += ["", f"🤝 *{r['promise']}*"] + [f"• {p['label']} — {m(p['amount'])}" for p in b["today"][:5]]
+        if b["missed"]:
+            out += ["", f"⚠️ *{r['missed']}*"] + [f"• {p['label']} — {m(p['amount'])}" for p in b["missed"][:3]]
+    except Exception:  # noqa: BLE001 -- a report without promises is better than no report
+        pass
+    sp = d.get("suppliers") or {}
+    if sp.get("owe_total") or sp.get("paid_today") or sp.get("due"):
+        out += ["", f"🚚 *{r['sup']}*", r["sup_owe"].format(t=m(sp.get("owe_total") or 0))]
+        for x in (sp.get("due") or [])[:3]:
+            when = show(x["due_date"], lang) + (f" ({r['overdue']})" if x.get("overdue") else "")
+            out.append("• " + r["sup_due"].format(name=x["name"], amt=m(x["amount"]), d=when))
+    if d.get("low_stock"):
+        out += ["", f"📦 *{r['low']}*"] + [f"• {p['label']} ({qty_text(max(p['stock'], 0), p['unit'], lang)})"
+                                          for p in d["low_stock"][:6]]
+    try:
+        from . import kharid
+        buy = [i for i in kharid.get_list() if not i.get("bought") and (i.get("qty") or 0) > 0]
+        if buy:
+            out += ["", f"🛒 *{r['buy']}*"] + [f"• {i['name']} — {qty_text(i['qty'], i['unit'], lang)}" for i in buy[:8]]
+    except Exception:  # noqa: BLE001
+        pass
+    if d.get("questions"):
+        out += ["", "❓ " + r["q"].format(n=d["questions"])]
+    out += ["", r["sign"]]
+    return "\n".join(out)
+
+
+def self_whatsapp(d: dict, lang: str) -> dict:
+    """The end-of-day report as a WhatsApp message to the shop's own number: a daily record outside the app.
+    The demo shop has no number of its own, so WhatsApp asks whom to send it to."""
+    shop = accounts.get_shop(ledger.shop_id()) or {}
+    msg = report_text(d, lang)
     mobile = shop.get("mobile")
     url = wa_link(msg, mobile if mobile and not shop.get("is_demo") else None)
     return {"message": msg, "whatsapp_url": url}
