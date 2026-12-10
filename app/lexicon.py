@@ -379,6 +379,10 @@ BALANCE_WORDS = BALANCE_WORDS | _n(["थकबाकी", "येणे", "ব�
 REMIND_WORDS = REMIND_WORDS | _n(["आठवण", "মনে", "রিমাইন্ডার", "তাগাদা", "reminders", "reminding", "आठवणी"])
 # "remind everyone", "send reminders to all": everybody who owes, never a customer named "Everyone"
 TOTAL_WORDS = TOTAL_WORDS | _n(["everyone", "everybody", "all", "customers", "सबको", "सगळ्यांना", "सर्वांना"])
+# "sabko yaad dilao", "সবাইকে রিমাইন্ডার পাঠাও", "எல்லாருக்கும் நினைவூட்டு": same, in the other languages
+TOTAL_WORDS = TOTAL_WORDS | _n(["sabko", "sabhi", "sabhiko", "सभी", "सभीको", "sarvanna", "saglyanna", "সবাইকে", "সবাই",
+                                "எல்லாருக்கும்", "எல்லோருக்கும்", "ellarukkum"])
+FILLER = FILLER | _n(["পাঠাও", "পাঠান", "পাঠিয়ে", "அனுப்பு", "அனுப்புங்க", "anuppu"])
 FULL_WORDS = FULL_WORDS | _n(["पूर्ण", "सगळे", "পুরো", "সব"])
 CLEAR_WORDS = CLEAR_WORDS | _n(["हिशोब", "চুকতা", "হিসাব", "পরিষ্কার"])
 for _v, _ws in {1: ["पहिला", "पहिली", "প্রথম"], 2: ["दुसरा", "दुसरी", "দ্বিতীয়"], 3: ["तिसरा", "तिसरी", "তৃতীয়"]}.items():
