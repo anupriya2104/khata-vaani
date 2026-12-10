@@ -585,6 +585,9 @@
   // while the app waits for "सही है?" must not change the entry
   const ANSWER_RE = new RegExp("^\\s*(?:" + [
     "haa?n?|haan+|ha+|han|ji+|jee|yes|yeah|ok(?:ay)?|theek|thik|sahi|sab\\s*sahi|nahi+n?|nai|na+|no|mat|galat|badlo|badal|change|cancel|radd?|ruko|bas|done|upi|cash|nakad|naqad|nagad|rokh?|udhaa?r|jama|haanji|likh\\w*|save|don'?t|dont|never|leave|chhod\\w*|rehne|jaane|wrong|correct|right|all\\s*good|not",
+    // "cash or UPI?" answered aloud: Chrome writes UPI as "U.P.I.", "you pay", "UBI"; or a wallet's name
+    "u\\.?\\s*p\\.?\\s*i\\.?|you\\s*pay|you\\s*p\\.?\\s*i|ubi|upa|up|g\\s*pay|google\\s*pay|phone\\s*pe|phonepe|paytm|online|qr|scan|by\\s+(?:upi|cash)",
+    "यूपीए|यू\\.?\\s*पी\\.?\\s*आई|यू\\s*पी\\s*आय|यूपीआय|ऑनलाइन|पेटीएम|फोनपे|फ़ोनपे|गूगल\\s*पे|जीपे|स्कैन",
     "हाँ|हां|हा|जी|ओके|यस|येस|एस|नो|नॉट|राइट|करेक्ट|कैंसल|ठीक|सही|सब\\s*सही|नहीं|नही|ना|मत|गलत|ग़लत|बदलो|बदल|रद्द|रुको|बस|नकद|नगद|कैश|रोख|उधार|जमा|यूपीआई|हो|होय|नको|बरोबर|बरं|लिख\\S*|छोड़\\S*|छोड\\S*|रहने|जाने|हटा\\S*|सब\\s*ठीक|लिहा|राहू|सोडा",
     "ஆமா|ஆம்|சரி|இல்லை|வேண்டாம்|ரத்து|போதும்|ரொக்கம்|கடன்|எழுது\\S*|விடு\\S*",
     "হ্যাঁ|হাঁ|হ্যা|না|ঠিক|বাতিল|ব্যস|নগদ|ধার|লিখ\\S*|ছেড়ে|থাক",

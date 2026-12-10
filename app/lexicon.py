@@ -550,7 +550,17 @@ def strip_wake(text: str) -> tuple[str, bool]:
 _SPLIT_LA = re.compile(r"([\u0900-\u097F]{2,}) (ला|ना) (?=\d|एक|दोन|तीन|चार|पाच|दहा|वीस|तीस|चाळीस|पन्नास|पचास|साठ|सत्तर|ऐंशी|नव्वद|शंभर|सौ)")
 _HAJAR_END = re.compile(r"((?:को|ला|ना|ले|कडे|\S+ला)\s+(?:\d{1,3}|एक|दो|तीन|चार|पांच|पाँच|पाच|दस|बीस|वीस|तीस|चालीस|चाळीस|पचास|पन्नास|साठ|सत्तर|अस्सी|ऐंशी|नब्बे|नव्वद|सौ|शंभर))\s+(?:हजार|हज़ार)[\s।.!?]*$")
 _KIND_WORD = re.compile(r"उधार|उधारी|जमा|दिए|दिये|दिया|दिले|दिली|लिए|लिया|घेतले|मिले|मिळाले|बाकी|रुपये\s+हजार|हजार\s+रुपये|udh|jama|diye|liye")
+# "UPI" said aloud: Chrome writes it spelled out ("U.P.I.", "u p i") or as a near word ("you pay", "UBI")
+_UPI_SPELT = re.compile(r"(?<![A-Za-z])(?:u\.?\s*p\.?\s*i\.?|you\s*p\.?\s*i|yu\s*pi|you\s*pee|u\s*b\s*i|"
+                        r"यू\.?\s*पी\.?\s*आई|यू\s*पी\s*आय)(?![A-Za-z])", re.I)
+_UPI_ALONE = re.compile(r"^\W*(?:by\s+|in\s+|through\s+)?(?:you\s*pay|ubi|upa|up|you\s*be|eupi|u\s*pay|"
+                        r"you\s*p|google\s*pay|g\s*pay|phone\s*pa?y?e?|paytm|online|यूपीए|यूबीआई|फोन\s*पे|फ़ोन\s*पे|गूगल\s*पे)\W*$", re.I)
+
+
 def fix_stt(text: str) -> str:
+    if _UPI_ALONE.match(text):          # the whole answer to "cash or UPI?" was a near-miss of UPI
+        return "UPI"
+    text = _UPI_SPELT.sub("UPI", text)
     for wrong, right in STT_FIXES.items():
         text = re.sub(_B + re.escape(wrong) + _E, right, text, flags=re.I)
     for pat, rep in STT_RULES:
