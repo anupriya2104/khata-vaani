@@ -1327,6 +1327,17 @@ def manifest() -> Response:
                     headers={"Cache-Control": "no-cache"})
 
 
+@app.get("/.well-known/assetlinks.json")
+def assetlinks() -> Response:
+    """Android app (PWABuilder / Trusted Web Activity): proves the app and this site belong together, so the
+    installed app opens full-screen with no address bar. Paste PWABuilder's assetlinks.json into the Render
+    environment variable ASSETLINKS_JSON; no code change or new commit needed."""
+    raw = os.environ.get("ASSETLINKS_JSON", "").strip()
+    if not raw:
+        return Response("[]", media_type="application/json", status_code=404)
+    return Response(raw, media_type="application/json", headers={"Cache-Control": "no-cache"})
+
+
 @app.get("/sw.js")
 def service_worker() -> FileResponse:
     return FileResponse(STATIC / "sw.js", media_type="text/javascript",
