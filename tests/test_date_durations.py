@@ -26,6 +26,18 @@ def due(text):
     ("6 months", date(2027, 6, 11)), ("in a month", date(2027, 1, 11)), ("ek mahine baad", date(2027, 1, 11)),
     ("ek saal baad", date(2027, 12, 11)), ("dedh saal", date(2028, 6, 11)), ("in 2 years", date(2028, 12, 11)),
     ("agle saal", date(2027, 1, 1)), ("do hafte baad", date(2026, 12, 25)), ("dedh hafte me", date(2026, 12, 21)),
+    # any number of months, any way of saying the fraction
+    ("2.5 mahine", date(2027, 2, 26)), ("3.5 mahine baad", date(2027, 3, 26)), ("4.5 months", date(2027, 4, 26)),
+    ("10.5 mahine", date(2027, 10, 26)), ("2.25 mahine", date(2027, 2, 19)), ("3.75 months", date(2027, 4, 2)),
+    ("२.५ महीने", date(2027, 2, 26)), ("saadhe das mahine", date(2027, 10, 26)), ("साढ़े चार महीने", date(2027, 4, 26)),
+    ("sava teen mahine", date(2027, 3, 19)), ("paune chaar mahine", date(2027, 4, 2)),
+    ("do aur aadha mahina", date(2027, 2, 26)), ("teen aur aadhe mahine", date(2027, 3, 26)),
+    ("three and a half months", date(2027, 3, 26)), ("2 and a half months", date(2027, 2, 26)),
+    ("साडेतीन महिन्यांनी", date(2027, 3, 26)), ("सव्वादोन महिने", date(2027, 2, 19)), ("पावणेतीन महिने", date(2027, 3, 5)),
+    ("সাড়ে তিন মাস পরে", date(2027, 3, 26)), ("সোয়া দুই মাস", date(2027, 2, 19)), ("পৌনে তিন মাস", date(2027, 3, 5)),
+    ("மூன்றரை மாதம் கழித்து", date(2027, 3, 26)), ("நாலரை மாதம்", date(2027, 4, 26)),
+    ("2.5 saal", date(2029, 6, 11)), ("sava do saal", date(2029, 3, 11)), ("2.5 weeks", date(2026, 12, 29)),
+    ("18 mahine", date(2028, 6, 11)),
     # unchanged
     ("15 tareekh", date(2026, 12, 15)), ("agle mahine", date(2027, 1, 1)), ("3 din mein", date(2026, 12, 14)),
     ("aaj", T), ("kal", date(2026, 12, 12)), ("agle somvar", date(2026, 12, 14)), ("15/12", date(2026, 12, 15)),
@@ -54,6 +66,9 @@ def fresh(monkeypatch):
 
 
 @pytest.mark.parametrize("lang,text,shown", [
+    ("hi", "Ramesh saadhe teen mahine baad 500 dega", "26 मार्च 2027"),
+    ("mr", "रमेश साडेतीन महिन्यांनी 500 देईल", "26 मार्च 2027"),
+    ("hi", "Ramesh 2.5 mahine me 500 dega", "26 फरवरी 2027"),
     ("hi", "Ramesh aaj se ded mahine baad 500 dega", "26 जनवरी 2027"),
     ("en", "Ramesh will pay 500 in one and a half months", "26 Jan 2027"),
     ("mr", "रमेश दीड महिन्यांनी 500 देईल", "26 जानेवारी 2027"),

@@ -133,6 +133,27 @@ LATER = _n(["baad", "बाद", "later", "after", "nantar", "नंतर", "�
             "பிறகு", "mein", "में", "me", "within", "in", "madhye", "মধ্যে", "kulla", "க்குள்"])
 
 
+AND_WORDS = _n(["aur", "and", "और", "or", "ani", "आणि", "ar", "আর", "এবং", "matrum", "மற்றும்"])
+HALF_WORDS = _n(["aadha", "aadhe", "adha", "adhe", "आधा", "आधे", "half", "ardha", "अर्धा", "अर्धे", "আধা", "অর্ধেক",
+                 "அரை", "arai"])
+
+
+def _glued(t: str) -> float | None:
+    """One written word: Marathi 'साडेतीन' / 'सव्वादोन' / 'पावणेतीन', Tamil 'மூன்றரை' / 'நாலரை' (any number + அரை)."""
+    for mod, add in MODIFIERS.items():
+        if t.startswith(mod) and len(t) > len(mod):
+            base = _num(t[len(mod):])
+            if base is not None and 1 <= base <= 60:
+                return base + add
+    if t.endswith("ரை") and len(t) > 3:                       # மூன்று + அரை = மூன்றரை: the stem lost its ு
+        stem = t[:-2]
+        for cand in (stem + "ு", stem, stem + "்"):
+            base = _num(cand)
+            if base is not None and 1 <= base <= 60:
+                return base + 0.5
+    return None
+
+
 def _amount_at(toks: list[str], i: int) -> tuple[float, int] | None:
     """A spoken count starting at i: '2', '1.5', 'teen', 'dedh', 'saadhe teen', 'one and a half', 'a'.
     Returns the value and the index after it."""
@@ -142,25 +163,28 @@ def _amount_at(toks: list[str], i: int) -> tuple[float, int] | None:
         return FRACTIONS[t], i + 1
     if t in MODIFIERS and i + 1 < n:
         base = _num(toks[i + 1])
-        if base is not None and 1 <= base <= 12:
+        if base is not None and 1 <= base <= 60:
             return base + MODIFIERS[t], i + 2
         if toks[i + 1] in UNIT_ANY and MODIFIERS[t] != 0.5:   # "sawa mahina" = 1¼, "paune mahina" = ¾
             return 1 + MODIFIERS[t], i + 1
         return None
     v = None
-    if re.fullmatch(r"\d{1,3}\.\d", t):
+    if re.fullmatch(r"\d{1,3}\.\d{1,2}", t):                # 2.5, 3.75
         v = float(t)
     elif t in {"a", "an"}:
         v = 1
     else:
         v = _num(t)
+        if v is None:
+            g = _glued(t)
+            return (g, i + 1) if g is not None else None
     if v is None:
         return None
     j = i + 1
     if j + 2 < n and toks[j] == "and" and toks[j + 1] == "a" and toks[j + 2] == "half":   # "one and a half"
         return v + 0.5, j + 3
-    if j < n and toks[j] in {"half", "aadha"} and toks[j - 1] in {"and"}:
-        return v + 0.5, j + 1
+    if j + 1 < n and toks[j] in AND_WORDS and toks[j + 1] in HALF_WORDS:                  # "do aur aadha"
+        return v + 0.5, j + 2
     return v, j
 
 
