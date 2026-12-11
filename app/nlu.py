@@ -322,10 +322,11 @@ def parse(text: str, customers: list[dict] | None = None) -> Parsed:
 
     phone, phone_idx = find_phone(toks)
     p.phone = phone
-    spans = parse_numbers(toks, phone_idx)
+    timey = dates.not_money(toks)            # "dedh mahine me", "shaam 5 baje": not ₹1.50 / ₹5
+    spans = parse_numbers(toks, phone_idx | timey)
     p.number_values = [sp.value for sp in spans]
     amt, qty = pick_amount(spans), pick_quantity(spans)
-    used = set(phone_idx)
+    used = set(phone_idx) | timey
     for sp in spans:
         used |= set(range(sp.start, sp.end + (1 if sp.kind == "qty" else 0)))
     if amt:

@@ -1,0 +1,88 @@
+"""'aaj se dedh mahine baad' and friends: durations in months / years / weeks / days, with fractions, in every
+language, counted from today in India time. A duration or a clock time is never an amount."""
+from datetime import date
+
+import pytest
+
+from app import dates, dialog, ledger
+from app.textnorm import normalize
+
+T = date(2026, 12, 11)          # a Friday
+
+
+def due(text):
+    toks = normalize(dates.rewrite_numeric(text)).split()
+    f = dates.find_due(toks, T)
+    return (f[0], [t for i, t in enumerate(toks) if i not in f[1]]) if f else (None, toks)
+
+
+@pytest.mark.parametrize("text,want", [
+    ("aaj se ded mahine baad", date(2027, 1, 26)), ("आज से डेढ़ महीने बाद", date(2027, 1, 26)),
+    ("1.5 months later", date(2027, 1, 26)), ("after one and a half months", date(2027, 1, 26)),
+    ("दीड महिन्यांनी", date(2027, 1, 26)), ("आजपासून दीड महिन्यांनी", date(2027, 1, 26)),
+    ("আজ থেকে দেড় মাস পরে", date(2027, 1, 26)), ("ஒன்றரை மாதம் கழித்து", date(2027, 1, 26)),
+    ("dhai mahine", date(2027, 2, 26)), ("sawa mahina", date(2027, 1, 19)), ("paune do mahine", date(2027, 2, 2)),
+    ("saadhe teen mahine", date(2027, 3, 26)), ("2 mahine baad", date(2027, 2, 11)), ("teen mahino me", date(2027, 3, 11)),
+    ("6 months", date(2027, 6, 11)), ("in a month", date(2027, 1, 11)), ("ek mahine baad", date(2027, 1, 11)),
+    ("ek saal baad", date(2027, 12, 11)), ("dedh saal", date(2028, 6, 11)), ("in 2 years", date(2028, 12, 11)),
+    ("agle saal", date(2027, 1, 1)), ("do hafte baad", date(2026, 12, 25)), ("dedh hafte me", date(2026, 12, 21)),
+    # unchanged
+    ("15 tareekh", date(2026, 12, 15)), ("agle mahine", date(2027, 1, 1)), ("3 din mein", date(2026, 12, 14)),
+    ("aaj", T), ("kal", date(2026, 12, 12)), ("agle somvar", date(2026, 12, 14)), ("15/12", date(2026, 12, 15)),
+])
+def test_due(text, want):
+    d, left = due(text)
+    assert d == want and not left, (d, left)
+
+
+def test_month_end_clamps():
+    assert dates.find_due(["ek", "mahine", "baad"], date(2027, 1, 31))[0] == date(2027, 2, 28)
+
+
+def test_clock_time_is_not_left_over():
+    d, left = due("kal shaam 5 baje")
+    assert d == date(2026, 12, 12) and not left
+
+
+@pytest.fixture
+def fresh(monkeypatch):
+    from app import closing, galla, vaada
+    for mod in (dates, vaada, closing, galla):               # the replies show real dates: pin "today"
+        monkeypatch.setattr(mod, "today_ist", lambda: T)
+    ledger.reset_demo()
+    dialog.reset_sessions()
+
+
+@pytest.mark.parametrize("lang,text,shown", [
+    ("hi", "Ramesh aaj se ded mahine baad 500 dega", "26 जनवरी 2027"),
+    ("en", "Ramesh will pay 500 in one and a half months", "26 Jan 2027"),
+    ("mr", "रमेश दीड महिन्यांनी 500 देईल", "26 जानेवारी 2027"),
+    ("bn", "রমেশ দেড় মাস পরে 500 দেবে", "26 জানুয়ারি 2027"),
+    ("ta", "Ramesh ஒன்றரை மாதம் கழித்து 500 தருவார்", "26 ஜனவரி 2027"),
+])
+def test_promise_sentence(fresh, lang, text, shown):
+    r = dialog.handle("s", text, reply_lang=lang)
+    assert r["state"] == "vaada_confirm" and shown in r["reply"]["text"] and "₹500" in r["reply"]["text"]
+
+
+def test_promise_date_as_answer(fresh):
+    assert dialog.handle("s", "Ramesh 500 dega", reply_lang="hi")["state"] == "vaada_ask_date"
+    r = dialog.handle("s", "dedh mahine baad", reply_lang="hi")
+    assert r["state"] == "vaada_confirm" and "26 जनवरी 2027" in r["reply"]["text"]
+
+
+@pytest.mark.parametrize("text,amt", [("Sharma ko 500 dena hai dedh mahine me", "₹500"),
+                                      ("Ramesh kal shaam 5 baje 200 dega", "₹200")])
+def test_duration_or_time_never_the_amount(fresh, text, amt):
+    r = dialog.handle("s", text, reply_lang="hi")
+    assert amt in r["reply"]["text"] and "₹1.50" not in r["reply"]["text"] and "₹5 " not in r["reply"]["text"]
+
+
+def test_supplier_due_in_months(fresh):
+    r = dialog.handle("s", "Sharma Traders ka 1680 baaki hai, dedh mahine me dena hai", reply_lang="hi")
+    assert r["state"] == "sup_confirm" and "26 जनवरी 2027" in r["reply"]["text"]
+
+
+def test_last_7_days_question_still_works(fresh):
+    r = dialog.handle("s", "pichle 7 din mein kitni maggi biki?", reply_lang="hi")
+    assert "7 दिन" in r["reply"]["text"]
