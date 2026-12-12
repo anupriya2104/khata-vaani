@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 
 from . import navigate, billing, closing, dates, galla, guard, hisaab, ledger, limits, llm, multi, poochho, reminders, supplier, upi_sms, vaada
 from . import lexicon as L
-from .nlu import Parsed, _only_command_words, parse
+from .nlu import NOT_A_NAME, Parsed, _only_command_words, parse
 from .numbers import parse_numbers, valid_phone
 from .replies import FALLBACK, SCREEN_ONLY, TYPE_WORD, Money, describe_entry, item_part, join, money, qty_text, render
 from .textnorm import has_devanagari, normalize, phonetic_key
@@ -277,6 +277,9 @@ def _name_with_landmark(p: Parsed, text: str, customers: list[dict]):
     land = [w for i, w in enumerate(zone[1:], 1) if w not in L.NEW_CUSTOMER_WORDS and
             (w not in L.ITEMS or (i + 1 < len(zone) and zone[i + 1] in WALA))]
     land = [w for w in land if w not in WALA] and land
+    # "रमेश आया था 50": a verb is not a surname or a place ("रमेश आया" was offered as a new customer)
+    if land and any(w in NOT_A_NAME for w in land):
+        land = land[:next(i for i, w in enumerate(land) if w in NOT_A_NAME)]
     name = zone[0]
     if not land or name in L.STOPWORDS:
         return None
@@ -653,6 +656,13 @@ def _handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str |
         return _on_undo_expense(sess, p, text, lang, customers)
     if state == "idle":
         return handle_parsed(sess, p, text, lang, customers)
+    # a NEW sentence with several things in it while a card is open ("रमेश ने 200 दिए और बाकी 300 अगले हफ्ते
+    # देगा"): it starts fresh. It was read as a correction of the open card ("₹300 received").
+    if state in ("confirm", "ask_field", "vaada_confirm", "vaada_ask_date") and multi.SEP_RE.search(text):
+        parts = multi.split(text, customers)
+        if parts:
+            _clear(sess)
+            return _multi_start(sess, parts, text, lang, customers, p)
     if state == "offer_receipt":
         return _on_offer_receipt(sess, p, text, lang, customers)
     if state == "confirm_phone":

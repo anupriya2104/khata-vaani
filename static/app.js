@@ -718,6 +718,8 @@
     // a short amount: "28", "২৮", "௨௮", "अट्ठाईस रुपये", "২৮ টাকা" (any script's digits, or a rupee word)
     return words <= 3 && (/\p{Nd}/u.test(text) || AMOUNT_WORD_RE.test(text));
   }
+  // clear replies to an open card, anywhere in a short sentence (not "नहीं" alone: that is everyday talk)
+  const CARD_REPLY = /(?:रद्द|कैंसिल|कैंसल|कैन्सल|cancel|radd|हटा\S*|मिटा\S*|रहने\s*दो|छोड़\s*दो|हाँ\s*(?:जी|सही|ठीक|लिख)|हां\s*(?:जी|सही|ठीक|लिख)|सही\s*है|ठीक\s*है|लिख\s*(?:दो|लो|दीजिए|दें)|सेव\s*कर|haan\s*(?:ji|sahi|likh)|sahi\s*hai|theek\s*hai|likh\s*(?:do|lo)|yes\s*(?:it'?s|correct|right|save)|that'?s\s*(?:right|correct)|save\s*it|बरोबर\s*आहे|हो\s*लिहा|রদ্দ|বাতিল|ঠিক\s*আছে|சரி\s*தான்|ரத்து)/i;
   const AMOUNT_WORD_RE = /(?:rupa|rupe|rs\b|₹|रुपय|रुपए|रुपये|रूपये|टाका|টাকা|ரூபா|ரூ\b)/i;
   const wakeOn = () => S.always;
   // A "खाता वाणी" session: after the name, every sentence counts for SESSION_MS after the last one acted on
@@ -786,6 +788,11 @@
       return speak({ speak: t("wake_yes"), lang: S.lang }).then(() => { if (S.loop && !S.busy) startListening(); });
     }
     if (S.awake > 1) { S.awake = 0; keepSession(); return send(text); }   // right after a tap or the name alone
+    // a card is waiting ("सही है?", "लिख लूँ?") and the shopkeeper answers in a sentence, even after a pause:
+    // "इसको कैंसिल करें", "हाँ लिख दो", "सही है भाई" count without the name. Plain chatter still does not.
+    if (qOpen() && CARD_REPLY.test(text) && text.trim().split(/\s+/).length <= 7) {
+      keepSession(); return send(text);
+    }
     if (S.awake > 0) {                                     // the app asked something
       if (isAnswer(text)) { S.awake = 0; keepSession(); return send(text); }
       // within the session, the next entry simply goes on unless a real question is open ("सही है?"): an offer
