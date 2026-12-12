@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import accounts, db, dialog, guard, hisaab, kharid, ledger, limits, llm, pinlock, reminders, speech, supplier, vaada
+from . import accounts, db, dialog, guard, hisaab, invoice, kharid, ledger, limits, llm, pinlock, reminders, speech, supplier, vaada
 from .numbers import valid_phone
 from .replies import money
 
@@ -166,6 +166,7 @@ class ProductIn(BaseModel):
     aliases: str | None = Field(default=None, max_length=200)
     opening_stock: float = Field(default=0, ge=0, lt=1_000_000)
     cost: float | None = Field(default=None, ge=0, lt=10_000_000)
+    price: float | None = Field(default=None, ge=0, lt=10_000_000)     # selling price a unit
 
 
 class ProductPatch(BaseModel):
@@ -178,6 +179,7 @@ class ProductPatch(BaseModel):
     low_stock: float | None = Field(default=None, ge=0, lt=100000)
     aliases: str | None = Field(default=None, max_length=200)
     active: int | None = Field(default=None, ge=0, le=1)
+    price: float | None = Field(default=None, ge=0, lt=10_000_000)     # 0 clears it
 
 
 class StockIn(BaseModel):
@@ -213,6 +215,7 @@ class SignupIn(BaseModel):
     email: str | None = Field(default=None, max_length=300)
     upi_id: str = Field(default="", max_length=300)
     city: str | None = Field(default=None, max_length=200)
+    gstin: str | None = Field(default=None, max_length=20)
     upi_confirmed: bool = False
     accept_terms: bool = False
     starter_items: bool = True       # start with the common product list (billing by voice works on day one)
@@ -225,6 +228,7 @@ class ProfileIn(BaseModel):
     email: str | None = Field(default=None, max_length=300)
     upi_id: str | None = Field(default=None, max_length=300)
     city: str | None = Field(default=None, max_length=200)
+    gstin: str | None = Field(default=None, max_length=20)   # "" removes it
 
 
 # ---------------------------------------------------------------- sign-up and login
@@ -426,6 +430,7 @@ def health(request: Request) -> dict:
         "ok": True,
         "features": {
             "server_stt": speech.stt_enabled(),
+            "stt_available": speech.stt_available(),
             "server_tts": speech.tts_enabled(),
             "llm": llm.enabled(),
             "llm_model": cfg["model"] if llm.enabled() else None,
@@ -453,7 +458,7 @@ def utterance(u: Utterance) -> dict:
 
 @app.post("/api/stt")
 async def stt(audio: UploadFile = File(...), lang: str | None = Form(default=None)):
-    if not speech.stt_enabled():
+    if not speech.stt_available():
         return JSONResponse({"error": "key not set", "detail": "SARVAM_API_KEY is not configured"}, status_code=503)
     data = await audio.read()
     if not data:
@@ -524,6 +529,44 @@ def product_stock(pid: int, body: StockIn) -> dict:
 class DamageIn(BaseModel):
     qty: float = Field(gt=0, lt=1_000_000)
     reason: str = Field(default="spoiled", max_length=20)
+
+
+@app.post("/api/stock-moves/{mid}/undo")
+def stock_undo(mid: int) -> dict:
+    """Take back a wrong goods-in or count entry (an opposite entry is written; nothing is deleted)."""
+    try:
+        return {"product": ledger.undo_stock_move(mid)}
+    except KeyError:
+        raise HTTPException(404, "stock entry not found")
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+
+
+class PurchaseLine(BaseModel):
+    product_id: int | None = None
+    name: str | None = Field(default=None, max_length=60)          # a new item, when product_id is empty
+    unit: str = "packet"
+    qty: float = Field(gt=0, lt=1_000_000)
+    amount: float = Field(ge=0, lt=10_000_000)                    # cost of this line (qty × rate)
+
+
+class PurchaseIn(BaseModel):
+    supplier: str = Field(min_length=1, max_length=60)
+    invoice_no: str | None = Field(default=None, max_length=40)
+    lines: list[PurchaseLine] = Field(min_length=1, max_length=100)
+    paid: float = Field(default=0, ge=0, lt=10_000_000)
+    due_date: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+
+
+@app.post("/api/purchases")
+def purchase(body: PurchaseIn) -> dict:
+    """A supplier's purchase invoice: every item goes into stock with its cost, and the bill goes on the
+    supplier's khata (less anything paid now)."""
+    try:
+        return supplier.purchase(body.supplier, [l.model_dump() for l in body.lines], body.invoice_no,
+                                 body.paid, body.due_date)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
 
 
 @app.post("/api/products/{pid}/damage")
@@ -669,7 +712,36 @@ def bill(bid: int) -> dict:
     b = ledger.get_bill(bid)
     if not b:
         raise HTTPException(404, "bill not found")
-    return b
+    return dict(b, invoice_url=reminders.base_url().rstrip("/") + invoice.path_for(bid))
+
+
+def _pdf_response(data: bytes, no: int) -> Response:
+    return Response(data, media_type="application/pdf", headers={
+        "Content-Disposition": f'inline; filename="invoice-{no}.pdf"', "Cache-Control": "no-store"})
+
+
+@app.get("/api/bills/{bid}/invoice.pdf")
+def bill_pdf(bid: int) -> Response:
+    data = invoice.pdf(bid)
+    if not data:
+        raise HTTPException(404, "bill not found")
+    return _pdf_response(data, ledger.bill_no(bid))
+
+
+@app.get("/invoice/{token}.pdf")
+def public_invoice(token: str) -> Response:
+    """The customer's copy, from the link in the WhatsApp message: no login, the signed link is the key."""
+    ids = invoice.open_link(token)
+    if not ids:
+        raise HTTPException(404, "invoice not found")
+    t_shop = ledger.CURRENT_SHOP.set(ids[0])
+    try:
+        data = invoice.pdf(ids[1])
+        if not data:
+            raise HTTPException(404, "invoice not found")
+        return _pdf_response(data, ledger.bill_no(ids[1]))
+    finally:
+        ledger.CURRENT_SHOP.reset(t_shop)
 
 
 @app.post("/api/bills/{bid}/void")

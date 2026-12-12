@@ -1339,6 +1339,10 @@ def _merge_line(b: dict, line: dict) -> bool:
                 new["qty"], new["qty_said"] = l["qty"], l.get("qty_said")
             if not line.get("price_said") and l.get("amount") is not None and not line.get("qty_said"):
                 new["amount"], new["price_said"] = l["amount"], True
+            elif not line.get("price_said") and l.get("price_said") and l.get("amount") and l.get("qty") \
+                    and new.get("qty"):
+                # a new count for a line whose price was said: keep the said price a unit, not the saved one
+                new["amount"], new["price_said"] = round(l["amount"] / l["qty"] * new["qty"], 2), True
             new["need"] = "amount" if new.get("amount") is None else ("qty" if new.get("qty") is None and new.get("product_id") else None)
             line.clear()
             line.update(new)              # the caller's line now shows the merged values
@@ -1385,6 +1389,8 @@ def _fill_missing(sess, text) -> bool:
         if not v:
             return False
         l["qty"] = round(v, 3)
+        if l.get("amount") is None and l.get("auto_each"):
+            l["amount"] = round(l["auto_each"] * l["qty"], 2)       # weight said: the saved price does the rest
         if l.get("product_id"):
             p = ledger.get_product(l["product_id"])
             l["short"] = bool(p and p.get("counted", True) and p["stock"] < l["qty"])
@@ -1567,7 +1573,7 @@ def _bill_save(sess, p, lang) -> dict:
         cid = ledger.create_customer(pay["new_name"], lang=lang, verified=False)["id"]
     bill = ledger.save_bill(b["lines"], pay["paid"], pay.get("method"), customer_id=cid, language=lang,
                            transcript=" | ".join(b["transcripts"])[:500], source="voice")
-    parts = [_r("bill_saved", lang, id=bill["id"], total=Money(total))]
+    parts = [_r("bill_saved", lang, id=bill["no"], total=Money(total))]
     if bill["due"] > 0:
         c = ledger.get_customer(cid)
         parts.append(_r("bill_saved_due", lang, name=c["label"], bal=Money(c["balance"])))
@@ -1582,6 +1588,8 @@ def _bill_save(sess, p, lang) -> dict:
                   and x["type"] == "credit_given"), None)
         if e:
             reply = _offer_receipt(sess, e, cid, ledger.get_customer(cid)["label"], lang, reply)
+    from . import invoice, reminders
+    bill = dict(bill, invoice_url=reminders.base_url().rstrip("/") + invoice.path_for(bill["id"]))
     return _resp(sess, reply, {"type": "bill_saved", "bill": bill}, changed=True, parsed=p)
 
 
@@ -1602,7 +1610,7 @@ def _remove_lines(b: dict, text: str) -> list[dict]:
 def _ask_void(sess, bill_id, lang, p) -> dict:
     bill = ledger.get_bill(bill_id)
     sess.state, sess.target = "confirm_void", bill
-    return _resp(sess, _r("void_confirm", lang, id=bill["id"], total=Money(bill["total"]), n=len(bill["lines"])), parsed=p)
+    return _resp(sess, _r("void_confirm", lang, id=bill["no"], total=Money(bill["total"]), n=len(bill["lines"])), parsed=p)
 
 
 def _shop_state(sess: Session, p: Parsed, text: str, lang: str, customers: list[dict]) -> dict:
@@ -1613,7 +1621,7 @@ def _shop_state(sess: Session, p: Parsed, text: str, lang: str, customers: list[
         if p.yes and not p.no:
             bill = ledger.void_bill(sess.target["id"], transcript=text, language=lang)
             _clear(sess)
-            return _resp(sess, _r("bill_voided", lang, id=bill["id"]), {"type": "saved"}, changed=True, parsed=p)
+            return _resp(sess, _r("bill_voided", lang, id=bill["no"]), {"type": "saved"}, changed=True, parsed=p)
         _clear(sess)
         return _resp(sess, render("cancelled", lang), parsed=p)
 

@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS shops (
     city        TEXT,
     is_demo     INTEGER NOT NULL DEFAULT 0,
     device_hash TEXT,
+    gstin       TEXT,
     created_at  TEXT NOT NULL,
     updated_at  TEXT NOT NULL
 );
@@ -142,6 +143,7 @@ CREATE TABLE IF NOT EXISTS products (
     low_stock    REAL NOT NULL DEFAULT 5,
     aliases      TEXT,                      -- extra spoken names, space separated
     active       INTEGER NOT NULL DEFAULT 1,
+    sell_paise   INTEGER,                   -- selling price a unit: set in the form, then the last price billed
     created_at   TEXT NOT NULL,
     updated_at   TEXT NOT NULL
 );
@@ -355,6 +357,7 @@ CREATE TABLE IF NOT EXISTS supplier_entries (
     transcript    TEXT,
     language      TEXT,
     reverses_id   INTEGER REFERENCES supplier_entries(id),
+    invoice_no    TEXT,                           -- the supplier's bill number, from the purchase form
     created_at    TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_supentries_supplier ON supplier_entries(shop_id, supplier_id);
@@ -459,6 +462,21 @@ def _migrate(conn) -> None:
     conn.commit()
 
 
+# columns added after a database was first made: (table, column, type)
+NEW_COLUMNS = (("shops", "gstin", "TEXT"), ("products", "sell_paise", "INTEGER"),
+               ("supplier_entries", "invoice_no", "TEXT"))
+
+
+def _add_new_columns(conn) -> None:
+    """Existing databases (Neon included) get the columns added since they were made."""
+    for table, col, typ in NEW_COLUMNS:
+        if dbmod.is_postgres():
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {col} {'BIGINT' if typ == 'INTEGER' else typ}")
+        elif col not in [r[1] for r in conn.execute(f"PRAGMA table_info({table})")]:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
+    conn.commit()
+
+
 def ensure_demo_shop(conn) -> None:
     """Shop 1 is the demo shop that judges can open without an OTP. Its UPI ID is a clearly fake one."""
     if conn.execute("SELECT 1 FROM shops WHERE id = ?", (DEMO_SHOP_ID,)).fetchone():
@@ -506,6 +524,7 @@ def db():
                 _conn.executescript(ACCOUNTS_SCHEMA)
                 _conn.executescript(SCHEMA)
             _migrate(_conn)
+            _add_new_columns(_conn)
             ensure_demo_shop(_conn)
             if _conn.execute("SELECT COUNT(*) FROM customers WHERE shop_id = ?", (DEMO_SHOP_ID,)).fetchone()[0] == 0:
                 seed_demo(_conn, DEMO_SHOP_ID)
@@ -809,6 +828,12 @@ def _product_dict(r) -> dict:
     d["loose"] = d["unit"] in LOOSE_UNITS
     d["label"] = product_label(d)
     d["low"] = d["counted"] and d["stock"] <= d["low_stock"]
+    # selling price a unit: the one saved for the item, else what it was last billed at; None if never priced
+    last = d.pop("last_each_paise", None)
+    sp = d.get("sell_paise")
+    d["price"] = round(sp / 100, 2) if sp else (round(last / 100, 2) if last else None)
+    lc = d.pop("last_cost_paise", None)
+    d["last_cost"] = round(lc / 100, 2) if lc else None      # what one cost when it was last bought
     return d
 
 
@@ -820,7 +845,13 @@ def product_label(p: dict) -> str:
 
 
 _PRODUCT_Q = """SELECT p.*, COALESCE((SELECT SUM(m.qty) FROM stock_moves m WHERE m.product_id = p.id), 0) AS stock_qty,
-                (SELECT COUNT(*) FROM stock_moves m WHERE m.product_id = p.id AND m.kind IN ('purchase', 'adjust')) AS move_count
+                (SELECT COUNT(*) FROM stock_moves m WHERE m.product_id = p.id AND m.kind IN ('purchase', 'adjust')) AS move_count,
+                (SELECT l.line_paise / l.qty FROM bill_lines l JOIN bills b ON b.id = l.bill_id
+                  WHERE l.product_id = p.id AND l.qty > 0
+                    AND NOT EXISTS (SELECT 1 FROM bill_voids v WHERE v.bill_id = b.id)
+                  ORDER BY l.id DESC LIMIT 1) AS last_each_paise,
+                (SELECT m.cost_paise / m.qty FROM stock_moves m WHERE m.product_id = p.id AND m.kind = 'purchase'
+                  AND m.cost_paise > 0 AND m.qty > 0 ORDER BY m.id DESC LIMIT 1) AS last_cost_paise
                 FROM products p WHERE p.shop_id = ?"""
 
 
@@ -848,15 +879,16 @@ def _check_product(category: str, name: str, unit: str) -> None:
 
 def create_product(category: str, name: str, unit: str, brand: str | None = None,
                    size: float | None = None, size_unit: str | None = None, low_stock: float = 5,
-                   aliases: str | None = None, opening_stock: float = 0, cost: float | None = None) -> dict:
+                   aliases: str | None = None, opening_stock: float = 0, cost: float | None = None,
+                   price: float | None = None) -> dict:
     _check_product(category, name, unit)
     with _lock:
         cur = db().execute(
             """INSERT INTO products(shop_id, category, brand, name, size, size_unit, unit, low_stock, aliases,
-               active, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,1,?,?)""",
+               active, sell_paise, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,1,?,?,?)""",
             (shop_id(), category.strip().lower(), (brand or "").strip() or None, name.strip(), size or None,
              size_unit if size else None, unit, low_stock, (aliases or "").strip() or None,
-             _now(), _now()))
+             _paise(price), _now(), _now()))
         pid = cur.lastrowid
         if opening_stock:
             _insert_move(pid, opening_stock, "purchase", cost_paise=_paise(cost), note="opening stock")
@@ -877,10 +909,12 @@ def update_product(pid: int, **fields) -> dict | None:
             continue
         if k in allowed:
             sets.append(f"{k} = ?"); args.append(v)
+        elif k == "price":                                  # 0 clears it: the last billed price is used again
+            sets.append("sell_paise = ?"); args.append(_paise(v))
     if fields.get("unit") in LOOSE_UNITS:
         sets.append("size = NULL, size_unit = NULL")     # loose goods have no pack size
     if sets:
-        merged = dict(p, **{k: v for k, v in fields.items() if v is not None})
+        merged = dict(p, **{k: v for k, v in fields.items() if v is not None and k != "price"})
         _check_product(merged["category"], merged["name"], merged["unit"])
         with _lock:
             db().execute(f"UPDATE products SET {', '.join(sets)}, updated_at = ? WHERE id = ? AND shop_id = ?",
@@ -924,6 +958,22 @@ def add_stock(pid: int, qty: float, cost: float | None = None, note: str | None 
         from . import kharid
         kharid.arrived(pid)                 # goods came in: ticked on the shopping list
     return {"move_id": mid, "product": get_product(pid)}
+
+
+def undo_stock_move(mid: int) -> dict:
+    """A wrong stock entry ('20 came', it was 12) is taken back with an opposite move; the record stays.
+    Only goods-in and count corrections: a sale is undone by cancelling its bill or entry."""
+    r = _one("SELECT * FROM stock_moves WHERE id = ? AND shop_id = ?", (mid, shop_id()))
+    if not r:
+        raise KeyError("no such stock entry")
+    if r["kind"] not in ("purchase", "adjust") or r["bill_id"] or r["entry_id"]:
+        raise ValueError("only goods-in and corrections can be undone here")
+    if _one("SELECT 1 FROM stock_moves WHERE reverses_id = ?", (mid,)):
+        raise ValueError("already undone")
+    with _lock:
+        _insert_move(r["product_id"], -r["qty"], "reversal", note="undo", reverses_id=mid)
+        db().commit()
+    return get_product(r["product_id"])
 
 
 DAMAGE_REASONS = ("spoiled", "expired", "broken", "rats")
@@ -1024,7 +1074,10 @@ def save_bill(lines: list[dict], paid: float, method: str | None, customer_id: i
                                 VALUES (?,?,?,?,?,?)""", (bid, l.get("product_id"), l["name"], l.get("qty"), l.get("unit"), lp))
                 if l.get("product_id") and l.get("qty"):
                     _insert_move(l["product_id"], -float(l["qty"]), "sale", bill_id=bid)
-            label = f"Bill #{bid}"
+                    # the price just billed is the item's price from now on: nothing to update by hand
+                    conn.execute("UPDATE products SET sell_paise = ? WHERE id = ? AND shop_id = ?",
+                                 (int(round(lp / float(l["qty"]))), l["product_id"], sid))
+            label = f"Bill #{bill_no(bid, conn)}"
             n_items = len(lines)
             item = f"{label} · {n_items} item" + ("s" if n_items > 1 else "")
             if paid_p:
@@ -1043,14 +1096,23 @@ def save_bill(lines: list[dict], paid: float, method: str | None, customer_id: i
     return get_bill(bid)
 
 
+def bill_no(bid: int, conn=None) -> int:
+    """The shop's own bill number: 1 for its first bill, 2 for the next ... (bill ids count across all shops)."""
+    q = "SELECT COUNT(*) FROM bills WHERE shop_id = ? AND id <= ?"
+    if conn is not None:
+        return conn.execute(q, (shop_id(), bid)).fetchone()[0]
+    return _one(q, (shop_id(), bid))[0]
+
+
 def get_bill(bid: int) -> dict | None:
-    r = _one("""SELECT b.*, c.name AS customer_name, c.nickname AS customer_nickname,
+    r = _one("""SELECT b.*, c.name AS customer_name, c.nickname AS customer_nickname, c.phone AS customer_phone,
                 (SELECT v.created_at FROM bill_voids v WHERE v.bill_id = b.id) AS voided_at
                 FROM bills b LEFT JOIN customers c ON c.id = b.customer_id WHERE b.id = ? AND b.shop_id = ?""",
              (bid, shop_id()))
     if not r:
         return None
     d = dict(r)
+    d["no"] = bill_no(bid)
     d["total"], d["paid"] = d.pop("total_paise") / 100, d.pop("paid_paise") / 100
     d["due"] = round(d["total"] - d["paid"], 2)
     d["lines"] = []

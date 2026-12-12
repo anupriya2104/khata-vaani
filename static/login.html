@@ -111,6 +111,18 @@
         <small class="err" data-err="upi_confirmed" role="alert"></small>
       </div>
 
+      <fieldset class="field gst-box"><legend><span data-t="gst_q">क्या दुकान GST में रजिस्टर्ड है?</span></legend>
+        <div class="gst-choice" role="radiogroup">
+          <label class="check"><input type="radio" name="gst_reg" value="no" checked> <span data-t="gst_no">नहीं</span></label>
+          <label class="check"><input type="radio" name="gst_reg" value="yes"> <span data-t="gst_yes">हाँ</span></label>
+        </div>
+        <label class="field" id="gstinBox" hidden><span><span data-t="gstin">GST नंबर (15 अक्षर)</span> *</span>
+          <input id="gstin" name="gstin" maxlength="15" autocomplete="off" autocapitalize="characters" spellcheck="false"
+                 placeholder="22AAAAA0000A1Z5" style="text-transform:uppercase;letter-spacing:1px">
+          <small class="muted" data-t="gstin_hint">यह नंबर आपके हर बिल (इनवॉइस) पर छपेगा।</small>
+          <small class="err" data-err="gstin" role="alert"></small></label>
+      </fieldset>
+
       <label class="check"><input type="checkbox" id="starter_items" checked>
         <span data-t="starter">Start with a ready list of 20 common items (Tata Salt, Maggi, Parle-G, Cheeni…). You can change it later in Stock.</span></label>
 
