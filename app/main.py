@@ -1370,6 +1370,8 @@ ASSET_V = _asset_version()
 
 def _page(name: str) -> Response:
     html_text = (STATIC / name).read_text(encoding="utf-8").replace("__V__", ASSET_V)
-    return Response(html_text, media_type="text/html; charset=utf-8", headers={"Cache-Control": "no-cache"})
+    # X-Khata-Vaani marks a page from this app: the service worker keeps only these, never a host's "waking up" page
+    return Response(html_text, media_type="text/html; charset=utf-8",
+                    headers={"Cache-Control": "no-cache", "X-Khata-Vaani": "1"})
 
 

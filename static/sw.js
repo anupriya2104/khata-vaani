@@ -1,7 +1,7 @@
 /* Khata Vaani service worker: makes the app installable and opens it fast.
    Ledger data is never cached here: every /api/ call goes to the server, so balances are always live.
    Code and styles: network first, cached copy when offline. Icons: cache first. Pages: network first, last copy offline. */
-const VERSION = "kv-2026-12-10-upi";
+const VERSION = "kv-2026-12-11-wake";
 const SHELL = ["/static/icons/icon-192.png", "/static/icons/icon-512.png", "/static/icons/mic-96.png", "/static/icons/logo-128.png", "/manifest.webmanifest"];
 const NEVER = ["/api/", "/h/", "/pay/", "/sw.js"];
 const OFFLINE = `<!doctype html><html lang="hi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -25,11 +25,23 @@ self.addEventListener("fetch", (e) => {
   if (req.method !== "GET" || url.origin !== location.origin || NEVER.some((p) => url.pathname.startsWith(p))) return;
 
   if (req.mode === "navigate") {
-    e.respondWith(fetch(req).then((res) => {
-      if (res.ok && !res.redirected) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(url.pathname, copy)); }
+    // The free server sleeps; while it wakes the host answers with its own "loading" page, or slowly. Then the
+    // last copy of the app's own page opens at once (the intro plays, data follows when the server is up).
+    // Only pages marked X-Khata-Vaani are kept, so the host's page is never saved as the app.
+    const ours = (res) => res && res.ok && !res.redirected && res.headers.get("X-Khata-Vaani") === "1";
+    const cached = () => caches.match(url.pathname);
+    const net = fetch(req).then((res) => {
+      if (ours(res)) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(url.pathname, copy)); }
       return res;
-    }).catch(() => caches.match(url.pathname).then((hit) => hit ||
-      new Response(OFFLINE, { headers: { "Content-Type": "text/html; charset=utf-8" } }))));
+    });
+    const slow = new Promise((ok) => setTimeout(() => ok("slow"), 4000));
+    e.respondWith(Promise.race([net.catch(() => null), slow]).then(async (res) => {
+      if (res !== "slow" && ours(res)) return res;
+      const hit = await cached();
+      if (hit) return hit;
+      if (res && res !== "slow") return res;                 // first visit ever: show whatever came
+      return net.catch(() => new Response(OFFLINE, { headers: { "Content-Type": "text/html; charset=utf-8" } }));
+    }));
     return;
   }
 

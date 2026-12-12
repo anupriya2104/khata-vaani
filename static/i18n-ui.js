@@ -1,13 +1,13 @@
 /* Words added by the UI cleanup. Kept apart from i18n.js so design changes never clash with other work there. */
 (function () {
   const ADD = {
-    hi: { msg_preview: "संदेश देखें", more_opts: "और विकल्प" },
-    en: { msg_preview: "See the message", more_opts: "More options" },
-    ta: { msg_preview: "செய்தியைப் பாருங்கள்", more_opts: "மேலும்" },
-    mr: { msg_preview: "संदेश पहा", more_opts: "आणखी पर्याय" },
-    bn: { msg_preview: "মেসেজ দেখুন", more_opts: "আরও বিকল্প" },
-    te: { msg_preview: "సందేశం చూడండి", more_opts: "మరిన్ని ఎంపికలు" },
-    kn: { msg_preview: "ಸಂದೇಶ ನೋಡಿ", more_opts: "ಇನ್ನಷ್ಟು ಆಯ್ಕೆಗಳು" },
+    hi: { msg_preview: "संदेश देखें", more_opts: "और विकल्प", server_waking: "सर्वर जाग रहा है, कुछ सेकंड रुकिए…" },
+    en: { msg_preview: "See the message", more_opts: "More options", server_waking: "Waking the server, a few seconds…" },
+    ta: { msg_preview: "செய்தியைப் பாருங்கள்", more_opts: "மேலும்", server_waking: "சர்வர் தொடங்குகிறது, சில வினாடிகள்…" },
+    mr: { msg_preview: "संदेश पहा", more_opts: "आणखी पर्याय", server_waking: "सर्व्हर सुरू होत आहे, काही सेकंद थांबा…" },
+    bn: { msg_preview: "মেসেজ দেখুন", more_opts: "আরও বিকল্প", server_waking: "সার্ভার চালু হচ্ছে, কয়েক সেকেন্ড…" },
+    te: { msg_preview: "సందేశం చూడండి", more_opts: "మరిన్ని ఎంపికలు", server_waking: "సర్వర్ మొదలవుతోంది, కొన్ని సెకన్లు…" },
+    kn: { msg_preview: "ಸಂದೇಶ ನೋಡಿ", more_opts: "ಇನ್ನಷ್ಟು ಆಯ್ಕೆಗಳು", server_waking: "ಸರ್ವರ್ ಆರಂಭವಾಗುತ್ತಿದೆ, ಕೆಲವು ಸೆಕೆಂಡು…" },
   };
   // the reminder message can be changed before it is sent
   const EDIT = {

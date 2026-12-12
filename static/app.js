@@ -60,7 +60,8 @@
     return out.charAt(0).toUpperCase() + out.slice(1);
   }
   const latin = (s) => String(s).replace(/[\u0900-\u0963\u0966-\u097F]+/g, latinWord);
-  const KEEP_SCRIPT = "textarea, input, [contenteditable], #langSheet, .lang-card, .msgprev, #voiceChip, script, style";
+  // the opening animation spells the name "खाता वाणी" in Devanagari in every language: it is the brand, not a word
+  const KEEP_SCRIPT = "textarea, input, [contenteditable], #langSheet, .lang-card, .msgprev, #voiceChip, #kvIntro, .brand, script, style";
   function latinTree(root) {
     if (uiLang() !== "en" || !root) return;
     const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -162,13 +163,33 @@
     const t = $("#toast"); t.textContent = msg; t.classList.add("show");
     clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), 3200);
   }
-  async function api(path, opts = {}) {
-    const r = await fetch(path, {
-      ...opts,
-      headers: opts.body && !(opts.body instanceof FormData) ? { "Content-Type": "application/json" } : undefined,
-    });
+  // The free server sleeps when nobody uses it. While it wakes (30-50 s) a read gets the host's "loading" page or
+  // no answer: reads wait and try again, with one quiet note, instead of failing. Writes are never repeated.
+  const WAKE_TRIES = 25;
+  let wakeNoted = 0;
+  function wakingNote() {
+    if (Date.now() - wakeNoted < 15000) return;
+    wakeNoted = Date.now();
+    try { toast(t("server_waking")); } catch { /* toast not ready yet */ }
+  }
+  async function api(path, opts = {}, tries = 0) {
+    const read = !opts.method || opts.method === "GET";
+    let r;
+    try {
+      r = await fetch(path, {
+        ...opts,
+        headers: opts.body && !(opts.body instanceof FormData) ? { "Content-Type": "application/json" } : undefined,
+      });
+    } catch (err) {
+      if (read && tries < WAKE_TRIES) { wakingNote(); await new Promise((ok) => setTimeout(ok, 2000)); return api(path, opts, tries + 1); }
+      throw err;
+    }
     let data = null;
     try { data = await r.json(); } catch { /* non-json */ }
+    const hostPage = r.ok && data === null && /text\/html/.test(r.headers.get("Content-Type") || "");
+    if (read && tries < WAKE_TRIES && (hostPage || r.status === 502 || r.status === 503 || r.status === 504)) {
+      wakingNote(); await new Promise((ok) => setTimeout(ok, 2000)); return api(path, opts, tries + 1);
+    }
     if (r.status === 401) { location.replace("/login"); throw new Error("login required"); }   // session ended
     if (r.status === 423) { showLock(); const e = new Error(t("pin_enter")); e.status = 423; throw e; }   // PIN lock
     if (!r.ok) {
