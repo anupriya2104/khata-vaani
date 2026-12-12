@@ -550,7 +550,10 @@ def _handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str |
     sess.lang = lang
 
     if not text:
-        return _fail(sess, lang, p)
+        # silence (the phone heard nothing) is not a failed try: the shopkeeper may be serving a customer. Two
+        # silences used to drop the entry waiting for "सही है?" and open the form, and the "हाँ" that came a moment
+        # later found nothing. Ask again and keep everything as it is.
+        return _resp(sess, render("retry", lang), parsed=p)
 
     state = sess.state
     if state.startswith("multi"):
@@ -854,6 +857,14 @@ def _on_ask_field(sess, p, text, lang, customers):
         return _resp(sess, render("cancelled", lang), parsed=p)
     f = sess.asking
     progressed = False
+    if f == "customer" and not p.customer:
+        # the app asked "नाम बोलिए": the answer IS the name, even two unknown words with no को / ने
+        # ("गुड्डू शर्मा" got "आवाज़ साफ़ नहीं आई"; "गुड्डू" alone worked)
+        words = [w for w in normalize(text).split() if w not in L.STOPWORDS and not any(ch.isdigit() for ch in w)]
+        if 1 <= len(words) <= 4:
+            q = parse(text + " को", customers)
+            if q.customer:
+                p.customer, p.new_name, p.customer_candidates = q.customer, q.new_name, q.customer_candidates
     if f == "customer" and p.customer:
         kind = _apply_customer(sess, p, customers)
         if kind == "choose":

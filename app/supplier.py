@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from datetime import date, timedelta
 
 from . import dates, ledger
@@ -293,6 +294,19 @@ def _money(toks: list[str], skip: set[int]) -> tuple[dict, set[int]]:
     return got, used
 
 
+def _first_name_before(t: str, sup: dict) -> bool:
+    """Is this word (just before the supplier's name) someone's first name? Not a filler, a number, a date
+    word, or a word of the supplier's own name."""
+    if t in L.STOPWORDS or t in GLUE or t in FROM or t in ARRIVE or t in PAID or t in SUP_WORDS or t in BIZ_WORDS:
+        return False
+    if any(ch.isdigit() for ch in t) or dates._num(t) is not None or len(t) < 2:
+        return False
+    if phonetic_key(t) in {phonetic_key(w) for w in normalize(sup["name"]).split()}:
+        return False
+    # letters and vowel signs only (Python's isalpha() says no to "गुड्डू": its ु and ू are marks)
+    return all(unicodedata.category(ch)[0] in "LM" for ch in t)
+
+
 def understand(text: str, customers: list[dict] | None = None) -> dict | None:
     """None when the sentence is not about a supplier. Otherwise one of:
     {"kind": "ask", "supplier": s|None}                         "Sharma ka kitna dena hai?" / all suppliers
@@ -308,6 +322,12 @@ def understand(text: str, customers: list[dict] | None = None) -> dict | None:
     sups = list_suppliers()
     sup, used = find(toks, sups)
     supword = bool(s & SUP_WORDS)
+    # "गुड्डू शर्मा को 50 उधार": a first name right before the supplier's name means a person with that surname
+    # (it was taken as a ₹50 bill from Sharma Traders). Unless the sentence says it is about a supplier.
+    if sup and used and not supword and not (s & BIZ_WORDS):
+        i = min(used)
+        if i > 0 and _first_name_before(toks[i - 1], sup):
+            return None
     # a customer with the same name wins unless the sentence says it is about a supplier
     if sup and not supword and not (s & BIZ_WORDS) and customers:
         first = phonetic_key(normalize(sup["name"]).split()[0])

@@ -658,7 +658,9 @@
   const PARTICLE_NEXT = /^(?:को|ने|का|की|के|से|ko|ne|ka|ki|ke|se|ला|ने|चे|ची|चा)(?:\s|$)/i;
   const WAKE_RE = new RegExp("^\\s*(?:(?:ok|okay|hey|hello|arey?|अरे|ओके|हे|हेलो)\\s+)?(?:" + [
     "[kcgq]h?[aou]{1,2}t+h?[aeo]*(?:\\s+a)?\\s*-?\\s*[vwb]a*[nr]+(?:i|ee|y|e)",   // Khata Vaani, Catawani, Kata Vani, Cut a Vani
-    "(?:ख|खा|का|क|प|पा)(?:ता|त|टा|ट|था|थ|ठा)\\s*-?\\s*(?:वा|व|बा|ब|भा)(?:णी|नी|णि|नि|री|ली|ड़ी|णी)",
+    "(?:ख|खा|का|क|प|पा|गा|ग)(?:ता|त|टा|ट|था|थ|ठा)\\s*-?\\s*(?:वा|व|बा|ब|भा)(?:णी|नी|णि|नि|री|ली|ड़ी|णी)",
+    // Chrome also hears the real word "खतौनी" (a land record): खतौनी, खटौनी, कटौनी, खतोनी, khatauni
+    "(?:ख|खा|क|का)(?:त|ट|ता|टा)(?:ौ|ो|ाउ|उ|ऊ)न(?:ी|ि)", "[kc]h?a+t+(?:au|ou|o|aw)n+(?:i|ee|y)",
     "(?:খাতা|খাটা|কাতা|খাটো|খতা)\\s*(?:বাণী|বানী|ভানী|বাণি|বানি|মানি)", "(?:காதா|கத்தா|கதா|காத்தா|கட்டா|கத|காத)\\s*(?:வாணி|வானி|பானி|வாணீ)",
   ].join("|") + ")(?=$|[\\s,.!।:-])[\\s,.!।:-]*", "i");
   // without the name, only a real answer to the app's question is taken: a customer's "bhaiya ek Maggi dena"
