@@ -65,3 +65,20 @@ def test_jama_nasal(t):
 @pytest.mark.parametrize("t", ["मेरा आधार कार्ड", "आधार नंबर बताओ", "उतार दो"])
 def test_real_words_untouched(t):
     assert fix_stt(t) == t
+
+
+@pytest.mark.parametrize("silences", [1, 2, 3, 5])
+def test_silence_never_drops_the_entry(silences):
+    assert say("रमेश को 50 उधार")["state"] == "confirm"
+    for _ in range(silences):
+        r = say("")
+        assert r["state"] == "confirm" and not (r.get("action") or {}).get("type") == "open_form"
+    r = say("हाँ")
+    assert r["state"] == "offer_receipt" and "₹950" in r["reply"]["text"]
+
+
+def test_real_nonsense_still_gives_up():
+    say("रमेश को 50 उधार")
+    for _ in range(4):
+        r = say("ब्लू व्हेल पतंग")
+    assert r["state"] == "idle"
