@@ -248,22 +248,25 @@
 <dialog id="settingsSheet" class="sheet set-page">
   <form method="dialog" class="sheet-close"><button aria-label="Close">✕</button></form>
   <h2 data-i18n="settings" id="setTitle">सेटिंग</h2>
+  <!-- the shop at the top, like any app's settings: tap to see the profile and UPI QR -->
+  <button class="set-shop" id="setShop" type="button"><span class="set-shop-av" id="setShopAv">●</span>
+    <span class="set-shop-txt"><b id="setShopName"></b><small id="setShopOwner"></small></span><span class="set-go">›</span></button>
   <div class="set-group">
-    <button class="set-row set-link" id="settingsLang" type="button"><span class="set-ic">🌐</span><span class="set-txt" data-i18n="s_lang">भाषा बदलें</span><span class="set-go">›</span></button>
+    <button class="set-row set-link" id="settingsLang" type="button"><span class="set-ic">🌐</span><span class="set-txt" data-i18n="s_lang">भाषा बदलें</span><span class="set-val" id="setLangVal"></span><span class="set-go">›</span></button>
   </div>
   <h3 class="set-h" data-i18n="set_voice">आवाज़</h3>
   <div class="set-group">
-    <label class="set-row"><span class="set-ic">🔁</span><span class="set-txt" data-i18n="s_hands"></span><input type="checkbox" class="sw" id="handsFree" checked></label>
-    <label class="set-row"><span class="set-ic">👂</span><span class="set-txt" data-i18n="s_always"></span><input type="checkbox" class="sw" id="alwaysOn" checked></label>
-    <label class="set-row"><span class="set-ic">🔊</span><span class="set-txt" data-i18n="s_speak"></span><input type="checkbox" class="sw" id="speakOn" checked></label>
+    <label class="set-row"><span class="set-ic">🔁</span><span class="set-txt"><span data-i18n="s2_listen"></span><small data-i18n="s2_listen_sub"></small></span><input type="checkbox" class="sw" id="handsFree" checked></label>
+    <label class="set-row"><span class="set-ic">👂</span><span class="set-txt"><span data-i18n="s2_hands"></span><small data-i18n="s2_hands_sub"></small></span><input type="checkbox" class="sw" id="alwaysOn" checked></label>
+    <label class="set-row"><span class="set-ic">🔊</span><span class="set-txt"><span data-i18n="s2_speak"></span></span><input type="checkbox" class="sw" id="speakOn" checked></label>
   </div>
   <h3 class="set-h" data-i18n="set_entries">एंट्री</h3>
   <div class="set-group">
-    <label class="set-row"><span class="set-ic">🧾</span><span class="set-txt" data-i18n="s_receipt">हर एंट्री के बाद ग्राहक को रसीद भेजने का पूछें</span><input type="checkbox" class="sw" id="askReceipt" checked></label>
+    <label class="set-row"><span class="set-ic">🧾</span><span class="set-txt"><span data-i18n="s2_receipt"></span><small data-i18n="s2_receipt_sub"></small></span><input type="checkbox" class="sw" id="askReceipt" checked></label>
   </div>
-  <h3 class="set-h" data-i18n="pin_h">🔒 PIN लॉक</h3>
+  <h3 class="set-h" data-i18n="s2_safety"></h3>
   <div class="set-group set-pad">
-    <div class="sub" id="pinState"></div>
+    <div class="set-row set-row-plain"><span class="set-ic">🔒</span><span class="set-txt" data-i18n="s2_pin"></span><span class="set-val" id="pinState"></span></div>
     <div class="cust-actions" id="pinBtns">
       <button class="ghost" id="pinSet" data-i18n="pin_set">PIN लगाएँ</button>
       <button class="ghost" id="pinChange" data-i18n="pin_change">PIN बदलें</button>
@@ -274,11 +277,14 @@
       <select id="pinIdle"><option value="0" data-i18n="pin_idle_off">बंद (सिर्फ़ दुकान बंद पर)</option>
         <option value="5">5 min</option><option value="15">15 min</option><option value="30">30 min</option></select></label>
   </div>
+  <div id="installGroup">
   <h3 class="set-h" data-i18n="install_h">📲 ऐप की तरह इस्तेमाल करें</h3>
   <div class="set-group set-pad">
     <button class="ghost wide" id="installBtn" hidden data-i18n="install_btn">होम स्क्रीन पर जोड़ें</button>
     <div class="sub" id="installNote"></div>
   </div>
+  </div>
+  <p class="set-foot">खाता वाणी · v1.0</p>
   <details class="set-dev" id="setDev" hidden><summary data-i18n="set_dev">डेवलपर जानकारी</summary>
     <button class="set-row set-link set-danger" id="resetDemo" type="button"><span class="set-ic">↺</span><span class="set-txt" data-i18n="s_reset">डेमो डेटा रीसेट करें</span></button>
     <label class="set-row"><span class="set-txt" data-i18n="s_json"></span><input type="checkbox" class="sw" id="showJson"></label>
@@ -357,7 +363,7 @@
   </div>
 </div>
 
-<div class="tip-pop" id="tipPop" role="dialog" aria-live="polite" hidden><span class="tip-ic">💡</span><p id="tipText"></p><button class="tip-ok" id="tipOk" type="button" data-i18n="tip_ok">समझ गया</button></div>
+<div class="tip-pop" id="tipPop" role="dialog" aria-modal="true" aria-live="polite" hidden><div class="tip-card"><span class="tip-ic">💡</span><p id="tipText"></p><button class="tip-ok" id="tipOk" type="button" data-i18n="tip_ok">समझ गया</button></div></div>
 <div class="toast" id="toast" role="status"></div>
 <script src="/static/i18n.js?v=__V__"></script>
 <script src="/static/i18n-ui.js?v=__V__"></script>

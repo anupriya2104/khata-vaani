@@ -22,7 +22,35 @@ _VPA = re.compile(r"\b([a-z][a-z0-9._-]{1,40})@[a-z]{2,20}\b", re.I)
 _FROM = re.compile(r"\b(?:from|by)\s+(?:vpa\s+)?([A-Za-z][A-Za-z .'-]{1,40}?)(?=\s*(?:\(|,|\.\s|\bvia\b|\bon\b|\bupi\b|\bref\b|\bto\b|"
                    r"\bin\b|\bfor\b|-|$|\d))", re.I)
 _NOT_NAMES = {"vpa", "upi", "a", "ac", "acct", "account", "bank", "your", "the", "mr", "mrs", "ms", "shri", "smt", "dear",
-              "customer", "gpay", "phonepe", "paytm", "bhim", "google", "pay", "neft", "imps", "rtgs"}
+              "customer", "gpay", "phonepe", "paytm", "bhim", "google", "pay", "neft", "imps", "rtgs", "rs", "inr", "rupees"}
+
+
+# "Total Bal Rs. 29.11", "Avl Bal: INR 5,000": the account balance, never the amount that moved
+_BAL_BEFORE = re.compile(r"(?:bal(?:ance)?|avl|available|clr|ledger)\W{0,12}$", re.I)
+
+
+def _amount(t: str) -> float | None:
+    """The money that moved: the first Rs/INR amount that is not a balance."""
+    for m in _AMOUNT.finditer(t):
+        if _BAL_BEFORE.search(t[max(0, m.start() - 24):m.start()]):
+            continue
+        try:
+            v = float(m.group(1).replace(",", ""))
+        except ValueError:
+            continue
+        if v > 0:
+            return round(v, 2)
+    return None
+
+
+def parse_out(text: str) -> dict | None:
+    """A pasted bank / UPI SMS for money going OUT ("debited by Rs. 2.00 via UPI"): {amount}. Not a customer's
+    payment, so it is never written as जमा; the app says what it is instead of guessing a name."""
+    t = " ".join((text or "").split())
+    if len(t) < 20 or not _OUT.search(t) or not _UPI.search(t) or _IN.search(t.split("debited")[0] if "debited" in t.lower() else ""):
+        return None
+    a = _amount(t)
+    return {"amount": a} if a else None
 
 
 def parse(text: str) -> dict | None:
@@ -30,21 +58,20 @@ def parse(text: str) -> dict | None:
     t = " ".join((text or "").split())
     if len(t) < 20 or not _IN.search(t) or _OUT.search(t) or not _UPI.search(t):
         return None
-    m = _AMOUNT.search(t)
-    if not m:
-        return None
-    try:
-        amount = float(m.group(1).replace(",", ""))
-    except ValueError:
+    amount = _amount(t)
+    if amount is None:
         return None
     if amount <= 0:
         return None
     ref = _REF.search(t)
     name = None
-    f = _FROM.search(t)
-    if f and "@" not in f.group(1):
+    for f in _FROM.finditer(t):          # "credited by Rs. 150 via UPI from ANUP KUMAR": skip "by Rs", take ANUP KUMAR
+        if "@" in f.group(1):
+            continue
         words = [w for w in re.split(r"[\s.'-]+", f.group(1)) if w and w.lower() not in _NOT_NAMES and len(w) > 1]
         name = " ".join(words[:3]) or None
+        if name:
+            break
     if not name:
         v = _VPA.search(t)
         if v:
@@ -75,6 +102,13 @@ def as_sentence(sms: dict, customers: list[dict]) -> str:
     return f"{amt} jama"                 # no customer by that name: the entry asks whose account it is
 
 
+OUT_NOTE = {
+    "hi": "📩 यह SMS पैसे जाने का है: {amt} आपके खाते से UPI से गए। ग्राहक से मिले पैसे वाला SMS (credited) डालिए। दुकान का खर्चा था तो बोलिए 'खर्चा {n}', सप्लायर को दिए तो 'शर्मा को {n} दिए'।",
+    "en": "📩 This SMS is money going out: {amt} left your account by UPI. Paste a 'credited' SMS for a customer's payment. If it was a shop expense, say 'expense {n}'; if you paid a supplier, say 'paid Sharma {n}'.",
+    "mr": "📩 हा SMS पैसे गेल्याचा आहे: {amt} तुमच्या खात्यातून UPI ने गेले. ग्राहकाकडून आलेल्या पैशांचा (credited) SMS टाका. दुकानाचा खर्च असेल तर 'खर्च {n}' म्हणा, सप्लायरला दिले तर 'शर्माला {n} दिले'.",
+    "ta": "📩 இந்த SMS பணம் போனது: {amt} UPI மூலம் உங்கள் கணக்கிலிருந்து போனது. வாடிக்கையாளர் கொடுத்த பணத்துக்கு 'credited' SMS போடுங்க. கடை செலவு என்றால் 'செலவு {n}' சொல்லுங்க.",
+    "bn": "📩 এই SMS টাকা যাওয়ার: {amt} UPI-তে আপনার অ্যাকাউন্ট থেকে গেছে। খদ্দেরের দেওয়া টাকার জন্য 'credited' SMS দিন। দোকানের খরচ হলে বলুন 'খরচ {n}'।",
+}
 NOTE = {
     "hi": "📩 UPI SMS: {amt}, भेजने वाला {who}{ref}।", "en": "📩 UPI SMS: {amt} from {who}{ref}.",
     "mr": "📩 UPI SMS: {amt}, पाठवणारे {who}{ref}.", "ta": "📩 UPI SMS: {amt}, அனுப்பியவர் {who}{ref}.",

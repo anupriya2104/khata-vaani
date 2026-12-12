@@ -51,7 +51,25 @@
     en: { s_hands: "Listen again by itself after a reply", s_always: "Hands-free: mic stays on, takes only 'Khata Vaani…' sentences" },
     mr: { s_hands: "उत्तरानंतर आपोआप पुन्हा ऐका", s_always: "हात-मुक्त: माइक चालू, फक्त 'खाता वाणी…' ने सुरू होणारे घेईल" },
   };
+  // settings, as in a phone's own settings: a short title, a small line under it, On / Off on the right
+  const SET2 = {
+    hi: { s2_listen: "जवाब के बाद फिर सुनें", s2_listen_sub: "हर जवाब के बाद माइक अपने-आप खुलेगा", s2_hands: "हाथ-मुक्त", s2_hands_sub: "माइक खुला रहे; पहले “खाता वाणी” बोलें",
+      s2_speak: "जवाब बोलकर सुनाएँ", s2_receipt: "WhatsApp रसीद", s2_receipt_sub: "हर एंट्री के बाद ग्राहक को रसीद भेजने का पूछें", s2_safety: "सुरक्षा", s2_pin: "PIN लॉक", s2_on: "चालू", s2_off: "बंद" },
+    en: { s2_listen: "Keep listening", s2_listen_sub: "The mic opens again after each reply", s2_hands: "Hands-free", s2_hands_sub: "Mic stays on; say “Khata Vaani” first",
+      s2_speak: "Speak replies aloud", s2_receipt: "WhatsApp receipt", s2_receipt_sub: "Offer to send one after each entry", s2_safety: "Security", s2_pin: "PIN lock", s2_on: "On", s2_off: "Off" },
+    mr: { s2_listen: "उत्तरानंतर पुन्हा ऐका", s2_listen_sub: "प्रत्येक उत्तरानंतर माइक आपोआप सुरू", s2_hands: "हात-मुक्त", s2_hands_sub: "माइक चालू; आधी “खाता वाणी” म्हणा",
+      s2_speak: "उत्तर बोलून सांगा", s2_receipt: "WhatsApp पावती", s2_receipt_sub: "प्रत्येक नोंदीनंतर पावती पाठवायची का विचारा", s2_safety: "सुरक्षा", s2_pin: "PIN लॉक", s2_on: "चालू", s2_off: "बंद" },
+    bn: { s2_listen: "উত্তরের পর আবার শুনবে", s2_listen_sub: "প্রতিটি উত্তরের পর মাইক নিজে খুলবে", s2_hands: "হাত ছাড়া", s2_hands_sub: "মাইক চালু থাকবে; আগে “খাতা বাণী” বলুন",
+      s2_speak: "উত্তর বলে শোনাবে", s2_receipt: "WhatsApp রসিদ", s2_receipt_sub: "প্রতিটি এন্ট্রির পর রসিদ পাঠাতে জিজ্ঞেস করবে", s2_safety: "নিরাপত্তা", s2_pin: "PIN লক", s2_on: "চালু", s2_off: "বন্ধ" },
+    ta: { s2_listen: "பதிலுக்குப் பின் மீண்டும் கேள்", s2_listen_sub: "ஒவ்வொரு பதிலுக்கும் பின் மைக் தானாகத் திறக்கும்", s2_hands: "கை இல்லாமல்", s2_hands_sub: "மைக் திறந்திருக்கும்; முதலில் “காதா வாணி” சொல்லுங்க",
+      s2_speak: "பதில்களைச் சொல்", s2_receipt: "WhatsApp ரசீது", s2_receipt_sub: "ஒவ்வொரு பதிவுக்கும் பின் ரசீது அனுப்பவா எனக் கேள்", s2_safety: "பாதுகாப்பு", s2_pin: "PIN பூட்டு", s2_on: "இயக்கம்", s2_off: "நிறுத்தம்" },
+    te: { s2_listen: "జవాబు తర్వాత మళ్లీ వినండి", s2_listen_sub: "ప్రతి జవాబు తర్వాత మైక్ తానే తెరుచుకుంటుంది", s2_hands: "హ్యాండ్స్-ఫ్రీ", s2_hands_sub: "మైక్ ఆన్‌లో; ముందు “Khata Vaani” అనండి",
+      s2_speak: "జవాబులు చదవండి", s2_receipt: "WhatsApp రసీదు", s2_receipt_sub: "ప్రతి ఎంట్రీ తర్వాత రసీదు పంపాలా అని అడుగు", s2_safety: "భద్రత", s2_pin: "PIN లాక్", s2_on: "ఆన్", s2_off: "ఆఫ్" },
+    kn: { s2_listen: "ಉತ್ತರದ ನಂತರ ಮತ್ತೆ ಕೇಳಿ", s2_listen_sub: "ಪ್ರತಿ ಉತ್ತರದ ನಂತರ ಮೈಕ್ ತಾನೇ ತೆರೆಯುತ್ತದೆ", s2_hands: "ಹ್ಯಾಂಡ್ಸ್-ಫ್ರೀ", s2_hands_sub: "ಮೈಕ್ ಆನ್; ಮೊದಲು “Khata Vaani” ಎನ್ನಿ",
+      s2_speak: "ಉತ್ತರ ಓದಿ ಹೇಳಿ", s2_receipt: "WhatsApp ರಸೀದಿ", s2_receipt_sub: "ಪ್ರತಿ ಎಂಟ್ರಿಯ ನಂತರ ರಸೀದಿ ಕಳುಹಿಸಬೇಕೆ ಎಂದು ಕೇಳಿ", s2_safety: "ಭದ್ರತೆ", s2_pin: "PIN ಲಾಕ್", s2_on: "ಆನ್", s2_off: "ಆಫ್" },
+  };
   const I = window.BK_I18N || {};
+  for (const [lang, words] of Object.entries(SET2)) I[lang] = Object.assign({}, words, I[lang] || {});
   for (const [lang, words] of Object.entries(HERO)) I[lang] = Object.assign({}, words, I[lang] || {});
   for (const [lang, words] of Object.entries(SET)) I[lang] = Object.assign({}, words, I[lang] || {});
   for (const [lang, words] of Object.entries(ADD)) I[lang] = Object.assign({}, words, I[lang] || {});

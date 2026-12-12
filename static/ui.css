@@ -432,3 +432,53 @@ body:not([data-tab="talk"]) .buy-add { padding-right: 0; }
 .remind-card .btns > *, .cust-actions > * { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.2;
   display: inline-flex; align-items: center; justify-content: center; text-align: center; padding-left: 8px; padding-right: 8px; }
 .remind-card .btns { align-items: stretch; }
+
+/* ---------------------------------------------------------------- tips: a small dialog, not a banner */
+.tip-pop {
+  position: fixed; inset: 0; left: 0; top: 0; bottom: 0; transform: none; width: auto; max-width: none; z-index: 60;
+  display: flex; align-items: center; justify-content: center; padding: 24px;
+  background: rgba(30, 12, 8, .48); backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px);
+  pointer-events: auto; box-shadow: none; border-radius: 0; color: inherit; animation: tipFade .18s ease-out;
+}
+.tip-pop[hidden] { display: none; }
+.tip-card {
+  width: 100%; max-width: 340px; background: #fffaf2; color: var(--ink, #2b1a14); border-radius: 22px;
+  padding: 26px 22px 18px; text-align: center; box-shadow: 0 24px 48px -12px rgba(0,0,0,.45);
+  animation: tipPop .22s cubic-bezier(.2,.9,.3,1.2);
+}
+.tip-card .tip-ic { display: grid; place-items: center; width: 56px; height: 56px; margin: 0 auto 12px; border-radius: 50%;
+  background: #fbe8b8; font-size: 28px; }
+.tip-card p { margin: 0 0 18px; font-size: 16px; line-height: 1.5; color: #3b2a22; }
+.tip-card .tip-ok { width: 100%; padding: 12px; font-size: 16px; border-radius: 14px; pointer-events: auto;
+  background: var(--binding, #7a1f12); color: #fff; }
+@keyframes tipFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes tipPop { from { transform: scale(.92); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* stock: "What to buy" folds to one line; the sales strip lives on Accounts, not here */
+#tab-stock .sales-strip { display: none; }
+.buy-box.collapsed .buy-list, .buy-box.collapsed .buy-add, .buy-box.collapsed .buy-send { display: none; }
+.buy-toggle { cursor: pointer; flex: 1; }
+.buy-toggle::after { content: "›"; display: inline-block; margin-left: 8px; color: var(--muted, #8a776d);
+  transform: rotate(90deg); transition: transform .2s; }
+.buy-box.collapsed .buy-toggle::after { transform: none; }
+.buy-box.collapsed { padding-bottom: 4px; }
+
+/* ---------------------------------------------------------------- settings, like a phone's own settings */
+.set-shop { display: flex; align-items: center; gap: 14px; width: 100%; margin: 4px 0 16px; padding: 14px 16px;
+  border: 0; border-radius: 18px; background: linear-gradient(135deg, #7a1f12, #a5321c); color: #fff; font: inherit; text-align: left;
+  box-shadow: 0 10px 24px -12px rgba(122,31,18,.6); }
+.set-shop-av { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: #f0a81c; color: #5a170c;
+  font-weight: 800; font-size: 18px; flex: none; }
+.set-shop-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.set-shop-txt b { font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.set-shop-txt small { opacity: .85; font-size: 13px; }
+.set-shop .set-go { color: #fff; opacity: .8; }
+.set-txt small { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.35; color: var(--muted, #8a776d); font-weight: 400; }
+.set-val { color: var(--muted, #8a776d); font-size: 14px; margin-left: auto; padding-left: 8px; white-space: nowrap; }
+.set-row-plain { cursor: default; }
+.set-foot { text-align: center; color: var(--muted, #8a776d); font-size: 12px; margin: 18px 0 6px; }
+
+/* closing card: "Okay, close shop" is the main action, full width; the other three share a row below */
+.close-actions { display: flex !important; flex-wrap: wrap; gap: 8px; }
+.close-actions > button { flex: 1 1 0; min-width: 0; white-space: normal; line-height: 1.2; font-size: 14px; padding: 10px 6px; }
+.close-actions .yes { flex-basis: 100%; padding: 14px; font-size: 17px; }

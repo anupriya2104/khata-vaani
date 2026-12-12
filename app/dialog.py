@@ -2250,6 +2250,14 @@ def _on_offer_remind(sess: Session, p: Parsed, text: str, lang: str, customers: 
 def handle_parsed(sess: Session, p: Parsed, text: str, lang: str, customers: list[dict]) -> dict:
     """Route an already-parsed sentence from idle (also used after an offer was answered by saying
     something new): a promise, the counter (bill / stock), several entries, or one entry."""
+    out_sms = upi_sms.parse_out(text)
+    if out_sms:
+        # a pasted DEBIT SMS ("A/c debited by Rs. 2.00 via UPI ... Total Bal Rs. 29.11"): money that left, not a
+        # customer's payment -- never guess a name for it, and never take the balance as the amount
+        L2 = _sl(lang)
+        n = f"{out_sms['amount']:g}"
+        msg = upi_sms.OUT_NOTE.get(L2, upi_sms.OUT_NOTE["hi"]).format(amt=money(out_sms["amount"], L2), n=n)
+        return _resp(sess, {"text": msg, "speak": msg.split("।")[0].split(". ")[0].replace("📩 ", ""), "lang": L2}, parsed=p)
     sms = upi_sms.parse(text)
     if sms:
         # a pasted bank / UPI credit SMS: said as "<name> ne 200 UPI se diye" and handled like any entry

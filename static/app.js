@@ -27,6 +27,8 @@
     const ul = uiLang();
     let v = (I18N[ul] || {})[k] ?? ((ul === "ta" || ul === "bn" || ul === "te" || ul === "kn") ? I18N.en[k] : undefined) ?? I18N.hi[k] ?? k;
     if (vars) for (const [a, b] of Object.entries(vars)) v = v.replace("{" + a + "}", b);
+    // English: "1 days" -> "1 day", "from 1 customers" -> "from 1 customer"
+    if (ul === "en" && vars && +vars.n === 1) v = v.replace(/\b1 (day|customer|item|entrie|packet|reminder|bill)s\b/g, (m, w) => "1 " + (w === "entrie" ? "entry" : w));
     // Marathi joins the ending to a name: "सुनीता ला" -> "सुनीताला"
     if (ul === "mr" && vars) v = v.replace(/([\u0900-\u094F]) (ला|ना|चे|ची|चा|च्या|कडून|कडे|ने)(?=[\s,.?!।]|$)/g, "$1$2");
     return v;
@@ -61,7 +63,7 @@
   }
   const latin = (s) => String(s).replace(/[\u0900-\u0963\u0966-\u097F]+/g, latinWord);
   // the opening animation spells the name "खाता वाणी" in Devanagari in every language: it is the brand, not a word
-  const KEEP_SCRIPT = "textarea, input, [contenteditable], #langSheet, .lang-card, .msgprev, #voiceChip, #kvIntro, .brand, script, style";
+  const KEEP_SCRIPT = "textarea, input, [contenteditable], #langSheet, .lang-card, .msgprev, #voiceChip, #kvIntro, .brand, .set-foot, script, style";
   function latinTree(root) {
     if (uiLang() !== "en" || !root) return;
     const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -1264,7 +1266,7 @@
   function renderSummary() {
     const sum = S.sum;
     $("#totalDue").textContent = inr(sum.total_outstanding);
-    $("#owingCount").textContent = `${sum.customers_owing} ${t("customers_n")}`;
+    $("#owingCount").textContent = `${sum.customers_owing} ${sum.customers_owing === 1 && uiLang() === "en" ? "customer" : t("customers_n")}`;
     $("#todayGiven").textContent = inr(sum.today_given);
     $("#todayRecv").textContent = inr(sum.today_received);
     $("#todaySales").textContent = inr(sum.sales ? sum.sales.total : sum.today_sales);
@@ -1299,7 +1301,6 @@
         ${row(t("total_due"), `${inr(T.outstanding || 0)} <small class="muted">${t("dc_owing_n", { n: T.customers_owing || 0 })}</small>`)}
         ${d.overdue.length ? `<div class="dc-sub">${t("owing_longest")}</div>` + d.overdue.map((o) => `<div class="dc-row"><span>${esc(o.label)} <small class="muted">${t("days_n", { n: o.days })}</small></span><b class="red">${inr(o.balance)}</b></div>`).join("") : ""}
         ${d.questions ? `<div class="mark mark-wrong">❓ ${t("questions")}: ${d.questions}</div>` : ""}
-        <div class="sub muted">${t("dc_count")}: ${T.count || 0}</div>
       </div>`;
   }
   // suppliers on the closing card: paid today, goods on a bill today, what is owed, what falls due
@@ -1779,6 +1780,15 @@
         <input id="buyQty" type="number" inputmode="decimal" min="0" step="1" placeholder="1" aria-label="qty"><button class="ghost">${esc(t("buy_add"))}</button></form>
       <p class="note tip-src" data-tip-src="stock">${esc(t("buy_note", { d: d.days || 7 }))}</p>`;
     if (document.body.dataset.tab === "stock") tip("stock");
+    // the list folds to one line ("What to buy 4 ›"): the stock is what the page is for; one tap opens it
+    box.classList.toggle("collapsed", !store.get("kv_buy_open", false));
+    const head = box.querySelector(".section-head h2");
+    head.classList.add("buy-toggle");
+    head.addEventListener("click", (ev) => {
+      if (ev.target.closest(".info-btn")) return;
+      const now = box.classList.toggle("collapsed");
+      store.set("kv_buy_open", !now);
+    });
     const call = (iid, method, body) => api(`/api/buylist/items/${iid}`, { method, body: body && JSON.stringify(body) })
       .then(renderBuy).catch((e) => toast(e.message));
     box.querySelectorAll("[data-bi]").forEach((li) => {
@@ -2138,9 +2148,9 @@
   $("#tipOk").addEventListener("click", closeTip);
   // a tip never blocks the app: taps go through it (see CSS) and any tap outside "Got it" closes it, while the tap
   // still does its own job (on stage the open tip sat on the mic and the confirm buttons, and nothing worked)
-  document.addEventListener("pointerdown", (ev) => {
-    if (!$("#tipPop").hidden && !ev.target.closest("#tipOk") && !ev.target.closest("[data-tip]")) closeTip();
-  }, true);
+  // the tip is a small dialog in the middle of a dimmed screen: "Got it" or a tap on the dim area closes it, and
+  // that tap does nothing else (it never presses the mic or a button underneath by accident)
+  $("#tipPop").addEventListener("click", (ev) => { if (!ev.target.closest(".tip-card")) closeTip(); });
   document.addEventListener("click", (ev) => {
     const b = ev.target.closest("[data-tip]");
     if (b) { ev.stopPropagation(); tip(b.dataset.tip, null, true); }
@@ -2175,10 +2185,17 @@
       [t("st_nlu"), f.llm ? `${t("rules_llm")} (${f.llm_model})` : t("rules_only"), f.llm],
     ].map(([k, v, ok]) => `<div>${k}: <b class="${ok ? "ok" : "off"}">${esc(v)}</b></div>`).join("");
     renderProfile(); refreshPinState(); renderInstall();
+    const sp = S.shop || {};
+    $("#setShopAv").textContent = initials(sp.owner_name || sp.shop_name || "");
+    $("#setShopName").textContent = sp.shop_name || "";
+    $("#setShopOwner").textContent = [sp.owner_name, sp.mobile_masked ? "+91 " + sp.mobile_masked : ""].filter(Boolean).join(" · ");
+    const LL = LANGS.find((x) => x.code === S.lang);
+    $("#setLangVal").textContent = LL ? LL.native : "";
     api("/api/prefs").then((p) => { $("#askReceipt").checked = !!p.ask_receipt; }).catch(() => {});
     $("#settingsSheet").showModal();
   });
 
+  $("#setShop").addEventListener("click", () => { $("#settingsSheet").close(); $("#profileBtn").click(); });
   // ---------------------------------------------------------------- shop profile, QR and logout
   function renderProfile() {
     const p = S.shop;
@@ -2434,7 +2451,7 @@
   async function refreshPinState() {
     try { S.pin = await api("/api/pin/status"); } catch { return; }
     const p = S.pin;
-    $("#pinState").textContent = (p.has_pin ? (p.idle_minutes ? t("pin_on_idle", { m: p.idle_minutes }) : t("pin_on")) : t("pin_off")) + (p.per_session ? t("pin_demo") : "");
+    $("#pinState").textContent = p.has_pin ? t("s2_on") : t("s2_off");
     $("#pinIdleBox").hidden = !p.has_pin;
     $("#pinIdle").value = String(p.idle_minutes || 0);
     $("#pinSet").hidden = p.has_pin; $("#pinChange").hidden = !p.has_pin; $("#pinRemove").hidden = !p.has_pin; $("#pinLockNow").hidden = !p.has_pin;
@@ -2496,6 +2513,7 @@
     const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
     $("#installBtn").hidden = !installEvt || standalone();
     $("#installNote").textContent = standalone() ? t("install_done") : installEvt ? "" : ios ? t("install_ios") : t("install_other");
+    $("#installGroup").hidden = standalone();     // already an app on the home screen: nothing to say
   }
   window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; renderInstall(); });
   window.addEventListener("appinstalled", () => { installEvt = null; renderInstall(); toast(t("install_done")); });
