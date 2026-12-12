@@ -831,7 +831,7 @@ button {{ display:block; margin:12px auto; font-size:16px; padding:10px 18px; bo
 <h1>{_h.escape(T['title'].format(name=c['label']))}</h1>
 <img class="qr" src="{qr}" alt="QR">
 <div class="scan">{_h.escape(T['scan'])}</div><div class="what">{_h.escape(T['what'])}</div>
-{pay}<div class="foot">खाता वाणी · Khata Vaani</div></div>
+{pay}<div class="foot">Khata Vaani</div></div>
 <button onclick="window.print()">{_h.escape(T['print'])}</button>
 </body></html>"""
     return HTMLResponse(page, headers={"Cache-Control": "no-store"})
@@ -1077,7 +1077,7 @@ background:#fff;border-radius:16px;padding:10px;box-shadow:0 2px 12px rgba(59,20
 .btn{{display:block;margin:14px 0 0;padding:15px;border-radius:14px;font-size:17px;font-weight:700;text-decoration:none;border:0;width:100%}}
 .pay{{background:#1F7A4D;color:#fff}} .copy{{background:#F3E7D3;color:#3B1410;cursor:pointer}}
 .warn{{background:#FCE3D6;border-radius:12px;padding:10px;font-size:14px;margin-top:12px}} footer{{margin-top:24px;font-size:12px;color:#8A6B60}}
-</style></head><body><main>{body}<footer>खाता वाणी · Khata Vaani</footer></main></body></html>"""
+</style></head><body><main>{body}<footer>Khata Vaani</footer></main></body></html>"""
     return HTMLResponse(page, status_code=status, headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex"})
 
 
@@ -1210,7 +1210,7 @@ def _h_page(body: str, title: str, lang: str, status: int = 200) -> HTMLResponse
     page = f"""<!DOCTYPE html><html lang="{lang}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer"><title>{html.escape(title)}</title><style>{_H_CSS}</style></head>
-<body><main>{body}<footer>खाता वाणी · Khata Vaani</footer></main></body></html>"""
+<body><main>{body}<footer>Khata Vaani</footer></main></body></html>"""
     return HTMLResponse(page, status_code=status, headers={
         "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer",
         "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff"})
@@ -1305,7 +1305,7 @@ app.mount("/static", StaticFiles(directory=STATIC), name="static")
 @app.get("/manifest.webmanifest")
 def manifest() -> Response:
     data = {
-        "name": "Khata Vaani — खाता वाणी", "short_name": "Khata Vaani", "id": "/", "start_url": "/?src=app",
+        "name": "Khata Vaani", "short_name": "Khata Vaani", "id": "/", "start_url": "/?src=app",
         "scope": "/", "display": "standalone", "orientation": "portrait", "background_color": "#FBF6EE",
         "theme_color": "#7a1f12", "lang": "hi", "dir": "ltr", "categories": ["business", "finance", "productivity"],
         "description": "Voice khata for kirana shops: udhaar, bills and stock by speaking.",

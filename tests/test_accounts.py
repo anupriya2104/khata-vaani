@@ -22,6 +22,7 @@ def _wipe_real_shops():
             ledger.db().execute(f"DELETE FROM {t}")
         ledger.db().commit()
     ledger.force_delete([
+        "DELETE FROM supplier_entries WHERE shop_id != 1", "DELETE FROM suppliers WHERE shop_id != 1",
         "DELETE FROM credit_limits WHERE shop_id != 1",
         "DELETE FROM expenses WHERE shop_id != 1", "DELETE FROM galla_counts WHERE shop_id != 1",
         "DELETE FROM day_closings WHERE shop_id != 1",
@@ -373,3 +374,26 @@ def test_database_from_before_accounts_is_upgraded(tmp_path):
         if ledger._conn:
             ledger._conn.close()
         ledger.DB_PATH, ledger._conn = saved_path, saved_conn
+
+
+def test_each_demo_visitor_gets_own_shop():
+    """At the finale many mentors open the demo at once: each gets a private copy with the same data."""
+    a = accounts.demo_login(fresh=True)
+    b = accounts.demo_login(fresh=True)
+    sa, sb = a["shop"], b["shop"]
+    assert sa["id"] != sb["id"] and sa["id"] != ledger.DEMO_SHOP_ID and sa["is_demo"] and sb["is_demo"]
+    tok = ledger.CURRENT_SHOP.set(sa["id"])
+    try:
+        names = sorted(c["name"] for c in ledger.list_customers())
+        assert "Ramesh" in names and "Lakshmi" in names
+        dialog.handle("v1", "रमेश को 50 उधार")
+        dialog.handle("v1", "हाँ")
+        ra = [c for c in ledger.list_customers() if c["name"] == "Ramesh"][0]["balance"]
+    finally:
+        ledger.CURRENT_SHOP.reset(tok)
+    tok = ledger.CURRENT_SHOP.set(sb["id"])
+    try:
+        rb = [c for c in ledger.list_customers() if c["name"] == "Ramesh"][0]["balance"]
+    finally:
+        ledger.CURRENT_SHOP.reset(tok)
+    assert ra == rb + 50          # the other visitor's shop is untouched

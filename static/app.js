@@ -62,7 +62,7 @@
     return out.charAt(0).toUpperCase() + out.slice(1);
   }
   const latin = (s) => String(s).replace(/[\u0900-\u0963\u0966-\u097F]+/g, latinWord);
-  // the opening animation spells the name "खाता वाणी" in Devanagari in every language: it is the brand, not a word
+  // the opening animation spells the name "Khata Vaani" itself: it is the brand, never re-written
   const KEEP_SCRIPT = "textarea, input, [contenteditable], #langSheet, .lang-card, .msgprev, #voiceChip, #kvIntro, .brand, .set-foot, script, style";
   function latinTree(root) {
     if (uiLang() !== "en" || !root) return;
@@ -767,7 +767,9 @@
     if (a.type === "open_form") openForm(a.prefill);
     else if (a.type === "reminder") openCustomer(a.customer_id, true);
     else if (a.type === "hisaab_link") openCustomer(a.customer_id, true, "hisaab");
-    else if (a.type === "show_tab" && a.tab === "remind") showTab("remind");
+    else if (a.type === "show_tab" && (a.tab === "remind" || a.nav)) showTab(a.tab);   // "सबको याद दिलाओ", "स्टॉक दिखाओ"
+    else if (a.type === "open_settings") $("#settingsBtn").click();
+    else if (a.type === "open_customer") openCustomer(a.customer_id);
     else if (a.type === "show_customer") flash("#totalDue");
     else if (a.type === "bill_saved") addReceipt(a.bill);
     else if (a.type === "receipt") addEntryReceipt(a.receipt);

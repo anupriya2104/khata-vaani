@@ -493,12 +493,19 @@ def end_session(token: str | None) -> None:
             ledger.db().commit()
 
 
-def demo_login() -> dict:
+def demo_login(fresh: bool | None = None) -> dict:
+    """Open the demo shop without an OTP.
+
+    At the finale many mentors try the demo on their own phones at once. With one shared demo shop their
+    entries would mix and one "reset" would wipe everyone's. So each demo login gets its OWN copy of the
+    demo shop, with the same starting data (DEMO_PER_VISITOR=false keeps the old single shared shop)."""
     if os.environ.get("DEMO_MODE", "true").lower() != "true":
         raise AuthError("demo_off", 403)
     ledger.db()
-    return {"status": "logged_in", "token": create_session(ledger.DEMO_SHOP_ID),
-            "shop": public_shop(get_shop(ledger.DEMO_SHOP_ID))}
+    if fresh is None:
+        fresh = os.environ.get("DEMO_PER_VISITOR", "true").lower() == "true"
+    shop_id = ledger.new_demo_shop() if fresh else ledger.DEMO_SHOP_ID
+    return {"status": "logged_in", "token": create_session(shop_id), "shop": public_shop(get_shop(shop_id))}
 
 
 # ------------------------------------------------------------------ UPI QR and pay links

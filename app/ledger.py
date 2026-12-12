@@ -473,6 +473,28 @@ def ensure_demo_shop(conn) -> None:
     _sync_ids(conn)
 
 
+def new_demo_shop() -> int:
+    """A fresh copy of the demo shop for one visitor: same name, owner, fake UPI ID and starting data as shop 1."""
+    import secrets
+    with _lock:
+        conn = db()
+        now = _now()
+        for _ in range(20):
+            mobile = "90" + "".join(secrets.choice("0123456789") for _ in range(8))
+            if not conn.execute("SELECT 1 FROM shops WHERE mobile = ?", (mobile,)).fetchone():
+                break
+        cur = conn.execute("""INSERT INTO shops(owner_name, mobile, shop_name, lang, email, upi_id, city, is_demo,
+                        created_at, updated_at) VALUES (?,?,?,?,?,?,?,1,?,?)""",
+                           ("Demo Owner", mobile, os.environ.get("SHOP_NAME", "").strip() or "Apna Kirana Store", "hi",
+                            None, "demo.kirana@khatavaani", "Patna", now, now))
+        conn.commit()
+        sid = getattr(cur, "lastrowid", None)
+        if not sid:                       # Postgres drivers without lastrowid
+            sid = conn.execute("SELECT id FROM shops WHERE mobile = ?", (mobile,)).fetchone()[0]
+    reset_demo(int(sid))
+    return int(sid)
+
+
 def db():
     global _conn
     with _lock:
