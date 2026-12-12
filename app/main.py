@@ -497,6 +497,11 @@ def products(all: bool = False) -> list[dict]:
     return ledger.list_products(include_inactive=all)
 
 
+@app.get("/api/stock/value")
+def stock_value() -> dict:
+    return ledger.stock_value()
+
+
 @app.post("/api/products")
 def new_product(body: ProductIn) -> dict:
     try:

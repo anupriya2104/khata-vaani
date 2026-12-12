@@ -1755,11 +1755,20 @@
     const q = ($("#stockSearch").value || "").trim().toLowerCase();
     const shown = list.filter((p) => !q || [p.label, p.category, p.brand, p.aliases].join(" ").toLowerCase().includes(q))
       .sort((a, b) => (b.low - a.low) || a.label.localeCompare(b.label));
+    // stock valuation at cost, weighted average method; items never bought with a cost are counted apart
+    const valued = list.filter((p) => p.value != null);
+    const noCost = list.filter((p) => p.avg_cost == null && p.counted !== false && p.stock > 0).length;
+    const sv = $("#stockValue");
+    sv.hidden = !valued.length;
+    if (valued.length) {
+      sv.innerHTML = `<span>${esc(t("sv_title"))}</span><b>${inr(Math.round(valued.reduce((a, p) => a + p.value, 0)))}</b>
+        <small>${esc(t("sv_method"))}${noCost ? " · " + esc(t("sv_nocost", { n: noCost })) : ""}</small>`;
+    }
     const ul = $("#productList");
     if (!shown.length) { ul.innerHTML = `<li class="empty">${t("no_products")}</li>`; return; }
     ul.innerHTML = shown.map((p) => `<li class="row clickable" data-pid="${p.id}">
       <div><div class="name">${esc(p.label)}${p.low ? `<span class="tag-low">${t("low")}</span>` : ""}</div>
-      <div class="sub">${p.price ? `<b>${inr(p.price)}</b>/${esc(UNIT_T(p.unit) || "1")} · ` : ""}${esc(p.category)}${p.brand ? " · " + esc(p.brand) : ""}</div></div>
+      <div class="sub">${p.price ? `<b>${inr(p.price)}</b>/${esc(UNIT_T(p.unit) || "1")} · ` : ""}${p.avg_cost ? `${esc(t("sv_cost"))} ${inr(p.avg_cost)} · ` : ""}${esc(p.category)}${p.brand ? " · " + esc(p.brand) : ""}</div></div>
       <div style="display:flex;align-items:center"><div class="stock-qty ${p.low ? "low" : ""}">${p.counted === false
         ? `<small>${esc(t("not_counted"))}</small>` : (p.stock < 0
           // more was sold than the book showed: never a minus on screen, ask for a count instead
