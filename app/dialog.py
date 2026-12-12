@@ -44,6 +44,7 @@ class Session:
     stock: dict | None = None       # stock arrival waiting for a yes
     vaada: dict | None = None       # promise to pay, being written
     multi: dict | None = None       # several entries said in one sentence
+    not_understood: bool = False    # this turn ended in "समझ नहीं आया" (then the LLM gets one try, see handle())
     limit: dict | None = None       # a credit limit being set or removed
     sup: dict | None = None         # a supplier entry waiting for a yes (supplier khata)
     last_sup: dict | None = None    # {id, at}: a bare "कब तक?" right after a supplier talk means this supplier
@@ -136,6 +137,7 @@ def _entry_view(p: dict) -> dict:
 
 
 def _fail(sess: Session, lang: str, parsed: Parsed | None = None) -> dict:
+    sess.not_understood = True
     sess.fails += 1
     if sess.fails >= MAX_FAILS:
         prefill = _entry_view(sess.pending) if sess.pending else None
@@ -527,8 +529,20 @@ def handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str | 
         out["state"], out["heard"] = sess.state, heard
         return out
     spoken = L.strip_wake((text or "").strip())[0]      # as Chrome wrote it, for the reply language (te / kn)
-    out = _handle(sid, rest if named else heard, lang_hint, reply_lang, spoken=spoken)
-    out["heard"] = rest if named else heard
+    said = rest if named else heard
+    sess = get_session(sid)
+    idle, fails0 = sess.state == "idle", sess.fails
+    sess.not_understood = False
+    out = _handle(sid, said, lang_hint, reply_lang, spoken=spoken, use_llm=False)
+    # The LLM is the fallback, never the first step: "हाँ", "नहीं", names, "dukaan band" never wait for it.
+    # Only a sentence of 3+ words that the rules could not understand (from idle) gets one try with it.
+    if (sess.not_understood and idle and llm.enabled() and sess.state == "idle"
+            and len(normalize(said).split()) >= 3):
+        sess.fails, sess.not_understood = fails0, False
+        out2 = _handle(sid, said, lang_hint, reply_lang, spoken=spoken, use_llm=True)
+        if not sess.not_understood:
+            out = out2
+    out["heard"] = said
     return out
 
 
@@ -548,14 +562,16 @@ HINDI_IN_DEVANAGARI = frozenset(normalize(w) for w in (
 
 
 def _handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str | None = None,
-            spoken: str | None = None) -> dict:
+            spoken: str | None = None, use_llm: bool = True) -> dict:
     """reply_lang = the shop language picked in the app. When set, every reply is in that language,
     whatever language (or mix) the shopkeeper speaks. Without it, replies follow the detected language."""
     sess = get_session(sid)
     raw = (spoken if spoken is not None else text or "").strip()
     text = L.fix_stt((text or "").strip())
     customers = ledger.list_customers()
-    p = llm.enhance(parse(text, customers), customers)
+    p = parse(text, customers)
+    if use_llm:
+        p = llm.enhance(p, customers)
     short = len(normalize(text).split()) <= 2
     lang = sess.lang if (short or not p.language) else p.language
     if not p.language and lang_hint in SUPPORTED_LANGS and not short:

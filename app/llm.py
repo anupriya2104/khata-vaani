@@ -55,6 +55,24 @@ def enabled() -> bool:
     return bool(config()["key"])
 
 
+def _tune(body: dict, model: str) -> dict:
+    """Gemini 2.5 Flash / Flash-Lite think before answering unless told not to; a shop cannot wait for that."""
+    m = (model or "").lower()
+    if m.startswith("gemini-2.5-flash"):
+        body["reasoning_effort"] = "none"
+    return body
+
+
+def _post(client, cfg: dict, headers: dict, body: dict):
+    """POST, and once more without JSON mode if the provider refuses it (not every OpenAI-compatible API has it)."""
+    r = client.post(f"{cfg['base']}/chat/completions", headers=headers, json=_tune(body, cfg["model"]))
+    if r.status_code == 400 and "response_format" in body:
+        body = {k: v for k, v in body.items() if k != "response_format"}
+        r = client.post(f"{cfg['base']}/chat/completions", headers=headers, json=_tune(body, cfg["model"]))
+    r.raise_for_status()
+    return r
+
+
 def _extract_json(content: str) -> dict | None:
     content = re.sub(r"<think>.*?</think>", "", content or "", flags=re.S)
     m = re.search(r"\{.*\}", content, flags=re.S)
@@ -81,11 +99,7 @@ def llm_extract(text: str, timeout: float = 12.0) -> dict | None:
             "response_format": {"type": "json_object"}}
     try:
         with httpx.Client(timeout=timeout) as client:
-            r = client.post(f"{cfg['base']}/chat/completions", headers=headers, json=body)
-            if r.status_code == 400:  # provider without response_format support
-                body.pop("response_format")
-                r = client.post(f"{cfg['base']}/chat/completions", headers=headers, json=body)
-            r.raise_for_status()
+            r = _post(client, cfg, headers, body)
             return _extract_json(r.json()["choices"][0]["message"]["content"])
     except Exception:
         return None
@@ -103,8 +117,7 @@ def ask_json(system: str, text: str, timeout: float = 12.0) -> dict | None:
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": text}]}
     try:
         with httpx.Client(timeout=timeout) as client:
-            r = client.post(f"{cfg['base']}/chat/completions", headers=headers, json=body)
-            r.raise_for_status()
+            r = _post(client, cfg, headers, body)
             return _extract_json(r.json()["choices"][0]["message"]["content"])
     except Exception:
         return None
@@ -180,12 +193,13 @@ ACTIONS_SHOTS = [
 ]
 
 
-def read_actions(text: str, timeout: float = 4.0) -> list[dict] | None:
+def read_actions(text: str, timeout: float | None = None) -> list[dict] | None:
     """Every action in a sentence the rules could not split, from the LLM. None on any error or timeout; the
     caller checks every amount and name against what was actually said before using any of it."""
     cfg = config()
     if not cfg["key"]:
         return None
+    timeout = timeout or float(os.environ.get("LLM_TIMEOUT", "5"))
     messages = [{"role": "system", "content": ACTIONS_PROMPT}]
     for u, a in ACTIONS_SHOTS:
         messages += [{"role": "user", "content": u}, {"role": "assistant", "content": json.dumps(a, ensure_ascii=False)}]
@@ -197,8 +211,7 @@ def read_actions(text: str, timeout: float = 4.0) -> list[dict] | None:
             "response_format": {"type": "json_object"}}
     try:
         with httpx.Client(timeout=timeout) as client:
-            r = client.post(f"{cfg['base']}/chat/completions", headers=headers, json=body)
-            r.raise_for_status()
+            r = _post(client, cfg, headers, body)
             j = _extract_json(r.json()["choices"][0]["message"]["content"])
     except Exception:
         return None

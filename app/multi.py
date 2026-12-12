@@ -194,8 +194,8 @@ def split_llm(text: str, customers: list[dict]) -> list[dict] | None:
         return None
     toks = normalize(text).split()
     heard = {round(sp.value, 2) for sp in parse_numbers(toks)}
-    if len(heard) < 2:
-        return None                                   # one amount: the normal flow is right for it
+    if len(heard) < 2 or not SEP_RE.search(text):
+        return None                                   # one amount, or no joining word: the normal flow is right
     acts = llm.read_actions(text)
     if not acts or not 2 <= len(acts) <= MAX_ENTRIES:
         return None
