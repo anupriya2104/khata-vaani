@@ -414,6 +414,8 @@ FILLER = FILLER | _n(["हद", "हद्द", "गई", "गयी", "या�
 # "all / everything": part of "सब सही", "सगळं बरोबर", "all correct", never a customer's name
 FILLER = FILLER | _n(["सगळं", "सगळ", "सगळा", "सगळी", "सगळ्या", "sagla", "sagle", "सारे", "सारा", "saare", "saara",
                       "everything", "every", "all", "সবই", "সবকিছু", "எல்லாமே", "ellame", "எல்லா"])
+# "who owes the most", "who owes me money": what is still owed
+BALANCE_WORDS = BALANCE_WORDS | _n(["owes", "owe", "owing", "outstanding", "pending"])
 # "send reminders", "Ramesh ko hisaab bhejo", "रमेशला पाठवा": the verb, never a customer's name
 FILLER = FILLER | _n(["send", "sending", "bhejo", "bhej", "bhejna", "भेजो", "भेज", "भेजना", "भेजिए", "पाठवा", "पाठव",
                       "पाठवून", "পাঠাও", "পাঠান"])
