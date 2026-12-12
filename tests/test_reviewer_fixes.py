@@ -190,3 +190,18 @@ def test_sarvam_key_alone_keeps_the_browser_mic(monkeypatch):
     assert speech.stt_enabled()
     monkeypatch.setenv("SARVAM_API_KEY", "")
     assert not speech.stt_available() and not speech.stt_enabled() and not speech.tts_enabled()
+
+
+# ----------------------------------------------------------------- stock value: weighted average cost
+def test_stock_value_uses_weighted_average_cost():
+    p = ledger.create_product("dal", "Toor Dal", "kg")["id"]
+    ledger.add_stock(p, 10, cost=1000)          # ₹100 a kg
+    ledger.add_stock(p, 10, cost=1200)          # ₹120 a kg  -> average ₹110
+    ledger.save_bill([{"product_id": p, "name": "Toor Dal", "qty": 5, "unit": "kg", "amount": 650}], 650, "cash")
+    d = ledger.get_product(p)
+    assert d["avg_cost"] == 110 and d["stock"] == 15 and d["value"] == 1650
+    wrong = ledger.add_stock(p, 50, cost=99999)["move_id"]
+    ledger.undo_stock_move(wrong)                # an undone entry does not count in the average
+    assert ledger.get_product(p)["avg_cost"] == 110
+    v = client().get("/api/stock/value").json()
+    assert v["method"] == "weighted_average" and v["value"] >= 1650

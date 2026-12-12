@@ -834,6 +834,10 @@ def _product_dict(r) -> dict:
     d["price"] = round(sp / 100, 2) if sp else (round(last / 100, 2) if last else None)
     lc = d.pop("last_cost_paise", None)
     d["last_cost"] = round(lc / 100, 2) if lc else None      # what one cost when it was last bought
+    # stock valuation, weighted average cost: everything bought with a cost ÷ how much of it was bought
+    bp, bq = d.pop("bought_paise", None), d.pop("bought_qty", None)
+    d["avg_cost"] = round(bp / bq / 100, 2) if bp and bq else None
+    d["value"] = round(max(d["stock"], 0) * bp / bq / 100, 2) if bp and bq and d["counted"] else None
     return d
 
 
@@ -851,7 +855,13 @@ _PRODUCT_Q = """SELECT p.*, COALESCE((SELECT SUM(m.qty) FROM stock_moves m WHERE
                     AND NOT EXISTS (SELECT 1 FROM bill_voids v WHERE v.bill_id = b.id)
                   ORDER BY l.id DESC LIMIT 1) AS last_each_paise,
                 (SELECT m.cost_paise / m.qty FROM stock_moves m WHERE m.product_id = p.id AND m.kind = 'purchase'
-                  AND m.cost_paise > 0 AND m.qty > 0 ORDER BY m.id DESC LIMIT 1) AS last_cost_paise
+                  AND m.cost_paise > 0 AND m.qty > 0 ORDER BY m.id DESC LIMIT 1) AS last_cost_paise,
+                (SELECT SUM(m.cost_paise) FROM stock_moves m WHERE m.product_id = p.id AND m.kind = 'purchase'
+                  AND m.cost_paise > 0 AND m.qty > 0
+                  AND NOT EXISTS (SELECT 1 FROM stock_moves r WHERE r.reverses_id = m.id)) AS bought_paise,
+                (SELECT SUM(m.qty) FROM stock_moves m WHERE m.product_id = p.id AND m.kind = 'purchase'
+                  AND m.cost_paise > 0 AND m.qty > 0
+                  AND NOT EXISTS (SELECT 1 FROM stock_moves r WHERE r.reverses_id = m.id)) AS bought_qty
                 FROM products p WHERE p.shop_id = ?"""
 
 
@@ -958,6 +968,16 @@ def add_stock(pid: int, qty: float, cost: float | None = None, note: str | None 
         from . import kharid
         kharid.arrived(pid)                 # goods came in: ticked on the shopping list
     return {"move_id": mid, "product": get_product(pid)}
+
+
+def stock_value() -> dict:
+    """What the stock on the shelf is worth at cost (weighted average method), and which items have no
+    purchase cost yet, so they cannot be valued."""
+    ps = list_products()
+    valued = [p for p in ps if p["value"] is not None]
+    return {"method": "weighted_average", "value": round(sum(p["value"] for p in valued), 2),
+            "items_valued": len(valued),
+            "items_without_cost": [p["label"] for p in ps if p["avg_cost"] is None and p["counted"] and p["stock"] > 0]}
 
 
 def undo_stock_move(mid: int) -> dict:
