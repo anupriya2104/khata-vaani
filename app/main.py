@@ -425,14 +425,17 @@ def health(request: Request) -> dict:
     return {
         "ok": True,
         "features": {
-            "server_stt": speech.stt_enabled(),
+            "server_stt": speech.stt_default(),            # Sarvam mic for every phone (SARVAM_STT=on)
+            "server_stt_available": speech.stt_enabled(),  # the per-phone "Sarvam mic (test)" switch can be shown
             "server_tts": speech.tts_enabled(),
             "llm": llm.enabled(),
             "llm_model": cfg["model"] if llm.enabled() else None,
             "database": "postgresql" if db.is_postgres() else "sqlite",
         },
         "messages": {
-            "server_stt": None if speech.stt_enabled() else "key not set (SARVAM_API_KEY) — using browser speech",
+            "server_stt": None if speech.stt_default() else ("browser mic by default; Sarvam mic is a per-phone switch"
+                                                             if speech.stt_enabled() else
+                                                             "key not set (SARVAM_API_KEY) — using browser speech"),
             "llm": None if llm.enabled() else "key not set (LLM_API_KEY) — using built-in Hinglish parser",
         },
         "shop": (request.scope.get("state", {}).get("shop") or {}).get("shop_name") or reminders.shop_name(),

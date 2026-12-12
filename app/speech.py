@@ -26,12 +26,25 @@ def _key() -> str:
     return k
 
 
-def stt_enabled() -> bool:
+def key_set() -> bool:
     return bool(os.environ.get("SARVAM_API_KEY", "").strip())
 
 
+def stt_enabled() -> bool:
+    """/api/stt works (the key is set). Whether a phone USES it is its own choice: see stt_default()."""
+    return key_set()
+
+
+def stt_default() -> bool:
+    """The Sarvam mic for EVERY phone. Only with SARVAM_STT=on as well: the key alone must not move everyone off the
+    browser mic (wake word, echo filter and timing were all tuned on the browser mic)."""
+    return key_set() and os.environ.get("SARVAM_STT", "off").lower() == "on"
+
+
 def tts_enabled() -> bool:
-    return stt_enabled() and os.environ.get("SARVAM_TTS", "on").lower() != "off"
+    """Replies in Sarvam's Bulbul voice: on with the key, unless SARVAM_TTS=off. The phone falls back to its own
+    voice if Sarvam fails or is slow."""
+    return key_set() and os.environ.get("SARVAM_TTS", "on").lower() != "off"
 
 
 def transcribe(audio: bytes, filename: str, content_type: str, lang: str | None = None) -> dict:
@@ -41,7 +54,7 @@ def transcribe(audio: bytes, filename: str, content_type: str, lang: str | None 
         data["mode"] = os.environ.get("SARVAM_STT_MODE", "transcribe")
     # 'unknown' lets Sarvam detect the language per utterance (code-mixed speech works best this way)
     data["language_code"] = LANG_CODES.get(lang or "", "unknown") if os.environ.get("SARVAM_FORCE_LANG") else "unknown"
-    with httpx.Client(timeout=30) as client:
+    with httpx.Client(timeout=12) as client:          # the phone gives up at ~8 s and uses its own mic
         r = client.post(f"{SARVAM_BASE}/speech-to-text", headers={"api-subscription-key": _key()},
                         data=data, files={"file": (filename, audio, content_type or "audio/webm")})
     if r.status_code >= 400:
@@ -58,7 +71,7 @@ def synthesize(text: str, lang: str) -> bytes:
     speaker = os.environ.get("SARVAM_TTS_SPEAKER", "").strip()
     if speaker:
         body["speaker"] = speaker
-    with httpx.Client(timeout=30) as client:
+    with httpx.Client(timeout=8) as client:           # the phone speaks with its own voice after ~3 s
         r = client.post(f"{SARVAM_BASE}/text-to-speech",
                         headers={"api-subscription-key": _key(), "Content-Type": "application/json"}, json=body)
     if r.status_code >= 400:

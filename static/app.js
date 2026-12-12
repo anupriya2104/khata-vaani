@@ -966,14 +966,23 @@
     S.speaking = true; setMic("speaking");
     const done = () => { if (S.speaking) { S.speaking = false; setMic("idle"); } };
     if (S.features.server_tts) {
-      return fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: reply.speak, lang: reply.lang }) })
+      // Sarvam gets ~3 s to send the audio; after that (or on any error) the phone's own voice speaks, so a slow
+      // network never leaves the shopkeeper waiting in silence. Two failures: the phone's voice for this visit.
+      const ctl = window.AbortController ? new AbortController() : null;
+      const slow = setTimeout(() => ctl && ctl.abort(), 3000);
+      const fail = () => { clearTimeout(slow); S.ttsFails = (S.ttsFails || 0) + 1; applySarvam(); dbg("sarvam voice failed"); return browserSpeak(reply).then(done); };
+      return fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, signal: ctl ? ctl.signal : undefined,
+        body: JSON.stringify({ text: reply.speak, lang: reply.lang }) })
         .then((r) => { if (!r.ok) throw new Error("tts"); return r.blob(); })
-        .then((blob) => new Promise((resolve) => {
+        .then((blob) => new Promise((resolve, reject) => {
+          clearTimeout(slow);
+          if (!S.speaking) return resolve();                 // stopped (a tap on the mic) while Sarvam was busy
           const a = new Audio(URL.createObjectURL(blob)); S.audio = a;
-          a.onended = a.onerror = () => { done(); resolve(); };
-          a.play().catch(() => { done(); resolve(); });
+          a.onended = () => { done(); resolve(); };
+          a.onerror = () => reject(new Error("audio"));
+          a.play().then(() => { S.ttsFails = 0; }).catch(reject);
         }))
-        .catch(() => browserSpeak(reply).then(done));
+        .catch(() => (S.speaking ? fail() : done()));
     }
     return browserSpeak(reply).then(done);
   }
@@ -1303,14 +1312,20 @@
       fd.append("audio", blob, "speech." + (blob.type.includes("mp4") ? "m4a" : blob.type.includes("ogg") ? "ogg" : "webm"));
       fd.append("lang", S.lang || "");
       try {
-        const r = await api("/api/stt", { method: "POST", body: fd });
+        // Sarvam gets ~8 s; after that (or on any error) this visit goes back to the phone's own mic
+        const ctl = window.AbortController ? new AbortController() : null;
+        const slow = setTimeout(() => ctl && ctl.abort(), 8000);
+        let r;
+        try { r = await api("/api/stt", { method: "POST", body: fd, signal: ctl ? ctl.signal : undefined }); }
+        finally { clearTimeout(slow); }
+        if (!r || r.error) throw new Error((r && r.error) || "stt");
         setMic("idle");
         if (!r.transcript && S.loop) return quietTurn();
         deliver(r.transcript || "");
       } catch (e) {
         setMic("idle");
-        toast(t("stt_fallback"));
-        S.features.server_stt = false; renderEngine();
+        toast(t("sv_mic_back"));
+        S.sarvamMicBroke = true; applySarvam(); renderEngine(); dbg("sarvam mic failed: " + (e && e.message));
         if (SR) browserListen();
       }
     };
@@ -2253,6 +2268,20 @@
   }, { passive: true });
   $("#remindBack").addEventListener("click", () => showTab("khata"));
   document.body.dataset.tab = "talk";
+  // Sarvam: the key on the server makes two per-phone switches available. The mic stays the browser's unless this
+  // phone turned "Sarvam mic (test)" on (or the server says SARVAM_STT=on for everyone). The voice is Sarvam's
+  // unless this phone turned it off; a slow or failed Sarvam always falls back to the phone's own mic / voice.
+  function applySarvam() {
+    const f = S.features;
+    if (f._sttAll === undefined) { f._sttAll = !!f.server_stt; f._ttsKey = !!f.server_tts; }
+    f.server_stt = f._sttAll || (!!f.server_stt_available && store.get("kv_sarvam_mic", false) && !S.sarvamMicBroke);
+    f.server_tts = f._ttsKey && store.get("kv_sarvam_voice", true) && (S.ttsFails || 0) < 2;
+    const vr = $("#sarvamVoiceRow"), mr = $("#sarvamMicRow");
+    if (vr) { vr.hidden = !f._ttsKey; $("#sarvamVoice").checked = store.get("kv_sarvam_voice", true); }
+    if (mr) { mr.hidden = !f.server_stt_available || f._sttAll; $("#sarvamMic").checked = store.get("kv_sarvam_mic", false); }
+  }
+  $("#sarvamVoice").addEventListener("change", (e) => { store.set("kv_sarvam_voice", e.target.checked); S.ttsFails = 0; applySarvam(); renderEngine(); });
+  $("#sarvamMic").addEventListener("change", (e) => { store.set("kv_sarvam_mic", e.target.checked); S.sarvamMicBroke = false; applySarvam(); renderEngine(); });
   function renderEngine() {
     const L = LANGS.find((x) => x.code === S.lang);
     const stt = S.features.server_stt ? "Sarvam STT" : SR ? `browser STT (${speechLang()})` : "typing only";
@@ -2632,6 +2661,7 @@
     try {
       const [h, me] = await Promise.all([api("/api/health"), api("/api/me")]);
       S.features = h.features || {};
+      applySarvam();
       S.shop = me;
       $("#shop").textContent = me.shop_name;
       store.set("kv_last_shop", me.shop_name);
