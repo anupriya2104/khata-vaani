@@ -603,3 +603,21 @@ def fix_stt(text: str) -> str:
         for pat, rep in QUESTION_RULES:
             text = pat.sub(rep, text)
     return text
+
+# ----------------------------------------------------------------- off-script talk (12 Dec phone test)
+# Words people put around an entry ("likh lo yaar", "arre 60 tha", "bhai ramesh ka 50 chadha do"): never a name.
+CHATTER = _n(["yaar", "yar", "yaara", "yaaar", "arre", "are", "arey", "areh", "acha", "accha", "achha", "acchha",
+              "boss", "dekho", "dekh", "suno", "suniye", "zara", "jara", "bhaisahab", "bhaiyaji", "chalo", "chal",
+              "lo", "le", "lijiye", "dijiye", "jaldi", "fatafat", "bas", "okay", "ok", "haan", "matlab", "mtlb", "wese",
+              "waise", "vaise", "toh", "to", "tho", "hi", "bhi", "na", "naa", "re", "ji", "please", "pls", "plz",
+              "यार", "अरे", "अच्छा", "देखो", "सुनो", "सुनिए", "ज़रा", "जरा", "चलो", "लो", "ले", "लीजिए", "जल्दी", "बस",
+              "मतलब", "वैसे", "तो", "भी", "ना", "रे", "hey", "oh", "um", "uh", "hmm", "well", "so", "like", "just",
+              "actually", "basically", "dude", "bro", "buddy", "likha", "likhi", "likhe", "likhaa", "लिखा", "लिखी",
+              "लिखे", "ho", "gaya", "gayi", "hogaya", "हो", "गया", "गई", "hua", "hui", "हुआ", "हुई"])
+FILLER = FILLER | (CHATTER - _n(["bas", "na", "naa", "ok", "okay", "haan", "to", "so", "ji", "le"]))
+# "Ramesh ke 50 chadha do", "Ramesh ka 50 jod do", "Ramesh ke khate mein daal do": credit
+CREDIT_VERBS = _n(["chadha", "chadhao", "chadhado", "chadhaa", "chadhaao", "charha", "charhao", "chadhana", "chadhaya",
+                   "jod", "jodd", "joddo", "jor", "jorh", "joro", "jodna", "jodiye", "add", "daal", "daaldo", "daalna",
+                   "चढ़ा", "चढा", "चढ़ाओ", "चढाओ", "चढ़ा दो", "जोड़", "जोड", "जोड़ो", "जोड़िए", "डाल", "डालो", "डाल दो",
+                   "put", "note", "record", "enter"])
+STOPWORDS = all_keywords() | CHATTER | CREDIT_VERBS

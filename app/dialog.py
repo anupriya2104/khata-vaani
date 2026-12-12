@@ -18,7 +18,7 @@ from . import lexicon as L
 from .nlu import Parsed, _only_command_words, parse
 from .numbers import parse_numbers, valid_phone
 from .replies import FALLBACK, SCREEN_ONLY, TYPE_WORD, Money, describe_entry, item_part, join, money, qty_text, render
-from .textnorm import normalize, phonetic_key
+from .textnorm import has_devanagari, normalize, phonetic_key
 from difflib import SequenceMatcher
 
 LOW_CONFIDENCE = 0.7
@@ -44,6 +44,7 @@ class Session:
     stock: dict | None = None       # stock arrival waiting for a yes
     vaada: dict | None = None       # promise to pay, being written
     multi: dict | None = None       # several entries said in one sentence
+    not_understood: bool = False    # this turn ended in "समझ नहीं आया" (then the LLM gets one try, see handle())
     limit: dict | None = None       # a credit limit being set or removed
     sup: dict | None = None         # a supplier entry waiting for a yes (supplier khata)
     last_sup: dict | None = None    # {id, at}: a bare "कब तक?" right after a supplier talk means this supplier
@@ -136,6 +137,7 @@ def _entry_view(p: dict) -> dict:
 
 
 def _fail(sess: Session, lang: str, parsed: Parsed | None = None) -> dict:
+    sess.not_understood = True
     sess.fails += 1
     if sess.fails >= MAX_FAILS:
         prefill = _entry_view(sess.pending) if sess.pending else None
@@ -234,6 +236,36 @@ def _strip_case_end(w: str) -> str:
     return w
 
 
+# words that make "Ramesh chai stall" a nickname and not a surname ("Ramesh Kumar Sharma" is a full name)
+PLACE_TRADE = L._n([
+    "gali", "galli", "chowk", "chauk", "mandir", "masjid", "gurudwara", "church", "market", "bazar", "bazaar", "stall",
+    "dukan", "dukaan", "shop", "store", "tailor", "darzi", "doodh", "dudh", "chai", "tea", "sabzi", "sabji", "kirana",
+    "dhobi", "nai", "barber", "driver", "auto", "rickshaw", "teacher", "master", "doctor", "nagar", "colony", "road",
+    "side", "ghar", "house", "school", "station", "petrol", "pump", "corner", "temple", "bus", "stand", "near", "paas",
+    "samne", "saamne", "opposite", "wali", "wala", "wale", "ke", "ki", "ka", "upar", "niche", "neeche", "building",
+    "flat", "block", "sector", "gaon", "village", "mohalla", "basti", "chawl", "society", "apartment", "naka", "phatak",
+    "गली", "चौक", "मंदिर", "मस्जिद", "मार्केट", "बाजार", "बाज़ार", "स्टॉल", "दुकान", "शॉप", "टेलर", "दर्जी", "दूध", "चाय",
+    "सब्जी", "सब्ज़ी", "किराना", "धोबी", "नाई", "ड्राइवर", "ऑटो", "मास्टर", "टीचर", "डॉक्टर", "नगर", "कॉलोनी", "रोड",
+    "साइड", "घर", "स्कूल", "स्टेशन", "पंप", "कॉर्नर", "पास", "सामने", "के", "की", "का", "ऊपर", "नीचे", "गांव", "गाँव",
+    "मोहल्ला", "बस्ती", "सोसाइटी", "नाका", "फाटक", "वाला", "वाली", "वाले",
+])
+
+
+def _surname_words(land: list[str], customers: list[dict]) -> bool:
+    """'kumar sharma' after 'Ramesh' is the rest of a full name; 'chai stall' or a known nickname is not."""
+    if not land or len(land) > 2:
+        return False
+    nick_words = set()
+    for c in customers:
+        if c.get("nickname"):
+            nick_words |= set(normalize(c["nickname"]).split())
+    for w in land:
+        if (w in PLACE_TRADE or w in WALA or w in nick_words or w in L.STOPWORDS or w in L.ITEMS or len(w) < 2
+                or any(ch.isdigit() for ch in w) or not (w.isascii() or has_devanagari(w))):
+            return False
+    return True
+
+
 def _name_with_landmark(p: Parsed, text: str, customers: list[dict]):
     """'Kavya mandir gali ko 300' -> ('new', 'Kavya', 'mandir gali') when no Kavya exists,
     ('ok', customer) when the landmark matches one, ('same', [Kavyas], 'Kavya', 'mandir gali') when Kavya exists
@@ -254,6 +286,15 @@ def _name_with_landmark(p: Parsed, text: str, customers: list[dict]):
     landmark = " ".join(land)[:30]
     same = [c for c in customers if _same_name(c["name"].split(" ")[0], name)]
     display = name.title() if name.isascii() else name
+    if _surname_words(land, customers):
+        # a full name ("Ramesh Kumar Sharma", "सुरेश यादव"): the whole of it is the name, there is no landmark
+        full = " ".join([name] + land)
+        full_d = full.title() if full.isascii() else full
+        fk = phonetic_key(full)
+        for c in customers:
+            if phonetic_key(c["name"]) == fk or (c.get("nickname") and phonetic_key(f"{c['name']} {c['nickname']}") == fk):
+                return ("ok", c)
+        return ("same", same, full_d, None) if same else ("new", full_d, None)
     if not same:
         # the words after the name may themselves be a known customer's nickname ("Kavya mandir gali" while
         # "Anu (mandir gali)" exists): the spoken first name decides, so this is a new customer
@@ -330,7 +371,7 @@ def _advance(sess: Session, lang: str, parsed: Parsed | None = None, prefix: dic
         opts_s = "; ".join(f"{i + 1}. {c['label']}, {money(c['balance'], lang, True)}" for i, c in enumerate(sess.candidates))
         if sess.new_hint:
             h = sess.new_hint
-            new = f"{h['name']} ({h['nickname']})"
+            new = f"{h['name']} ({h['nickname']})" if h.get("nickname") else h["name"]
             r = render("same_or_new", lang, name=h["name"], options=opts, new=new)
             r["speak"] = render("same_or_new", lang, name=h["name"], options=opts_s, new=new)["speak"]
             return out(r)
@@ -488,8 +529,20 @@ def handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str | 
         out["state"], out["heard"] = sess.state, heard
         return out
     spoken = L.strip_wake((text or "").strip())[0]      # as Chrome wrote it, for the reply language (te / kn)
-    out = _handle(sid, rest if named else heard, lang_hint, reply_lang, spoken=spoken)
-    out["heard"] = rest if named else heard
+    said = rest if named else heard
+    sess = get_session(sid)
+    idle, fails0 = sess.state == "idle", sess.fails
+    sess.not_understood = False
+    out = _handle(sid, said, lang_hint, reply_lang, spoken=spoken, use_llm=False)
+    # The LLM is the fallback, never the first step: "हाँ", "नहीं", names, "dukaan band" never wait for it.
+    # Only a sentence of 3+ words that the rules could not understand (from idle) gets one try with it.
+    if (sess.not_understood and idle and llm.enabled() and sess.state == "idle"
+            and len(normalize(said).split()) >= 3):
+        sess.fails, sess.not_understood = fails0, False
+        out2 = _handle(sid, said, lang_hint, reply_lang, spoken=spoken, use_llm=True)
+        if not sess.not_understood:
+            out = out2
+    out["heard"] = said
     return out
 
 
@@ -509,14 +562,16 @@ HINDI_IN_DEVANAGARI = frozenset(normalize(w) for w in (
 
 
 def _handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str | None = None,
-            spoken: str | None = None) -> dict:
+            spoken: str | None = None, use_llm: bool = True) -> dict:
     """reply_lang = the shop language picked in the app. When set, every reply is in that language,
     whatever language (or mix) the shopkeeper speaks. Without it, replies follow the detected language."""
     sess = get_session(sid)
     raw = (spoken if spoken is not None else text or "").strip()
     text = L.fix_stt((text or "").strip())
     customers = ledger.list_customers()
-    p = llm.enhance(parse(text, customers), customers)
+    p = parse(text, customers)
+    if use_llm:
+        p = llm.enhance(p, customers)
     short = len(normalize(text).split()) <= 2
     lang = sess.lang if (short or not p.language) else p.language
     if not p.language and lang_hint in SUPPORTED_LANGS and not short:
@@ -811,10 +866,40 @@ def _correct(sess: Session, p: Parsed, customers: list[dict]) -> str | None:
     return None
 
 
+_NEG = L.NEGATION_WORDS | L._n(["no", "nahi", "nahin", "नहीं", "नही", "na"])
+
+
+def _negation_focus(text: str, customers: list[dict]) -> Parsed | None:
+    """'nahi Ramesh nahi Anup', 'udhaar nahi jama', '50 nahi 60': the part after the last 'nahi' is the fix.
+    English 'paid not credit', 'it's Anup not Ramesh': the part before the 'not' is the fix."""
+    toks = normalize(text).split()
+    idx = [i for i, t in enumerate(toks) if t in _NEG]
+    if not idx:
+        return None
+    last = idx[-1]
+    before = [t for t in toks[:last] if t not in _NEG]
+    after = toks[last + 1:]
+    eng = all(t.isascii() for t in toks) and "not" in toks[last:last + 1] and before and after
+    for part in ([before, after] if eng else [after, before]):
+        if not part:
+            continue
+        q = parse(" ".join(part), customers)
+        if q.has_fields() and (q.customer_candidates or q.amount is not None or q.type_explicit):
+            return q
+    return None
+
+
 def _on_confirm(sess, p, text, lang, customers):
     if p.intent in ("promise", "promise_query", "promise_cancel"):
         return _resp(sess, join(render("pending_first", lang), _readback(sess, lang)), parsed=p)
     pend = sess.pending
+    if p.intent == "undo" and p.amount is None and not p.customer_candidates:
+        _clear(sess)                                   # "that was wrong, delete it": the entry being read back
+        return _resp(sess, render("cancelled", lang), parsed=p)
+    if set(normalize(text).split()) & _NEG and len(normalize(text).split()) >= 3:
+        q = _negation_focus(text, customers)
+        if q is not None:
+            p = q
     if p.change_field == "amount" and p.amount is None:
         # "रकम बदलो": ask for the new amount
         pend["amount"], pend["guard"], pend["warned_amount"] = None, None, None
@@ -1179,9 +1264,59 @@ def _stock_hook(e: dict, transcript: str | None, lang: str) -> dict | None:
 
 
 # ----------------------------------------------------------------- idle: does this belong at the counter?
+BILL_START = L._n(["banao", "bana", "banado", "banaao", "banaiye", "banaye", "banana", "bnao", "bna", "shuru", "suru",
+                    "start", "make", "create", "new", "naya", "nayi", "open", "kholo", "khol", "chalu", "karo", "kar",
+                    "बनाओ", "बना", "बनाइए", "बनाना", "शुरू", "नया", "नई", "खोलो", "चालू", "करो", "बनवा", "बनवाओ",
+                    "सुरू", "बनवा", "কর", "বানাও", "শুরু"])
+
+
+def _bill_start(sess: Session, p: Parsed, text: str, lang: str, customers: list[dict]) -> dict | None:
+    """'Ramesh ke naam pe bill banao', 'make a bill for Ramesh', 'naya bill': open an empty bill, with the
+    customer already on it when one was named (their udhaar goes on their account at the end)."""
+    toks = normalize(text).split()
+    s = set(toks)
+    if not s & billing.BILL_WORDS or p.amount is not None or any(ch.isdigit() for ch in text):
+        return None
+    if s & (L.QUERY_WORDS | L.TOTAL_WORDS | L._n(["dikhao", "dikha", "show", "list", "दिखाओ", "कितने", "kitne", "kaun",
+                                                   "रद्द", "radd", "cancel", "band", "बंद", "hatao", "हटाओ"])):
+        return None                                   # "bill dikhao", "aaj ke bill", "bill radd": not a new bill
+    known_words = billing.BILL_WORDS | BILL_START | L.STOPWORDS | L.PARTICLES | L._n(
+        ["naam", "नाम", "name", "liye", "लिए", "for", "a", "the", "please", "pe", "par", "पे", "पर"])
+    rest = [t for t in toks if t not in known_words]
+    name_toks = set(normalize(p.customer or "").split())
+    if p.customer and name_toks <= billing.BILL_WORDS:
+        p.customer, name_toks = None, set()           # "new bill": no customer called "Bill"
+    if p.customer and p.new_name and 1 <= len(rest) <= 3 and set(rest) >= name_toks:
+        idx = [toks.index(t) for t in rest]
+        if idx == list(range(idx[0], idx[0] + len(idx))):
+            from .nlu import _pretty
+            p.customer = _pretty(" ".join(rest))      # "Suresh Yadav ka bill banao": the whole name
+            name_toks = set(rest)
+    if set(rest) - name_toks:
+        return None                                   # other words: items, a question ... the usual path decides
+    if not (s & BILL_START or p.customer):
+        return None
+    sess.fails = 0
+    sess.bill = {"lines": [], "choices": [], "pay": None, "transcripts": []}
+    sess.state = "bill"
+    if p.customer:
+        kind_c, val = _resolve(p, customers)
+        if kind_c == "ok":
+            sess.bill["pay"] = {"customer_id": val["id"], "customer_label": val["label"], "paid": None, "method": None}
+            return _resp(sess, _r("bill_start_cust", lang, name=val["label"]), parsed=p)
+        if kind_c == "new" and p.new_name:
+            sess.bill["pay"] = {"customer_id": None, "customer_label": p.customer, "new_name": p.customer,
+                                "paid": None, "method": None}
+            return _resp(sess, _r("bill_start_cust", lang, name=p.customer), parsed=p)
+    return _resp(sess, _r("bill_start", lang), parsed=p)
+
+
 def _shop_idle(sess: Session, p: Parsed, text: str, lang: str, customers: list[dict]) -> dict | None:
     if p.intent in ("undo", "fix", "remind", "settle"):
         return None
+    started = _bill_start(sess, p, text, lang, customers)
+    if started:
+        return started
     products = ledger.list_products()
     known = bool(p.customer) and not p.new_name
     if p.customer and p.new_name:
@@ -2054,7 +2189,10 @@ def _multi_start(sess: Session, parts: list[dict], text: str, lang: str, custome
     lines = []
     for part in parts:
         q = part["parsed"]
-        ln = {"text": part["text"], "amount": q.amount, "type": q.type if q.type in ("credit_given", "credit_received") else None,
+        promise = part.get("promise_due")
+        ln = {"text": part["text"], "amount": q.amount,
+              "type": "promise" if promise else (q.type if q.type in ("credit_given", "credit_received") else None),
+              "due": promise.isoformat() if promise else None,
               "item": q.item, "quantity": q.quantity, "unit": q.unit, "customer_id": None, "label": None,
               "name": None, "new_name": None, "cands": None, "guard": None, "spoken": nlu_pretty(q.customer)}
         kind, val = _resolve(q, customers)
@@ -2072,8 +2210,10 @@ def _multi_start(sess: Session, parts: list[dict], text: str, lang: str, custome
 def _multi_line_text(ln: dict, lang: str, spoken: bool) -> str:
     part = "speak" if spoken else "text"
     name = ln.get("label") or ln.get("new_name") or "?"
-    key = {"credit_given": "multi_given", "credit_received": "multi_received"}.get(ln.get("type"), "multi_untyped")
-    out = render(key, lang, name=name, amount=Money(ln["amount"]))[part]
+    key = {"credit_given": "multi_given", "credit_received": "multi_received",
+           "promise": "multi_promise"}.get(ln.get("type"), "multi_untyped")
+    out = render(key, lang, name=name, amount=Money(ln["amount"]),
+                 date=dates.show(ln["due"], lang) if ln.get("due") else "")[part]
     if ln.get("customer_id") is None and ln.get("new_name"):
         out += render("multi_new_tag", lang)[part]
     g = ln.get("guard")
@@ -2108,6 +2248,9 @@ def _multi_next(sess: Session, lang: str, p: Parsed | None, prefix: dict | None 
         return out(render("multi_ask_type", lang, names=names))
     extra: dict[int, float] = {}                       # two udhaar lines for one customer add up
     for ln in lines:
+        if ln["type"] == "promise":
+            ln["guard"] = ln["limit"] = None
+            continue
         ln["guard"] = guard.check(ln["type"], ln["amount"], ln.get("customer_id"))
         cid = ln.get("customer_id")
         ln["limit"] = limits.check(ln["type"], ln["amount"] + extra.get(cid, 0), cid) if cid else None
@@ -2220,9 +2363,22 @@ def _multi_fail(sess: Session, lang: str, p: Parsed) -> dict:
 def _multi_save(sess: Session, lang: str, p: Parsed) -> dict:
     m = sess.multi
     lines = m["lines"]
+    money_lines = [ln for ln in lines if ln["type"] != "promise"]
     saved = ledger.add_batch([{"type": ln["type"], "amount": ln["amount"], "customer_id": ln.get("customer_id"),
                                "new_name": ln.get("new_name"), "item": ln.get("item"), "quantity": ln.get("quantity"),
-                               "unit": ln.get("unit")} for ln in lines], language=lang, transcript=m["transcript"])
+                               "unit": ln.get("unit")} for ln in money_lines], language=lang, transcript=m["transcript"])
+    # a promise in the same sentence ("…बाकी 300 अगले हफ्ते देगा"): saved after the money, for the same person
+    by_name = {}
+    for ln, e in zip(money_lines, saved):
+        by_name[(ln.get("name") or ln.get("new_name") or "").lower()] = e["customer_id"]
+    promised = []
+    for ln in lines:
+        if ln["type"] != "promise":
+            continue
+        cid = ln.get("customer_id") or by_name.get((ln.get("name") or ln.get("new_name") or "").lower())
+        if cid:
+            pr = vaada.add(cid, ln["amount"], ln["due"], transcript=m["transcript"], language=lang)
+            promised.append(render("multi_promise_saved", lang, date=dates.show(pr["due_date"], lang), amount=Money(ln["amount"])))
     seen, bals = [], []
     for e in saved:
         if e["customer_id"] in seen:
@@ -2236,6 +2392,8 @@ def _multi_save(sess: Session, lang: str, p: Parsed) -> dict:
     sess.last_customer = {"id": saved[-1]["customer_id"], "at": time.time()}
     r = render("multi_saved", lang, n=n, bals=", ".join(b["text"] for b in bals))
     r["speak"] = render("multi_saved", lang, n=n, bals=", ".join(b["speak"] for b in bals))["speak"]
+    for pm in promised:
+        r = join(r, pm)
     return _resp(sess, r, {"type": "saved", "entry_ids": [e["id"] for e in saved]}, changed=True, parsed=p)
 # ================================================================= closing time: "dukaan band"
 def _day_close(sess: Session, p: Parsed, text: str, lang: str) -> dict:
@@ -2345,8 +2503,8 @@ def handle_parsed(sess: Session, p: Parsed, text: str, lang: str, customers: lis
     shop = _shop_idle(sess, p, text, lang, customers)
     if shop is not None:
         return shop
-    if p.intent in ("entry", "unknown"):
-        parts = multi.split(text, customers)
+    if p.intent in ("entry", "unknown", "promise"):
+        parts = multi.split(text, customers) or multi.split_llm(text, customers)   # rules first, then the LLM
         if parts:
             return _multi_start(sess, parts, text, lang, customers, p)
     return _idle(sess, p, text, lang, customers)

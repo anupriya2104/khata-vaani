@@ -394,6 +394,12 @@ T.update({
     "multi_received": {"hi": "{name} से {amount} मिले", "en": "{amount} received from {name}",
                        "ta": "{name} இடமிருந்து {amount} வந்தது", "mr": "{name} यांच्याकडून {amount} मिळाले",
                        "bn": "{name}-এর থেকে {amount} পাওয়া গেল"},
+    "multi_promise": {"hi": "{name} — {amount} {date} तक देंगे (वादा)", "en": "{name} will pay {amount} by {date} (promise)",
+                      "ta": "{name} — {amount} {date}க்குள் தருவார் (வாக்கு)", "mr": "{name} — {amount} {date} पर्यंत देतील (वचन)",
+                      "bn": "{name} — {amount} {date}-এর মধ্যে দেবেন (কথা)"},
+    "multi_promise_saved": {"hi": " वादा भी लिखा: {amount}, {date} तक।", "en": " Promise noted too: {amount} by {date}.",
+                            "ta": " வாக்கும் குறித்தது: {amount}, {date}க்குள்.", "mr": " वचनही लिहिले: {amount}, {date} पर्यंत.",
+                            "bn": " কথাও লেখা হল: {amount}, {date}-এর মধ্যে।"},
     "multi_untyped": {"hi": "{name} — {amount}", "en": "{name} — {amount}", "ta": "{name} — {amount}",
                       "mr": "{name} — {amount}", "bn": "{name} — {amount}"},
     "multi_new_tag": {"hi": " (नया खाता)", "en": " (new)", "ta": " (புது கணக்கு)", "mr": " (नवीन खाते)", "bn": " (নতুন খাতা)"},
@@ -467,6 +473,20 @@ B = {
     "bill_empty": {
         "hi": "बिल अभी खाली है। सामान बोलिए, जैसे 'टाटा नमक 2 पैकेट'।",
         "en": "The bill is empty. Say an item, like 'Tata salt 2 packets'.",
+    },
+    "bill_start": {
+        "hi": "नया बिल शुरू। सामान बोलिए, जैसे 'टाटा नमक 2 पैकेट'।",
+        "en": "New bill started. Say the items, like 'Tata salt 2 packets'.",
+        "mr": "नवीन बिल सुरू. सामान सांगा, जसे 'टाटा मीठ 2 पाकीट'.",
+        "bn": "নতুন বিল শুরু। জিনিস বলুন, যেমন 'টাটা নুন 2 প্যাকেট'।",
+        "ta": "புது பில் தொடங்கியது. பொருள் சொல்லுங்க, 'டாடா உப்பு 2 பாக்கெட்' போல.",
+    },
+    "bill_start_cust": {
+        "hi": "{name} का बिल शुरू। सामान बोलिए, जैसे 'टाटा नमक 2 पैकेट'।",
+        "en": "Bill for {name} started. Say the items, like 'Tata salt 2 packets'.",
+        "mr": "{name} यांचे बिल सुरू. सामान सांगा, जसे 'टाटा मीठ 2 पाकीट'.",
+        "bn": "{name}-এর বিল শুরু। জিনিস বলুন, যেমন 'টাটা নুন 2 প্যাকেট'।",
+        "ta": "{name} பில் தொடங்கியது. பொருள் சொல்லுங்க, 'டாடா உப்பு 2 பாக்கெட்' போல.",
     },
     "bill_help": {
         "hi": "बिल चालू है (कुल {total})। और सामान बोलिए, 'बस' बोलिए, या 'बिल रद्द'।",

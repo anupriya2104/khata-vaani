@@ -707,9 +707,13 @@
   const WAKE_SLEEP_MS = 120000, ANSWER_WINDOW = 1;
   // an answer is: yes/no/change words; or, when the card offers choices ("Anup या Anu?"), a short reply such as
   // just the name or "दूसरा"; or a short amount ("50", "साठ रुपये") — long sentences still need "खाता वाणी"
+  // a correction or a name said in a sentence: "It is Anu's account", "The name should be Anup", "naam Anup hai",
+  // "nahi yaar 60 tha", "Ramesh nahi Anup": the question is being answered, in the shopkeeper's own words
+  const FIX_RE = /(?:^|[\s,.!?])(?:name|naam|amount|rakam|should|instead|not|wrong|galat|account|khat[ae]|khaate|change|badl\w*|it'?s|it\s+is|nahi|nahin|actually|sorry|नाम|रकम|खात[ाे]|गलत|ग़लत|बदल\S*|नहीं|नही|नाव|নাম|ভুল|பெயர்|தப்பு)(?=$|[\s,.!?।])/i;
   function isAnswer(text) {
     if (ANSWER_RE.test(text)) return true;
     const words = text.trim().split(/\s+/).length;
+    if (words <= 8 && (namesCustomer(text) || (FIX_RE.test(text) && (/\p{Nd}/u.test(text) || words <= 6)))) return true;
     if (words <= 3 && $("#card").querySelector('.option-btn, [data-say="1"]')) return true;   // a choice card is open
     // a short amount: "28", "২৮", "௨௮", "अट्ठाईस रुपये", "২৮ টাকা" (any script's digits, or a rupee word)
     return words <= 3 && (/\p{Nd}/u.test(text) || AMOUNT_WORD_RE.test(text));
@@ -1222,18 +1226,26 @@
   // without the extra listen that waits for the rest of it. "galle mein" or "Ramesh ko 200" still wait.
   const DONE_END = /(?:^|\s)(दिलाओ|दिलाइए|दिलाना|दे दो|दीजिए|दिए|दिया|दिये|लिए|लिया|है|हैं|था|थे|करो|कीजिए|कर दो|लिखो|लिखिए|बताओ|बताइए|दिखाओ|भेजो|उधार|उधारी|जमा|बंद|रद्द|हटाओ|हाँ|हां|नहीं|ठीक|गया|गई|आहे|द्या|करा|सांगा|दाखवा|দাও|দিন|আছে|করো|বলো|দেখাও|ধার|জমা|dilao|dilaiye|de do|diye|diya|liye|liya|hai|hain|karo|likho|batao|dikhao|bhejo|udhaar|udhar|udhari|jama|band|cancel|haan|han|nahi|nahin|theek|thik|ok|okay|बाद|तक|देगा|देगी|देंगे|दूँगा|दूंगा|लेगा|लेगी|महीने|महीना|साल|हफ्ते|हफ़्ते|दिन|नंतर|पर्यंत|देईल|देतील|महिन्यांनी|दिवसांनी|পরে|নাগাদ|দেবে|দেবেন|দিল|দিলাম|দিয়েছে|নিল|নিয়েছে|বাকি|কিনেছে|கழித்து|வரை|தருவார்|தருவேன்|கடன்|கொடுத்தார்|கொடுத்தேன்|வாங்கினார்|வாங்கினேன்|சரி|ஆமா|இல்லை|दिले|घेतले|घेतला|दिला|बाकी|हवे|पाहिजे|kadan|koduthar|vanginar|dile|ghetle|baad|tak|dega|degi|denge|later|credit|paid|given|taken|months?|days?|weeks?|years?|yes|no|done|cancel)[\s।.!?]*$/iu;
   const soundsDone = (txt) => DONE_END.test(txt) || isAnswer(txt);
+  // a command (has a number or 3+ words), not a lone "हाँ" / "नहीं" / "बंद": only commands get the extra tail
+  // (a short "Ramesh paid 50" counts as a command: the "short amount is an answer" rule is for when the app asked)
+  const isCommand = (txt) => !ANSWER_RE.test(txt) && (/\p{Nd}/u.test(txt) || txt.trim().split(/\s+/).length >= 3);
   // the app asked something ("सही है?", "कब तक देंगे?"): what comes back is the whole answer
   // (an offer - "send a receipt?" - is not: the next customer's sentence may come instead, with a pause in it,
   // and its short answers "haan" / "nahi" are caught as finished anyway)
   const qOpen = () => !!S.qState && S.qState !== "idle" && !/^offer_/.test(S.qState);
   // how long a finished-sounding sentence may stand still before we stop listening ourselves, instead of
   // waiting for the phone to notice the silence (it often waits 1-2 s, and sometimes never ends at all)
-  const settleMs = () => (qOpen() ? 550 : 800);
+  const settleMs = () => (qOpen() ? 550 : 1300);
+  // a sentence that stops on "और / aur / and / फिर / बाकी" has more coming: never cut it there
+  const MORE_END = /(?:^|\s)(और|फिर|बाकी|तथा|एवं|आणि|मग|आর|এবং|তারপর|বাকি|மற்றும்|அப்புறம்|aur|or|phir|fir|and|then|plus|baaki|baki|ani|mag|ar|appuram)[\s,।.]*$/iu;
+  const wantsMore = (txt) => MORE_END.test(txt);
+  // after a finished-sounding command, listen ~1 s more: "रमेश ने 50 दिए … और 100 लिए" is one sentence
+  const TAIL_MS = 1000;
   function browserListen(grace) {
     const rec = new SR();
     S.grace = !!grace;
-    if (grace) {   // the follow-up listen: give up quietly if nothing more comes in ~1.1 s
-      setTimeout(() => { if (S.rec === rec && !rec._got) try { rec.stop(); } catch { /* */ } }, 1100);
+    if (grace) {   // the follow-up listen: give up quietly if nothing more comes (1-2 s, see S.graceWait)
+      setTimeout(() => { if (S.rec === rec && !rec._got) try { rec.stop(); } catch { /* */ } }, S.graceWait || 1100);
     }
     S.rec = rec; S.listening = true; setMic("listening");
     rec.lang = speechLang(); rec.interimResults = true; rec.maxAlternatives = 1; rec.continuous = false;
@@ -1253,7 +1265,7 @@
       // still is sent at once: the reply comes ~1 s sooner, and a "हाँ" the phone never closes is not lost
       clearTimeout(rec._settle);
       const sofar = ((S.heard ? S.heard + " " : "") + finalText + " " + interim).trim();
-      if (sofar && (soundsDone(sofar) || (qOpen() && isAnswer(sofar)))) {
+      if (sofar && !wantsMore(sofar) && (soundsDone(sofar) || (qOpen() && isAnswer(sofar)))) {
         rec._settle = setTimeout(() => {
           if (S.rec === rec) { dbg("settled: " + sofar.slice(0, 40)); rec._early = true; try { rec.stop(); } catch { /* */ } }
         }, settleMs());
@@ -1278,7 +1290,13 @@
       const said = (finalText || (rec._stopped ? "" : lastInterim)).trim();
       // a phone stops at the first small pause: keep what was heard and listen once more briefly,
       // so "galle mein ... 2000 hai" arrives as one sentence, not as "galle" and then "2000"
-      if (said && graceMs() && !rec._early && !qOpen() && !soundsDone(((S.heard || "") + " " + said).trim())) {
+      const sofarAll = ((S.heard || "") + " " + said).trim();
+      // listen on for the rest when: the sentence is unfinished, it ends on "और / and / बाकी" (2 s), or the
+      // phone itself closed a finished-sounding command after a short pause (1 s: "…50 दिए … और 100 लिए").
+      // Not when the app asked a question ("सही है?") or after we already waited out a 1.3 s silence ourselves.
+      const more = wantsMore(sofarAll);
+      if (said && graceMs() && !qOpen() && (more || (!rec._early && (!soundsDone(sofarAll) || isCommand(sofarAll))))) {
+        S.graceWait = more ? 2000 : soundsDone(sofarAll) ? TAIL_MS : 1100;
         S.heard = (S.heard ? S.heard + " " : "") + said;
         // not straight from onend: laptop Chrome refuses a new start inside the old one's end, and the words
         // already heard were then lost (the mic went red right after "Catawani")
@@ -1363,6 +1381,7 @@
         deliver(r.transcript || "");
       } catch (e) {
         setMic("idle");
+        dbg("sarvam mic failed: " + String((e && e.data && (e.data.detail || e.data.error)) || (e && e.message) || e).slice(0, 160));
         toast(t("stt_fallback"));
         S.features.server_stt = false; S.features.stt_available = false; renderEngine();   // back to the browser mic
         if (SR) browserListen();
@@ -2552,6 +2571,18 @@
       $("#profileSheet").close(); toast(t("profile_saved")); refreshAll();
     } catch (e) { $("#profileErr").textContent = e.message; }
   });
+  // light / dark: saved on this phone; "auto" follows the phone's own setting
+  function applyTheme() {
+    const t = store.get("kv_theme", "light");
+    const dark = t === "dark" || (t === "auto" && window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.content = dark ? "#2a120c" : "#7a1f12";
+  }
+  $("#themeSel").value = store.get("kv_theme", "light");
+  $("#themeSel").addEventListener("change", (ev) => { store.set("kv_theme", ev.target.value); applyTheme(); });
+  if (window.matchMedia) matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", applyTheme);
+  applyTheme();
   $("#sarvamMic").checked = store.get("kv_sarvam_mic", false);
   $("#sarvamMic").addEventListener("change", (ev) => { store.set("kv_sarvam_mic", ev.target.checked); renderEngine(); });
   $("#logoutBtn").addEventListener("click", async () => {

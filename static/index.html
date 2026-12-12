@@ -10,6 +10,13 @@
   <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;700;800&family=Noto+Sans+Tamil:wght@400;600&family=Noto+Sans+Bengali:wght@400;600;800&family=Tiro+Devanagari+Hindi&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/style.css?v=__V__">
   <link rel="stylesheet" href="/static/ui.css?v=__V__">
+  <link rel="stylesheet" href="/static/dark.css?v=__V__">
+  <script>
+    // light / dark before the first paint (no white flash): Settings → Theme; "auto" follows the phone
+    (function () { try { var t = JSON.parse(localStorage.getItem("kv_theme") || '"light"');
+      var d = t === "dark" || (t === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+      document.documentElement.dataset.theme = d ? "dark" : "light"; } catch (e) {} })();
+  </script>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/static/icons/apple-touch-180.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -277,6 +284,8 @@
   <button class="set-shop" id="setShop" type="button"><span class="set-shop-av" id="setShopAv">●</span>
     <span class="set-shop-txt"><b id="setShopName"></b><small id="setShopOwner"></small></span><span class="set-go">›</span></button>
   <div class="set-group">
+    <label class="set-row"><span class="set-ic">🌓</span><span class="set-txt" data-i18n="s_theme">रंग (थीम)</span>
+      <select id="themeSel"><option value="light" data-i18n="th_light">☀️ लाइट</option><option value="dark" data-i18n="th_dark">🌙 डार्क</option><option value="auto" data-i18n="th_auto">📱 फ़ोन जैसा</option></select></label>
     <button class="set-row set-link" id="settingsLang" type="button"><span class="set-ic">🌐</span><span class="set-txt" data-i18n="s_lang">भाषा बदलें</span><span class="set-val" id="setLangVal"></span><span class="set-go">›</span></button>
   </div>
   <h3 class="set-h" data-i18n="set_voice">आवाज़</h3>

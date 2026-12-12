@@ -233,7 +233,7 @@ def _match_known(toks: list[str], customers: list[dict], used: set[int]):
     return best_span, ranked
 
 
-def _guess_new_name(toks: list[str], used: set[int], lang: str | None = None) -> str | None:
+def _guess_new_name(toks: list[str], used: set[int], lang: str | None = None, has_amount: bool = False) -> str | None:
     def ok(i: int) -> bool:
         t = _strip_suffix(toks[i], lang)
         return (i not in used and t not in L.STOPWORDS and toks[i] not in L.STOPWORDS and not t.isdigit() and len(t) >= 2
@@ -266,6 +266,9 @@ def _guess_new_name(toks: list[str], used: set[int], lang: str | None = None) ->
     free = [i for i in range(len(toks)) if ok(i)]
     if len(free) == 1:
         return _strip_suffix(toks[free[0]], lang)
+    # two or three unknown words side by side: a full name ("Suresh Yadav 70 credit")
+    if has_amount and 2 <= len(free) <= 3 and free == list(range(free[0], free[0] + len(free))):
+        return " ".join(toks[i] for i in free)
     return None
 
 
@@ -341,7 +344,7 @@ def parse(text: str, customers: list[dict] | None = None) -> Parsed:
         p.customer_candidates = cands
         used |= set(range(*span))
     else:
-        guess = _guess_new_name(toks, used, p.language)
+        guess = _guess_new_name(toks, used, p.language, has_amount=bool(amt))
         if guess:
             p.customer, p.new_name = _pretty(guess), True
 
@@ -397,6 +400,10 @@ def parse(text: str, customers: list[dict] | None = None) -> Parsed:
         p.type, p.type_explicit = "credit_received", True
     elif s & (L.GIVEN_WORDS | EXTRA_GIVEN):
         p.type, p.type_explicit = "credit_given", True
+    elif s & L.CREDIT_VERBS and p.customer and p.amount is not None:
+        p.type, p.type_explicit = "credit_given", True       # "Ramesh ke 50 chadha do", "Ramesh ka 50 jod do"
+    elif s & L.BALANCE_WORDS and p.customer and p.amount is not None and not s & L.QUERY_WORDS:
+        p.type = "credit_given"                              # "Ramesh pe 50 baaki": read back before saving
     elif s & L.SALE_WORDS:
         p.type, p.type_explicit = "sale", True
     elif s & L.PURCHASE_VERBS and p.customer:
@@ -424,9 +431,11 @@ def parse(text: str, customers: list[dict] | None = None) -> Parsed:
         p.intent = promise
         p.type, p.type_explicit = None, False
     elif s & L.UNDO_WORDS or (s & (L.LAST_WORDS | L.ENTRY_WORDS | L.JUST_WRITTEN) and s & L.REMOVE_WORDS) \
-            or (s & L.ENTRY_WORDS and s & L.CANCEL_WORDS):
-        p.intent = "undo"
-    elif s & L.LAST_WORDS and (s & L.WRONG_WORDS or (s & FIX_PAIR[0] and s & FIX_PAIR[1])):
+            or (s & L.ENTRY_WORDS and s & L.CANCEL_WORDS) \
+            or (s & (L.WRONG_WORDS | L.NO_WORDS) and s & L.REMOVE_WORDS and p.amount is None and not p.customer_candidates):
+        p.intent = "undo"            # "galat ho gaya, hata do", "that was wrong, delete it"
+    elif (s & L.LAST_WORDS or (s & L.ENTRY_WORDS and p.amount is None and not p.customer_candidates)) \
+            and (s & L.WRONG_WORDS or (s & FIX_PAIR[0] and s & FIX_PAIR[1])):
         p.intent = "fix"
     elif s & L.REMIND_WORDS:
         p.intent = "remind"
