@@ -184,6 +184,8 @@
       });
     } catch (err) {
       if (read && tries < WAKE_TRIES && navigator.onLine !== false) { wakingNote(); await new Promise((ok) => setTimeout(ok, 2000)); return api(path, opts, tries + 1); }
+      // mark it: only THIS (the request never reached the server) may send a sentence to the offline notebook
+      try { err.offline = true; } catch { /* */ }
       throw err;
     }
     let data = null;
@@ -590,7 +592,9 @@
     } catch (e) {
       S.busy = false; pauseLoop(); setMic("idle");
       // the network dropped while sending a new sentence: keep it in the notebook instead of losing it
-      if (!opts.fromQueue && !opts.button && clean && (S.qState || "idle") === "idle" && e instanceof TypeError) {
+      // (only when the request itself failed: an error after the server answered - a voice, a card - used to
+      // land here too, and the sentence the server had already taken was kept and sent again: saved twice)
+      if (!opts.fromQueue && !opts.button && clean && (S.qState || "idle") === "idle" && e && e.offline) {
         mine.remove();
         return offlineKeep(clean, opts);
       }
