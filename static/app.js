@@ -1174,7 +1174,9 @@
   const DONE_END = /(?:^|\s)(दिलाओ|दिलाइए|दिलाना|दे दो|दीजिए|दिए|दिया|दिये|लिए|लिया|है|हैं|था|थे|करो|कीजिए|कर दो|लिखो|लिखिए|बताओ|बताइए|दिखाओ|भेजो|उधार|उधारी|जमा|बंद|रद्द|हटाओ|हाँ|हां|नहीं|ठीक|गया|गई|आहे|द्या|करा|सांगा|दाखवा|দাও|দিন|আছে|করো|বলো|দেখাও|ধার|জমা|dilao|dilaiye|de do|diye|diya|liye|liya|hai|hain|karo|likho|batao|dikhao|bhejo|udhaar|udhar|udhari|jama|band|cancel|haan|han|nahi|nahin|theek|thik|ok|okay|बाद|तक|देगा|देगी|देंगे|दूँगा|दूंगा|लेगा|लेगी|महीने|महीना|साल|हफ्ते|हफ़्ते|दिन|नंतर|पर्यंत|देईल|देतील|महिन्यांनी|दिवसांनी|পরে|নাগাদ|দেবে|দেবেন|দিল|দিলাম|দিয়েছে|নিল|নিয়েছে|বাকি|কিনেছে|கழித்து|வரை|தருவார்|தருவேன்|கடன்|கொடுத்தார்|கொடுத்தேன்|வாங்கினார்|வாங்கினேன்|சரி|ஆமா|இல்லை|दिले|घेतले|घेतला|दिला|बाकी|हवे|पाहिजे|kadan|koduthar|vanginar|dile|ghetle|baad|tak|dega|degi|denge|later|credit|paid|given|taken|months?|days?|weeks?|years?|yes|no|done|cancel)[\s।.!?]*$/iu;
   const soundsDone = (txt) => DONE_END.test(txt) || isAnswer(txt);
   // the app asked something ("सही है?", "कब तक देंगे?"): what comes back is the whole answer
-  const qOpen = () => !!S.qState && S.qState !== "idle";
+  // (an offer - "send a receipt?" - is not: the next customer's sentence may come instead, with a pause in it,
+  // and its short answers "haan" / "nahi" are caught as finished anyway)
+  const qOpen = () => !!S.qState && S.qState !== "idle" && !/^offer_/.test(S.qState);
   // how long a finished-sounding sentence may stand still before we stop listening ourselves, instead of
   // waiting for the phone to notice the silence (it often waits 1-2 s, and sometimes never ends at all)
   const settleMs = () => (qOpen() ? 550 : 800);
