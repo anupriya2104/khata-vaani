@@ -101,3 +101,31 @@ def test_supplier_due_in_months(fresh):
 def test_last_7_days_question_still_works(fresh):
     r = dialog.handle("s", "pichle 7 din mein kitni maggi biki?", reply_lang="hi")
     assert "7 दिन" in r["reply"]["text"]
+
+
+# ---- what the phone writes: "साढ़े तीन" comes as the clock time "3:30"
+@pytest.mark.parametrize("said,want", [("3:30 महीना बाद", date(2027, 3, 26)), ("2:30 mahine me", date(2027, 2, 26)),
+                                       ("3:15 महीने बाद", date(2027, 3, 19)), ("3:45 months", date(2027, 4, 2)),
+                                       ("1:30 साल", date(2028, 6, 11))])
+def test_clock_style_count(said, want):
+    from app.lexicon import fix_stt
+    d, left = due(fix_stt(said))
+    assert d == want and not left
+
+
+def test_clock_time_untouched():
+    from app.lexicon import fix_stt
+    assert fix_stt("कल शाम 5:30 बजे") == "कल शाम 5:30 बजे"
+
+
+@pytest.mark.parametrize("answer,amt", [("3:30 महीना बाद", "₹500"), ("कल शाम 5:30 बजे", "₹500"), ("कल 700 देगा", "₹700"),
+                                        ("2 हफ्ते बाद 3 रुपये", "₹3")])
+def test_date_answer_keeps_amount(fresh, answer, amt):
+    assert dialog.handle("s", "रमेश 500 देगा", reply_lang="hi")["state"] == "vaada_ask_date"
+    r = dialog.handle("s", answer, reply_lang="hi")
+    assert r["state"] == "vaada_confirm" and f"{amt} देंगे" in r["reply"]["text"], r["reply"]["text"]
+
+
+def test_whole_promise_with_clock_style(fresh):
+    r = dialog.handle("s", "रमेश 3:30 महीने बाद 500 देगा", reply_lang="hi")
+    assert r["state"] == "vaada_confirm" and "26 मार्च 2027" in r["reply"]["text"] and "₹500" in r["reply"]["text"]

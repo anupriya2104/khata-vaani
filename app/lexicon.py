@@ -557,7 +557,21 @@ _UPI_ALONE = re.compile(r"^\W*(?:by\s+|in\s+|through\s+)?(?:you\s*pay|ubi|upa|up
                         r"you\s*p|google\s*pay|g\s*pay|phone\s*pa?y?e?|paytm|online|यूपीए|यूबीआई|फोन\s*पे|फ़ोन\s*पे|गूगल\s*पे)\W*$", re.I)
 
 
+# Chrome's Hindi engine writes "साढ़े तीन" as the clock time "3:30", "ढाई" as "2:30", "सवा तीन" as "3:15",
+# "पौने चार" as "3:45". Before a month / week / day / year word that is a count: "3:30 महीना बाद" = 3.5 months
+# (it was read as 3 and 30 months, and the 3 became the amount). A clock time ("5:30 बजे") is left alone.
+_CLOCK_COUNT = re.compile(r"(?<![\d:.])(\d{1,2})\s*[:.]\s*(15|30|45)(?![\d:])(?=\s*(?:mahin|mahee|month|महीन|महिन|"
+                          r"maas|মাস|மாத|மாச|saal|sal\b|साल|year|yr|वर्ष|বছর|வருட|वरुष|ஆண்டு|din|दिन|दिव|day|দিন|"
+                          r"நாள|haft|हफ|हफ़|week|आठवड|সপ্তাহ|வார))", re.I)
+
+
+def _clock_count(m: re.Match) -> str:
+    h, mm = int(m.group(1)), int(m.group(2))
+    return f"{h}.{ {15: '25', 30: '5', 45: '75'}[mm] }".replace(" ", "")
+
+
 def fix_stt(text: str) -> str:
+    text = _CLOCK_COUNT.sub(_clock_count, text)
     if _UPI_ALONE.match(text):          # the whole answer to "cash or UPI?" was a near-miss of UPI
         return "UPI"
     text = _UPI_SPELT.sub("UPI", text)
