@@ -997,15 +997,29 @@
     if (!S.speakOn || !reply || !reply.speak) return Promise.resolve();
     S.speaking = true; setMic("speaking");
     const done = () => { if (S.speaking) { S.speaking = false; setMic("idle"); } };
-    if (S.features.server_tts) {
-      return fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: reply.speak, lang: reply.lang }) })
+    if (S.features.server_tts && (S.ttsFails || 0) < 2) {
+      // Sarvam gets ~3 s to send the audio. After that, or on any error, the phone's own voice speaks: a slow
+      // network never leaves the shopkeeper in silence with the mic shut (the server waits up to 30 s).
+      // Two failures in a row: the phone's voice for the rest of this visit.
+      const ctl = window.AbortController ? new AbortController() : null;
+      const slow = setTimeout(() => ctl && ctl.abort(), 3000);
+      const fallback = () => {
+        clearTimeout(slow); S.ttsFails = (S.ttsFails || 0) + 1; dbg("sarvam voice: fallback");
+        return S.speaking ? browserSpeak(reply).then(done) : done();
+      };
+      return fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, signal: ctl ? ctl.signal : undefined,
+        body: JSON.stringify({ text: reply.speak, lang: reply.lang }) })
         .then((r) => { if (!r.ok) throw new Error("tts"); return r.blob(); })
-        .then((blob) => new Promise((resolve) => {
+        .then((blob) => new Promise((resolve, reject) => {
+          clearTimeout(slow);
+          if (!S.speaking) { resolve(); return; }          // the mic was tapped while Sarvam was busy
           const a = new Audio(URL.createObjectURL(blob)); S.audio = a;
-          a.onended = a.onerror = () => { done(); resolve(); };
-          a.play().catch(() => { done(); resolve(); });
+          a.onended = () => { S.ttsFails = 0; done(); resolve(); };
+          a.onpause = () => { if (!S.speaking) resolve(); };   // stopSpeaking() (a tap on the mic) ends it here
+          a.onerror = () => reject(new Error("audio"));
+          a.play().catch(reject);
         }))
-        .catch(() => browserSpeak(reply).then(done));
+        .catch(fallback);
     }
     return browserSpeak(reply).then(done);
   }
@@ -1338,7 +1352,12 @@
       fd.append("audio", blob, "speech." + (blob.type.includes("mp4") ? "m4a" : blob.type.includes("ogg") ? "ogg" : "webm"));
       fd.append("lang", S.lang || "");
       try {
-        const r = await api("/api/stt", { method: "POST", body: fd });
+        // Sarvam gets ~8 s; after that (or on any error) this visit goes back to the browser mic
+        const ctl = window.AbortController ? new AbortController() : null;
+        const slow = setTimeout(() => ctl && ctl.abort(), 8000);
+        let r;
+        try { r = await api("/api/stt", { method: "POST", body: fd, signal: ctl ? ctl.signal : undefined }); }
+        finally { clearTimeout(slow); }
         setMic("idle");
         if (!r.transcript && S.loop) return quietTurn();
         deliver(r.transcript || "");
