@@ -581,7 +581,12 @@ def _clock_count(m: re.Match) -> str:
     return f"{h}.{ {15: '25', 30: '5', 45: '75'}[mm] }".replace(" ", "")
 
 
+# a sentence cut off right after "और / and / फिर" (the phone stopped at the pause): drop the dangling word
+_DANGLING = re.compile(r"[\s,]+(?:और|फिर|तथा|aur|or|phir|fir|and|then|आणि|आর|এবং|மற்றும்)[\s,।.]*$", re.I)
+
+
 def fix_stt(text: str) -> str:
+    text = _DANGLING.sub("", text) if len(text.split()) > 2 else text
     text = _CLOCK_COUNT.sub(_clock_count, text)
     if _UPI_ALONE.match(text):          # the whole answer to "cash or UPI?" was a near-miss of UPI
         return "UPI"

@@ -74,7 +74,9 @@ NOT_A_NAME = (dates.DATE_MARKERS | frozenset(dates.MONTH) | frozenset(dates.WEEK
               # "some / any / all": the app's own "कुछ सेव नहीं हुआ" heard back became a customer called कुछ
               | L._n(["कुछ", "kuch", "kuchh", "कोई", "koi", "सब", "sab", "sabhi", "सभी",
                       # "was / happened / went": verb endings, not people
-                      "हुआ", "हुई", "हुए", "hua", "hui", "hue", "गया", "गई", "गए", "gaya", "gayi", "था", "थी", "थे"]))
+                      "हुआ", "हुई", "हुए", "hua", "hui", "hue", "गया", "गई", "गए", "gaya", "gayi", "था", "थी", "थे",
+                      # "came": "आज रमेश आया था 50" had made a customer called "रमेश आया"
+                      "आया", "आई", "आए", "आये", "aaya", "aya", "aayi", "aaye", "aye", "आला", "आली", "এসেছিল", "வந்தார்"]))
 
 
 def _promise_words(s: set) -> bool:
@@ -179,6 +181,9 @@ def _match_known(toks: list[str], customers: list[dict], used: set[int]):
                 continue
             window = toks[i:i + size]
             if all(w in L.STOPWORDS for w in window) or any(w.isdigit() for w in window):
+                continue
+            # a word that is never a name ("आया", "था", "उधार") never joins a name: "रमेश आया" is Ramesh
+            if size > 1 and any(w in NOT_A_NAME for w in window):
                 continue
             # try the window as spoken and with a case ending removed; the better match wins
             variants = {phonetic_key(" ".join(window)),
