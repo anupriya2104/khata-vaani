@@ -1,0 +1,176 @@
+/* Dark mode: made from style.css + ui.css by tools/gen_dark.py, then the colours below.
+   On when <html data-theme="dark"> (Settings -> Dark mode, or the phone's own dark setting). */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #15110e; --paper-2: #211a15; --card: #241c17; --line: #3a2e27;
+  --rule: rgba(255, 240, 220, .04); --margin: rgba(240, 120, 90, .25);
+  --ink: #f2e8db; --ink-2: #cbbba8; --muted: #9f9282;
+  --binding: #8e2a18; --binding-2: #a8341f; --sindoor: #e5583c; --haldi: #f0a81c; --haldi-soft: #4a3610;
+  --green: #3fb27a; --green-soft: #173626; --red-soft: #3e1d16;
+  --shadow: 0 1px 0 rgba(0,0,0,.4), 0 8px 24px -12px rgba(0,0,0,.8);
+}
+html[data-theme="dark"] body { background: var(--paper); color: var(--ink); }
+html[data-theme="dark"] input, html[data-theme="dark"] select, html[data-theme="dark"] textarea {
+  background-color: #1b1511; color: var(--ink); border-color: #4a3b32; }
+html[data-theme="dark"] input::placeholder, html[data-theme="dark"] textarea::placeholder { color: #8d7f70; }
+html[data-theme="dark"] dialog { background-color: var(--paper-2); color: var(--ink); }
+html[data-theme="dark"] .muted, html[data-theme="dark"] small { color: var(--muted); }
+html[data-theme="dark"] .tab-btn { border-color: var(--line); }
+html[data-theme="dark"] .msg.user { background-color: var(--paper-2); }
+html[data-theme="dark"] .msg.bot { border-color: var(--line); }
+html[data-theme="dark"] .receipt { border-color: var(--line); }
+html[data-theme="dark"] .receipt header { border-bottom-color: var(--line); }
+html[data-theme="dark"] .pill.sale { background-color: var(--paper-2); }
+html[data-theme="dark"] .pill.unknown { color: var(--ink-2); }
+html[data-theme="dark"] .tag-new { color: var(--ink-2); }
+html[data-theme="dark"] .conf { background-color: var(--paper-2); }
+html[data-theme="dark"] .actions button, html[data-theme="dark"] .primary, html[data-theme="dark"] .ghost { background-color: var(--card); border-color: var(--line); }
+html[data-theme="dark"] .inline-input input { border-color: var(--line); }
+html[data-theme="dark"] .row { border-color: var(--line); }
+html[data-theme="dark"] .remind-card .msgprev { background-color: var(--paper-2); }
+html[data-theme="dark"] .ledger .reversal { background-color: var(--paper-2); }
+html[data-theme="dark"] .chip { background-color: var(--card); border-color: var(--line); }
+html[data-theme="dark"] .type-form { background-color: var(--card); border-color: var(--line); }
+html[data-theme="dark"] .sheet-close button { background-color: var(--paper-2); }
+html[data-theme="dark"] .mform input, html[data-theme="dark"] .mform select { background-color: var(--card); border-color: var(--line); }
+html[data-theme="dark"] .seg label { background-color: var(--card); border-color: var(--line); }
+html[data-theme="dark"] .toggle { border-bottom-color: var(--line); }
+html[data-theme="dark"] .lang-btn { border-color: var(--line); }
+html[data-theme="dark"] .lang-card { border-color: var(--line); }
+html[data-theme="dark"] .lang-card.selected { background-color: var(--paper-2); }
+html[data-theme="dark"] .lang-card .tag { color: var(--ink-2); }
+html[data-theme="dark"] .profile-card img { background-color: var(--card); }
+html[data-theme="dark"] .bill-lines td { border-bottom-color: var(--line); }
+html[data-theme="dark"] .cust-pick select { background-color: var(--card); border-color: var(--line); }
+html[data-theme="dark"] .pill.bill { color: var(--ink-2); }
+html[data-theme="dark"] .pill.stock { background-color: var(--paper-2); color: var(--ink-2); }
+html[data-theme="dark"] .search { background-color: var(--card); border-color: var(--line); }
+html[data-theme="dark"] .stockbox { border-color: var(--line); }
+html[data-theme="dark"] .moves div { border-bottom-color: var(--line); }
+html[data-theme="dark"] .msg.receipt-msg { background-color: var(--card); }
+html[data-theme="dark"] .guard { background-color: var(--paper-2); color: var(--ink-2); }
+html[data-theme="dark"] .vtag { background-color: var(--paper-2); color: var(--ink-2); }
+html[data-theme="dark"] .vtag.due_today { color: var(--ink-2); }
+html[data-theme="dark"] .vtag.missed { background-color: var(--paper-2); color: var(--ink-2); }
+html[data-theme="dark"] .pill.vaada { background-color: var(--paper-2); color: var(--ink-2); }
+html[data-theme="dark"] .vaada-box { background-color: var(--paper-2); }
+html[data-theme="dark"] .vrec { color: var(--ink-2); }
+html[data-theme="dark"] .vpast { background-color: var(--paper-2); }
+html[data-theme="dark"] .vpast.kept { background-color: var(--paper-2); color: var(--ink-2); }
+html[data-theme="dark"] .vpast.missed { background-color: var(--paper-2); color: var(--ink-2); }
+html[data-theme="dark"] .avatar-btn { color: var(--ink); border-color: var(--line); }
+html[data-theme="dark"] .me-avatar { color: var(--ink); }
+html[data-theme="dark"] .me-qr { background-color: var(--card); }
+html[data-theme="dark"] .mline { border-bottom-color: var(--line); }
+html[data-theme="dark"] .mnum { background-color: var(--paper-2); }
+html[data-theme="dark"] .mname .mguard { color: var(--ink-2); }
+html[data-theme="dark"] .mamt.got, html[data-theme="dark"] .mtotal .got { color: var(--ink-2); }
+html[data-theme="dark"] .mname .mq { color: var(--ink-2); }
+html[data-theme="dark"] .hisaab-box { background-color: var(--card); border-color: var(--line); }
+html[data-theme="dark"] .day-card .dc-row { border-bottom-color: var(--line); }
+html[data-theme="dark"] .pin-logo { color: var(--ink); }
+html[data-theme="dark"] .pin-dots i { border-color: var(--line); }
+html[data-theme="dark"] .answer-table td { border-top-color: var(--line); }
+html[data-theme="dark"] .st-out { color: var(--ink-2); }
+html[data-theme="dark"] .st-table tr.st-out td { background-color: var(--paper-2); }
+html[data-theme="dark"] .st-table tr.st-out .st-left { color: var(--ink-2); }
+html[data-theme="dark"] .st-table tr.st-low td { background-color: var(--paper-2); }
+html[data-theme="dark"] .shut-open { color: var(--ink); }
+html[data-theme="dark"] .link-box { background-color: var(--card); border-color: var(--line); }
+html[data-theme="dark"] .wake-banner { background-color: var(--paper-2); color: var(--ink); border-color: var(--line); }
+html[data-theme="dark"] .wake-banner b { color: var(--ink); }
+html[data-theme="dark"] .tag-limit { background-color: var(--paper-2); color: var(--ink-2); }
+html[data-theme="dark"] .tag-age.age7 { background-color: var(--paper-2); }
+html[data-theme="dark"] .tag-age.age15 { background-color: var(--paper-2); color: var(--ink-2); }
+html[data-theme="dark"] .tag-age.age30 { background-color: var(--paper-2); color: var(--ink-2); }
+html[data-theme="dark"] .limit-row { border-color: var(--line); }
+html[data-theme="dark"] .guard.limit { background-color: var(--paper-2); color: var(--ink-2); }
+html[data-theme="dark"] .damage-box { background-color: var(--paper-2); border-color: var(--line); }
+html[data-theme="dark"] .buy-qty input { border-color: var(--line); }
+html[data-theme="dark"] .buy-qty button { border-color: var(--line); }
+html[data-theme="dark"] .buy-add input { border-color: var(--line); }
+html[data-theme="dark"] .tag.due { color: var(--ink-2); }
+html[data-theme="dark"] .sup-rec input, html[data-theme="dark"] .sup-editf input, html[data-theme="dark"] .sup-form input { border-color: var(--line); }
+html[data-theme="dark"] .sup-hist li { border-top-color: var(--line); }
+html[data-theme="dark"] .bottom-nav { background-color: var(--card); border-top-color: var(--line); }
+html[data-theme="dark"] .remind-link { border-color: var(--line); }
+html[data-theme="dark"] .heard-q { background-color: var(--paper-2); border-color: var(--line); }
+html[data-theme="dark"] textarea.msg-edit { border-color: var(--line); }
+html[data-theme="dark"] textarea.msg-edit:focus { background-color: var(--card); }
+html[data-theme="dark"] .summary { background-color: var(--card); border-color: var(--line); }
+html[data-theme="dark"] .sales-strip { background-color: var(--card); border-color: var(--line); }
+html[data-theme="dark"] .today { border-top-color: var(--line); }
+html[data-theme="dark"] .ghost { background-color: var(--card); border-color: var(--line); }
+html[data-theme="dark"] .section-head .ghost, html[data-theme="dark"] .head-btns .ghost { background-color: var(--card); border-color: var(--line); }
+html[data-theme="dark"] #custSheet .sheet-close button { background-color: var(--card); }
+html[data-theme="dark"] .cp-msg { background-color: var(--card); }
+html[data-theme="dark"] .cp-msg .msgprev { background-color: var(--paper-2); }
+html[data-theme="dark"] #custBody .vaada-box, html[data-theme="dark"] #custBody .limit-row, html[data-theme="dark"] #custBody .hisaab-box { background-color: var(--card); }
+html[data-theme="dark"] .vform input { background-color: var(--card); border-color: var(--line); }
+html[data-theme="dark"] .h-main { border-color: var(--line); }
+html[data-theme="dark"] .buy-box { background-color: var(--card); border-color: var(--line); }
+html[data-theme="dark"] .buy-box .buy-send select { background-color: var(--card); border-color: var(--line); }
+html[data-theme="dark"] .buy-list .row.buy-row { border-bottom-color: var(--line); }
+html[data-theme="dark"] .buy-qty button { background-color: var(--card); border-color: var(--line); }
+html[data-theme="dark"] .buy-add { border-top-color: var(--line); }
+html[data-theme="dark"] .buy-add input { background-color: var(--card); border-color: var(--line); }
+html[data-theme="dark"] .buy-add .ghost { border-color: var(--line); }
+html[data-theme="dark"] .sup-total { background-color: var(--card); border-color: var(--line); }
+html[data-theme="dark"] .sup-detail { background-color: var(--card); border-top-color: var(--line); }
+html[data-theme="dark"] .sup-rec input, html[data-theme="dark"] .sup-editf input { background-color: var(--card); border-color: var(--line); }
+html[data-theme="dark"] .sup-rec .ghost { border-color: var(--line); }
+html[data-theme="dark"] .sup-hist li { border-top-color: var(--line); }
+html[data-theme="dark"] .sup-row:has(+ .sup-detail:not([hidden])), html[data-theme="dark"] .sup-detail { background-color: var(--card); }
+html[data-theme="dark"] .galla-card { background-color: var(--card); border-color: var(--line); }
+html[data-theme="dark"] .galla-card header { border-bottom-color: var(--line); }
+html[data-theme="dark"] .galla-card .actions button { background-color: var(--card); border-color: var(--line); }
+html[data-theme="dark"] #entryList { background-color: var(--card); border-color: var(--line); }
+html[data-theme="dark"] #entryList > .row { border-bottom-color: var(--line); }
+html[data-theme="dark"] .cp-bar { border-top-color: var(--line); }
+html[data-theme="dark"] .ask-sheet input { background-color: var(--card); }
+html[data-theme="dark"] .set-page { background-color: var(--paper-2); }
+html[data-theme="dark"] .set-group { background-color: var(--card); }
+html[data-theme="dark"] .set-row + .set-row { border-top-color: var(--line); }
+html[data-theme="dark"] .set-row select { background-color: var(--card); border-color: var(--line); }
+html[data-theme="dark"] input.sw::after { background-color: var(--card); }
+html[data-theme="dark"] .set-dev .set-row { background-color: var(--card); }
+html[data-theme="dark"] .app { background-color: var(--paper-2); }
+html[data-theme="dark"] #custList, html[data-theme="dark"] #supList, html[data-theme="dark"] #tab-stock .list:not(.buy-list) { background-color: var(--card); }
+html[data-theme="dark"] #custList > .row, html[data-theme="dark"] #supList > .row, html[data-theme="dark"] #tab-stock .list:not(.buy-list) > .row { border-bottom-color: var(--line); }
+html[data-theme="dark"] #custList > .row:active, html[data-theme="dark"] #supList > .row:active { background-color: var(--paper-2); }
+html[data-theme="dark"] .av { background-color: var(--paper-2); }
+html[data-theme="dark"] .av-sup { background-color: var(--paper-2); color: var(--ink-2); }
+html[data-theme="dark"] .sup-detail:not([hidden]) { background-color: var(--card); border-bottom-color: var(--line); }
+html[data-theme="dark"] .sup-row:has(+ .sup-detail:not([hidden])) { background-color: var(--card); }
+html[data-theme="dark"] .chip { background-color: var(--card); border-color: var(--line); }
+html[data-theme="dark"] .chip:active { background-color: var(--paper-2); }
+html[data-theme="dark"] .dock .mic, html[data-theme="dark"] body:not([data-tab="talk"]) .mic, html[data-theme="dark"] body.scrolling:not([data-tab="talk"]) .mic:not(.listening):not(.looping) { border-color: var(--line); }
+html[data-theme="dark"] .dock .mic.listening { border-color: var(--line); }
+html[data-theme="dark"] .set-dev #resetDemo { background-color: var(--card); }
+html[data-theme="dark"] .tip-card { background-color: var(--card); }
+html[data-theme="dark"] .tip-card .tip-ic { background-color: var(--paper-2); }
+html[data-theme="dark"] .tip-card p { color: var(--ink); }
+html[data-theme="dark"] .set-shop-av { color: var(--ink); }
+html[data-theme="dark"] .link-btn { color: var(--ink); }
+html[data-theme="dark"] .pur-head { color: var(--ink-2); }
+html[data-theme="dark"] .pur-line { background-color: var(--card); border-color: var(--line); }
+html[data-theme="dark"] .pur-total { border-top-color: var(--line); }
+html[data-theme="dark"] .pur-total b { color: var(--ink); }
+html[data-theme="dark"] .stock-value { background-color: var(--card); border-color: var(--line); }
+html[data-theme="dark"] .stock-value span { color: var(--ink-2); }
+html[data-theme="dark"] .stock-value b { color: var(--ink); }
+html[data-theme="dark"] .ui-lang button.on { background-color: var(--card); }
+html[data-theme="dark"] .steps li span { background-color: var(--paper-2); }
+html[data-theme="dark"] .field input { background-color: var(--card); }
+html[data-theme="dark"] .field input[aria-invalid="true"] { background-color: var(--card); }
+html[data-theme="dark"] .prefix { background-color: var(--paper-2); }
+html[data-theme="dark"] .lang-card { background-color: var(--card); }
+html[data-theme="dark"] .lang-card[aria-checked="true"] { background-color: var(--paper-2); }
+html[data-theme="dark"] .upi-box { background-color: var(--card); }
+html[data-theme="dark"] .qr-preview { background-color: var(--card); }
+html[data-theme="dark"] .gst-choice .check { border-color: var(--line); }
+html[data-theme="dark"] .gst-choice .check:has(input:checked) { background-color: var(--paper-2); }
+html[data-theme="dark"] .actions .yes, html[data-theme="dark"] .primary { background-color: var(--green); color: #fff; border-color: var(--green); }
+html[data-theme="dark"] button.primary.unusual { background-color: var(--sindoor); }
+html[data-theme="dark"] .wa { background-color: #1f8f50; color: #fff; }
+html[data-theme="dark"] .plus { background-color: #173626; color: #7fe0a8; }

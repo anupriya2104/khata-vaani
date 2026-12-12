@@ -707,9 +707,13 @@
   const WAKE_SLEEP_MS = 120000, ANSWER_WINDOW = 1;
   // an answer is: yes/no/change words; or, when the card offers choices ("Anup या Anu?"), a short reply such as
   // just the name or "दूसरा"; or a short amount ("50", "साठ रुपये") — long sentences still need "खाता वाणी"
+  // a correction or a name said in a sentence: "It is Anu's account", "The name should be Anup", "naam Anup hai",
+  // "nahi yaar 60 tha", "Ramesh nahi Anup": the question is being answered, in the shopkeeper's own words
+  const FIX_RE = /(?:^|[\s,.!?])(?:name|naam|amount|rakam|should|instead|not|wrong|galat|account|khat[ae]|khaate|change|badl\w*|it'?s|it\s+is|nahi|nahin|actually|sorry|नाम|रकम|खात[ाे]|गलत|ग़लत|बदल\S*|नहीं|नही|नाव|নাম|ভুল|பெயர்|தப்பு)(?=$|[\s,.!?।])/i;
   function isAnswer(text) {
     if (ANSWER_RE.test(text)) return true;
     const words = text.trim().split(/\s+/).length;
+    if (words <= 8 && (namesCustomer(text) || (FIX_RE.test(text) && (/\p{Nd}/u.test(text) || words <= 6)))) return true;
     if (words <= 3 && $("#card").querySelector('.option-btn, [data-say="1"]')) return true;   // a choice card is open
     // a short amount: "28", "২৮", "௨௮", "अट्ठाईस रुपये", "২৮ টাকা" (any script's digits, or a rupee word)
     return words <= 3 && (/\p{Nd}/u.test(text) || AMOUNT_WORD_RE.test(text));
@@ -2552,6 +2556,18 @@
       $("#profileSheet").close(); toast(t("profile_saved")); refreshAll();
     } catch (e) { $("#profileErr").textContent = e.message; }
   });
+  // light / dark: saved on this phone; "auto" follows the phone's own setting
+  function applyTheme() {
+    const t = store.get("kv_theme", "light");
+    const dark = t === "dark" || (t === "auto" && window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.content = dark ? "#2a120c" : "#7a1f12";
+  }
+  $("#themeSel").value = store.get("kv_theme", "light");
+  $("#themeSel").addEventListener("change", (ev) => { store.set("kv_theme", ev.target.value); applyTheme(); });
+  if (window.matchMedia) matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", applyTheme);
+  applyTheme();
   $("#sarvamMic").checked = store.get("kv_sarvam_mic", false);
   $("#sarvamMic").addEventListener("change", (ev) => { store.set("kv_sarvam_mic", ev.target.checked); renderEngine(); });
   $("#logoutBtn").addEventListener("click", async () => {

@@ -18,7 +18,7 @@ from . import lexicon as L
 from .nlu import Parsed, _only_command_words, parse
 from .numbers import parse_numbers, valid_phone
 from .replies import FALLBACK, SCREEN_ONLY, TYPE_WORD, Money, describe_entry, item_part, join, money, qty_text, render
-from .textnorm import normalize, phonetic_key
+from .textnorm import has_devanagari, normalize, phonetic_key
 from difflib import SequenceMatcher
 
 LOW_CONFIDENCE = 0.7
@@ -234,6 +234,36 @@ def _strip_case_end(w: str) -> str:
     return w
 
 
+# words that make "Ramesh chai stall" a nickname and not a surname ("Ramesh Kumar Sharma" is a full name)
+PLACE_TRADE = L._n([
+    "gali", "galli", "chowk", "chauk", "mandir", "masjid", "gurudwara", "church", "market", "bazar", "bazaar", "stall",
+    "dukan", "dukaan", "shop", "store", "tailor", "darzi", "doodh", "dudh", "chai", "tea", "sabzi", "sabji", "kirana",
+    "dhobi", "nai", "barber", "driver", "auto", "rickshaw", "teacher", "master", "doctor", "nagar", "colony", "road",
+    "side", "ghar", "house", "school", "station", "petrol", "pump", "corner", "temple", "bus", "stand", "near", "paas",
+    "samne", "saamne", "opposite", "wali", "wala", "wale", "ke", "ki", "ka", "upar", "niche", "neeche", "building",
+    "flat", "block", "sector", "gaon", "village", "mohalla", "basti", "chawl", "society", "apartment", "naka", "phatak",
+    "गली", "चौक", "मंदिर", "मस्जिद", "मार्केट", "बाजार", "बाज़ार", "स्टॉल", "दुकान", "शॉप", "टेलर", "दर्जी", "दूध", "चाय",
+    "सब्जी", "सब्ज़ी", "किराना", "धोबी", "नाई", "ड्राइवर", "ऑटो", "मास्टर", "टीचर", "डॉक्टर", "नगर", "कॉलोनी", "रोड",
+    "साइड", "घर", "स्कूल", "स्टेशन", "पंप", "कॉर्नर", "पास", "सामने", "के", "की", "का", "ऊपर", "नीचे", "गांव", "गाँव",
+    "मोहल्ला", "बस्ती", "सोसाइटी", "नाका", "फाटक", "वाला", "वाली", "वाले",
+])
+
+
+def _surname_words(land: list[str], customers: list[dict]) -> bool:
+    """'kumar sharma' after 'Ramesh' is the rest of a full name; 'chai stall' or a known nickname is not."""
+    if not land or len(land) > 2:
+        return False
+    nick_words = set()
+    for c in customers:
+        if c.get("nickname"):
+            nick_words |= set(normalize(c["nickname"]).split())
+    for w in land:
+        if (w in PLACE_TRADE or w in WALA or w in nick_words or w in L.STOPWORDS or w in L.ITEMS or len(w) < 2
+                or any(ch.isdigit() for ch in w) or not (w.isascii() or has_devanagari(w))):
+            return False
+    return True
+
+
 def _name_with_landmark(p: Parsed, text: str, customers: list[dict]):
     """'Kavya mandir gali ko 300' -> ('new', 'Kavya', 'mandir gali') when no Kavya exists,
     ('ok', customer) when the landmark matches one, ('same', [Kavyas], 'Kavya', 'mandir gali') when Kavya exists
@@ -254,6 +284,15 @@ def _name_with_landmark(p: Parsed, text: str, customers: list[dict]):
     landmark = " ".join(land)[:30]
     same = [c for c in customers if _same_name(c["name"].split(" ")[0], name)]
     display = name.title() if name.isascii() else name
+    if _surname_words(land, customers):
+        # a full name ("Ramesh Kumar Sharma", "सुरेश यादव"): the whole of it is the name, there is no landmark
+        full = " ".join([name] + land)
+        full_d = full.title() if full.isascii() else full
+        fk = phonetic_key(full)
+        for c in customers:
+            if phonetic_key(c["name"]) == fk or (c.get("nickname") and phonetic_key(f"{c['name']} {c['nickname']}") == fk):
+                return ("ok", c)
+        return ("same", same, full_d, None) if same else ("new", full_d, None)
     if not same:
         # the words after the name may themselves be a known customer's nickname ("Kavya mandir gali" while
         # "Anu (mandir gali)" exists): the spoken first name decides, so this is a new customer
@@ -330,7 +369,7 @@ def _advance(sess: Session, lang: str, parsed: Parsed | None = None, prefix: dic
         opts_s = "; ".join(f"{i + 1}. {c['label']}, {money(c['balance'], lang, True)}" for i, c in enumerate(sess.candidates))
         if sess.new_hint:
             h = sess.new_hint
-            new = f"{h['name']} ({h['nickname']})"
+            new = f"{h['name']} ({h['nickname']})" if h.get("nickname") else h["name"]
             r = render("same_or_new", lang, name=h["name"], options=opts, new=new)
             r["speak"] = render("same_or_new", lang, name=h["name"], options=opts_s, new=new)["speak"]
             return out(r)
@@ -811,10 +850,40 @@ def _correct(sess: Session, p: Parsed, customers: list[dict]) -> str | None:
     return None
 
 
+_NEG = L.NEGATION_WORDS | L._n(["no", "nahi", "nahin", "नहीं", "नही", "na"])
+
+
+def _negation_focus(text: str, customers: list[dict]) -> Parsed | None:
+    """'nahi Ramesh nahi Anup', 'udhaar nahi jama', '50 nahi 60': the part after the last 'nahi' is the fix.
+    English 'paid not credit', 'it's Anup not Ramesh': the part before the 'not' is the fix."""
+    toks = normalize(text).split()
+    idx = [i for i, t in enumerate(toks) if t in _NEG]
+    if not idx:
+        return None
+    last = idx[-1]
+    before = [t for t in toks[:last] if t not in _NEG]
+    after = toks[last + 1:]
+    eng = all(t.isascii() for t in toks) and "not" in toks[last:last + 1] and before and after
+    for part in ([before, after] if eng else [after, before]):
+        if not part:
+            continue
+        q = parse(" ".join(part), customers)
+        if q.has_fields() and (q.customer_candidates or q.amount is not None or q.type_explicit):
+            return q
+    return None
+
+
 def _on_confirm(sess, p, text, lang, customers):
     if p.intent in ("promise", "promise_query", "promise_cancel"):
         return _resp(sess, join(render("pending_first", lang), _readback(sess, lang)), parsed=p)
     pend = sess.pending
+    if p.intent == "undo" and p.amount is None and not p.customer_candidates:
+        _clear(sess)                                   # "that was wrong, delete it": the entry being read back
+        return _resp(sess, render("cancelled", lang), parsed=p)
+    if set(normalize(text).split()) & _NEG and len(normalize(text).split()) >= 3:
+        q = _negation_focus(text, customers)
+        if q is not None:
+            p = q
     if p.change_field == "amount" and p.amount is None:
         # "रकम बदलो": ask for the new amount
         pend["amount"], pend["guard"], pend["warned_amount"] = None, None, None
@@ -1179,9 +1248,59 @@ def _stock_hook(e: dict, transcript: str | None, lang: str) -> dict | None:
 
 
 # ----------------------------------------------------------------- idle: does this belong at the counter?
+BILL_START = L._n(["banao", "bana", "banado", "banaao", "banaiye", "banaye", "banana", "bnao", "bna", "shuru", "suru",
+                    "start", "make", "create", "new", "naya", "nayi", "open", "kholo", "khol", "chalu", "karo", "kar",
+                    "बनाओ", "बना", "बनाइए", "बनाना", "शुरू", "नया", "नई", "खोलो", "चालू", "करो", "बनवा", "बनवाओ",
+                    "सुरू", "बनवा", "কর", "বানাও", "শুরু"])
+
+
+def _bill_start(sess: Session, p: Parsed, text: str, lang: str, customers: list[dict]) -> dict | None:
+    """'Ramesh ke naam pe bill banao', 'make a bill for Ramesh', 'naya bill': open an empty bill, with the
+    customer already on it when one was named (their udhaar goes on their account at the end)."""
+    toks = normalize(text).split()
+    s = set(toks)
+    if not s & billing.BILL_WORDS or p.amount is not None or any(ch.isdigit() for ch in text):
+        return None
+    if s & (L.QUERY_WORDS | L.TOTAL_WORDS | L._n(["dikhao", "dikha", "show", "list", "दिखाओ", "कितने", "kitne", "kaun",
+                                                   "रद्द", "radd", "cancel", "band", "बंद", "hatao", "हटाओ"])):
+        return None                                   # "bill dikhao", "aaj ke bill", "bill radd": not a new bill
+    known_words = billing.BILL_WORDS | BILL_START | L.STOPWORDS | L.PARTICLES | L._n(
+        ["naam", "नाम", "name", "liye", "लिए", "for", "a", "the", "please", "pe", "par", "पे", "पर"])
+    rest = [t for t in toks if t not in known_words]
+    name_toks = set(normalize(p.customer or "").split())
+    if p.customer and name_toks <= billing.BILL_WORDS:
+        p.customer, name_toks = None, set()           # "new bill": no customer called "Bill"
+    if p.customer and p.new_name and 1 <= len(rest) <= 3 and set(rest) >= name_toks:
+        idx = [toks.index(t) for t in rest]
+        if idx == list(range(idx[0], idx[0] + len(idx))):
+            from .nlu import _pretty
+            p.customer = _pretty(" ".join(rest))      # "Suresh Yadav ka bill banao": the whole name
+            name_toks = set(rest)
+    if set(rest) - name_toks:
+        return None                                   # other words: items, a question ... the usual path decides
+    if not (s & BILL_START or p.customer):
+        return None
+    sess.fails = 0
+    sess.bill = {"lines": [], "choices": [], "pay": None, "transcripts": []}
+    sess.state = "bill"
+    if p.customer:
+        kind_c, val = _resolve(p, customers)
+        if kind_c == "ok":
+            sess.bill["pay"] = {"customer_id": val["id"], "customer_label": val["label"], "paid": None, "method": None}
+            return _resp(sess, _r("bill_start_cust", lang, name=val["label"]), parsed=p)
+        if kind_c == "new" and p.new_name:
+            sess.bill["pay"] = {"customer_id": None, "customer_label": p.customer, "new_name": p.customer,
+                                "paid": None, "method": None}
+            return _resp(sess, _r("bill_start_cust", lang, name=p.customer), parsed=p)
+    return _resp(sess, _r("bill_start", lang), parsed=p)
+
+
 def _shop_idle(sess: Session, p: Parsed, text: str, lang: str, customers: list[dict]) -> dict | None:
     if p.intent in ("undo", "fix", "remind", "settle"):
         return None
+    started = _bill_start(sess, p, text, lang, customers)
+    if started:
+        return started
     products = ledger.list_products()
     known = bool(p.customer) and not p.new_name
     if p.customer and p.new_name:

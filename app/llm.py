@@ -116,7 +116,8 @@ def enhance(p: Parsed, customers: list[dict]) -> Parsed:
     needs = (p.intent == "unknown" and len(p.text.strip()) > 3) or (p.intent == "entry" and p.confidence < 0.8)
     if not needs:
         return p
-    j = llm_extract(p.text)
+    # a live shop cannot wait: 5 s at most, then the rules' answer stands (LLM_TIMEOUT to change it)
+    j = llm_extract(p.text, timeout=float(os.environ.get("LLM_TIMEOUT", "5")))
     if not j:
         return p
     p.source = "hybrid"

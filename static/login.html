@@ -9,6 +9,13 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;700;800&family=Noto+Sans+Tamil:wght@400;600&family=Noto+Sans+Bengali:wght@400;600&family=Tiro+Devanagari+Hindi&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/login.css?v=__V__">
+  <link rel="stylesheet" href="/static/dark.css?v=__V__">
+  <script>
+    // light / dark before the first paint (no white flash): Settings → Theme; "auto" follows the phone
+    (function () { try { var t = JSON.parse(localStorage.getItem("kv_theme") || '"light"');
+      var d = t === "dark" || (t === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+      document.documentElement.dataset.theme = d ? "dark" : "light"; } catch (e) {} })();
+  </script>
   <!-- the login page is what an installer (Chrome, PWABuilder) sees first: it must offer the app too -->
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/static/icons/apple-touch-180.png">
