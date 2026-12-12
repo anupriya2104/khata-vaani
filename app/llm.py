@@ -46,7 +46,8 @@ def config() -> dict:
     return {
         "base": os.environ.get("LLM_BASE_URL", "https://api.sarvam.ai/v1").rstrip("/"),
         "key": os.environ.get("LLM_API_KEY", "").strip(),
-        "model": os.environ.get("LLM_MODEL", "sarvam-105b").strip(),
+        # the conversations model answers without a reasoning pass: fast enough to use while the shopkeeper waits
+        "model": os.environ.get("LLM_MODEL", "sarvam-105b-conversations").strip(),
     }
 
 
@@ -154,3 +155,51 @@ def enhance(p: Parsed, customers: list[dict]) -> Parsed:
     if p.intent == "unknown" and p.amount is not None:
         p.intent = "entry"
     return p
+
+
+# ---------------------------------------------------------------- a whole sentence with several things in it
+ACTIONS_PROMPT = """You read ONE spoken sentence from an Indian kirana shopkeeper and list EVERY ledger action in it,
+in the order said. Hindi, English, Marathi, Bengali, Tamil or a mix, in any script.
+Reply with ONLY this JSON: {"actions":[{"kind":"...","customer":"...","amount":0,"when":null}]}
+kind is one of:
+- credit_received: the customer paid / gave money back ("X ne 50 diye", "jama", "paid", "dile", "dilo", "kuduthaar")
+- credit_given: the customer took goods or money on udhaar / credit ("X ko 50 udhaar", "100 liye", "took", "ghetle")
+- promise: the customer WILL pay later ("baaki 300 agle hafte dega", "will pay 200 on Monday"); "when" = the time
+  words exactly as spoken ("agle hafte", "15 tareekh", "do mahine baad")
+customer: the person's name exactly as spoken (without ji / bhai / didi). When a part has no name it is the same
+person as the part before it. amount: rupees as a number, exactly as spoken. Never invent a name or an amount.
+If the sentence is not about money with customers, reply {"actions":[]}."""
+
+ACTIONS_SHOTS = [
+    ("रमेश ने 50 दिए और 100 लिए", {"actions": [{"kind": "credit_received", "customer": "रमेश", "amount": 50, "when": None},
+                                                {"kind": "credit_given", "customer": "रमेश", "amount": 100, "when": None}]}),
+    ("Sita paid 200, the rest 300 she will give next week", {"actions": [
+        {"kind": "credit_received", "customer": "Sita", "amount": 200, "when": None},
+        {"kind": "promise", "customer": "Sita", "amount": 300, "when": "next week"}]}),
+]
+
+
+def read_actions(text: str, timeout: float = 4.0) -> list[dict] | None:
+    """Every action in a sentence the rules could not split, from the LLM. None on any error or timeout; the
+    caller checks every amount and name against what was actually said before using any of it."""
+    cfg = config()
+    if not cfg["key"]:
+        return None
+    messages = [{"role": "system", "content": ACTIONS_PROMPT}]
+    for u, a in ACTIONS_SHOTS:
+        messages += [{"role": "user", "content": u}, {"role": "assistant", "content": json.dumps(a, ensure_ascii=False)}]
+    messages.append({"role": "user", "content": text})
+    headers = {"Authorization": f"Bearer {cfg['key']}", "Content-Type": "application/json"}
+    if "sarvam.ai" in cfg["base"]:
+        headers["api-subscription-key"] = cfg["key"]
+    body = {"model": cfg["model"], "messages": messages, "temperature": 0, "max_tokens": 400,
+            "response_format": {"type": "json_object"}}
+    try:
+        with httpx.Client(timeout=timeout) as client:
+            r = client.post(f"{cfg['base']}/chat/completions", headers=headers, json=body)
+            r.raise_for_status()
+            j = _extract_json(r.json()["choices"][0]["message"]["content"])
+    except Exception:
+        return None
+    acts = (j or {}).get("actions")
+    return acts if isinstance(acts, list) else None

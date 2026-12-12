@@ -50,7 +50,7 @@ def transcribe(audio: bytes, filename: str, content_type: str, lang: str | None 
     data["language_code"] = LANG_CODES.get(lang or "", "unknown") if os.environ.get("SARVAM_FORCE_LANG") else "unknown"
     with httpx.Client(timeout=30) as client:
         r = client.post(f"{SARVAM_BASE}/speech-to-text", headers={"api-subscription-key": _key()},
-                        data=data, files={"file": (filename, audio, content_type or "audio/webm")})
+                        data=data, files={"file": (filename, audio, (content_type or "audio/webm").split(";")[0].strip())})
     if r.status_code >= 400:
         raise RuntimeError(f"Sarvam STT error {r.status_code}: {r.text[:300]}")
     j = r.json()

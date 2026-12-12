@@ -2054,7 +2054,10 @@ def _multi_start(sess: Session, parts: list[dict], text: str, lang: str, custome
     lines = []
     for part in parts:
         q = part["parsed"]
-        ln = {"text": part["text"], "amount": q.amount, "type": q.type if q.type in ("credit_given", "credit_received") else None,
+        promise = part.get("promise_due")
+        ln = {"text": part["text"], "amount": q.amount,
+              "type": "promise" if promise else (q.type if q.type in ("credit_given", "credit_received") else None),
+              "due": promise.isoformat() if promise else None,
               "item": q.item, "quantity": q.quantity, "unit": q.unit, "customer_id": None, "label": None,
               "name": None, "new_name": None, "cands": None, "guard": None, "spoken": nlu_pretty(q.customer)}
         kind, val = _resolve(q, customers)
@@ -2072,8 +2075,10 @@ def _multi_start(sess: Session, parts: list[dict], text: str, lang: str, custome
 def _multi_line_text(ln: dict, lang: str, spoken: bool) -> str:
     part = "speak" if spoken else "text"
     name = ln.get("label") or ln.get("new_name") or "?"
-    key = {"credit_given": "multi_given", "credit_received": "multi_received"}.get(ln.get("type"), "multi_untyped")
-    out = render(key, lang, name=name, amount=Money(ln["amount"]))[part]
+    key = {"credit_given": "multi_given", "credit_received": "multi_received",
+           "promise": "multi_promise"}.get(ln.get("type"), "multi_untyped")
+    out = render(key, lang, name=name, amount=Money(ln["amount"]),
+                 date=dates.show(ln["due"], lang) if ln.get("due") else "")[part]
     if ln.get("customer_id") is None and ln.get("new_name"):
         out += render("multi_new_tag", lang)[part]
     g = ln.get("guard")
@@ -2108,6 +2113,9 @@ def _multi_next(sess: Session, lang: str, p: Parsed | None, prefix: dict | None 
         return out(render("multi_ask_type", lang, names=names))
     extra: dict[int, float] = {}                       # two udhaar lines for one customer add up
     for ln in lines:
+        if ln["type"] == "promise":
+            ln["guard"] = ln["limit"] = None
+            continue
         ln["guard"] = guard.check(ln["type"], ln["amount"], ln.get("customer_id"))
         cid = ln.get("customer_id")
         ln["limit"] = limits.check(ln["type"], ln["amount"] + extra.get(cid, 0), cid) if cid else None
@@ -2220,9 +2228,22 @@ def _multi_fail(sess: Session, lang: str, p: Parsed) -> dict:
 def _multi_save(sess: Session, lang: str, p: Parsed) -> dict:
     m = sess.multi
     lines = m["lines"]
+    money_lines = [ln for ln in lines if ln["type"] != "promise"]
     saved = ledger.add_batch([{"type": ln["type"], "amount": ln["amount"], "customer_id": ln.get("customer_id"),
                                "new_name": ln.get("new_name"), "item": ln.get("item"), "quantity": ln.get("quantity"),
-                               "unit": ln.get("unit")} for ln in lines], language=lang, transcript=m["transcript"])
+                               "unit": ln.get("unit")} for ln in money_lines], language=lang, transcript=m["transcript"])
+    # a promise in the same sentence ("…बाकी 300 अगले हफ्ते देगा"): saved after the money, for the same person
+    by_name = {}
+    for ln, e in zip(money_lines, saved):
+        by_name[(ln.get("name") or ln.get("new_name") or "").lower()] = e["customer_id"]
+    promised = []
+    for ln in lines:
+        if ln["type"] != "promise":
+            continue
+        cid = ln.get("customer_id") or by_name.get((ln.get("name") or ln.get("new_name") or "").lower())
+        if cid:
+            pr = vaada.add(cid, ln["amount"], ln["due"], transcript=m["transcript"], language=lang)
+            promised.append(render("multi_promise_saved", lang, date=dates.show(pr["due_date"], lang), amount=Money(ln["amount"])))
     seen, bals = [], []
     for e in saved:
         if e["customer_id"] in seen:
@@ -2236,6 +2257,8 @@ def _multi_save(sess: Session, lang: str, p: Parsed) -> dict:
     sess.last_customer = {"id": saved[-1]["customer_id"], "at": time.time()}
     r = render("multi_saved", lang, n=n, bals=", ".join(b["text"] for b in bals))
     r["speak"] = render("multi_saved", lang, n=n, bals=", ".join(b["speak"] for b in bals))["speak"]
+    for pm in promised:
+        r = join(r, pm)
     return _resp(sess, r, {"type": "saved", "entry_ids": [e["id"] for e in saved]}, changed=True, parsed=p)
 # ================================================================= closing time: "dukaan band"
 def _day_close(sess: Session, p: Parsed, text: str, lang: str) -> dict:
@@ -2345,8 +2368,8 @@ def handle_parsed(sess: Session, p: Parsed, text: str, lang: str, customers: lis
     shop = _shop_idle(sess, p, text, lang, customers)
     if shop is not None:
         return shop
-    if p.intent in ("entry", "unknown"):
-        parts = multi.split(text, customers)
+    if p.intent in ("entry", "unknown", "promise"):
+        parts = multi.split(text, customers) or multi.split_llm(text, customers)   # rules first, then the LLM
         if parts:
             return _multi_start(sess, parts, text, lang, customers, p)
     return _idle(sess, p, text, lang, customers)
