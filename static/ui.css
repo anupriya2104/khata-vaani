@@ -482,3 +482,8 @@ body:not([data-tab="talk"]) .buy-add { padding-right: 0; }
 .close-actions { display: flex !important; flex-wrap: wrap; gap: 8px; }
 .close-actions > button { flex: 1 1 0; min-width: 0; white-space: normal; line-height: 1.2; font-size: 14px; padding: 10px 6px; }
 .close-actions .yes { flex-basis: 100%; padding: 14px; font-size: 17px; }
+
+/* offline notebook */
+.off-banner { margin: 8px 12px 0; padding: 10px 14px; border-radius: 14px; background: #3b2a22; color: #fff3dc;
+  font-size: 14px; line-height: 1.35; text-align: center; }
+.off-banner.syncing { background: #1f7a4d; }

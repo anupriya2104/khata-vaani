@@ -13,7 +13,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 
-from . import billing, closing, dates, galla, guard, hisaab, ledger, limits, llm, multi, poochho, reminders, supplier, upi_sms, vaada
+from . import navigate, billing, closing, dates, galla, guard, hisaab, ledger, limits, llm, multi, poochho, reminders, supplier, upi_sms, vaada
 from . import lexicon as L
 from .nlu import Parsed, _only_command_words, parse
 from .numbers import parse_numbers, valid_phone
@@ -2260,9 +2260,31 @@ def _on_offer_remind(sess: Session, p: Parsed, text: str, lang: str, customers: 
     return handle_parsed(sess, p, text, lang, customers)
 
 
+def _navigate(sess: Session, nav: tuple, p: Parsed, text: str, lang: str, customers: list[dict]) -> dict:
+    """"स्टॉक दिखाओ", "open suppliers", "Ramesh ka khata kholo", "what can you do"."""
+    kind, tab = nav
+    if kind == "help":
+        return _resp(sess, render("help_list", lang), parsed=p)
+    if kind == "customer":
+        if not p.customer:
+            return _resp(sess, render("nav_which", lang), {"type": "show_tab", "tab": "khata", "nav": True}, parsed=p)
+        k, val = _resolve(p, customers)
+        if k == "new":
+            return _resp(sess, render("not_found", lang, name=p.customer), parsed=p)
+        c = val if k == "ok" else val[0]
+        return _resp(sess, render("nav_customer", lang, name=c["label"]),
+                     {"type": "open_customer", "customer_id": c["id"]}, parsed=p)
+    if tab == "settings":
+        return _resp(sess, render("nav_settings", lang), {"type": "open_settings"}, parsed=p)
+    return _resp(sess, render("nav_tab_" + tab, lang), {"type": "show_tab", "tab": tab, "nav": True}, parsed=p)
+
+
 def handle_parsed(sess: Session, p: Parsed, text: str, lang: str, customers: list[dict]) -> dict:
     """Route an already-parsed sentence from idle (also used after an offer was answered by saying
     something new): a promise, the counter (bill / stock), several entries, or one entry."""
+    nav = navigate.understand(text)
+    if nav is not None:
+        return _navigate(sess, nav, p, text, lang, customers)
     out_sms = upi_sms.parse_out(text)
     if out_sms:
         # a pasted DEBIT SMS ("A/c debited by Rs. 2.00 via UPI ... Total Bal Rs. 29.11"): money that left, not a

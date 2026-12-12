@@ -75,7 +75,7 @@
             <div class="ki-cover"><svg viewBox="0 0 40 52" width="38" height="50" aria-hidden="true"><defs><linearGradient id="kim" x1="0" x2="1"><stop offset="0" stop-color="#ffe7a0"/><stop offset=".45" stop-color="#f6c453"/><stop offset="1" stop-color="#b9790c"/></linearGradient></defs><rect x="12" y="2" width="16" height="28" rx="8" fill="url(#kim)"/><rect x="11.4" y="20" width="17.2" height="3" rx="1.5" fill="#fff0bd"/><path d="M6 22 a14 14 0 0 0 28 0" fill="none" stroke="#e0a321" stroke-width="3"/><path d="M20 36 v10 M13 48 h14" stroke="#e0a321" stroke-width="3" stroke-linecap="round"/></svg></div>${penSvg}</div></div>
           <div class="ki-title" id="kiTitle"></div>
           <svg class="ki-line" viewBox="0 0 210 14"><path d="M4 9 C 60 2, 150 14, 206 5"/></svg>
-          <div class="ki-tag">बोलो, हिसाब लिखो</div></div>`;
+          <div class="ki-tag">Bolo, Hisaab Likho</div></div>`;
       document.body.appendChild(el);
       const stage = el.querySelector(".ki-stage");
       // once open, the book leans back and turns round slowly (3D), then stands up again as the name forms
@@ -88,7 +88,7 @@
       ], { duration: SETTLE - 750 + 300, delay: 750, easing: "ease-in-out", fill: "forwards" });
 
       // where each syllable ends: lay the title out invisibly and measure it
-      const SYL = ["खा", "ता", " ", "वा", "णी"];
+      const SYL = ["Kha", "ta", " ", "Vaa", "ni"];      // the name, in English letters, spelt as the brand
       const title = el.querySelector("#kiTitle");
       title.innerHTML = SYL.map((s) => `<span>${s === " " ? "&nbsp;" : s}</span>`).join("");
       const sRect = stage.getBoundingClientRect();
@@ -125,7 +125,7 @@
         flown[i] = fly(txt, "", AUDIO_AT + NOTES[i], { x: r.left - sRect.left + r.width / 2, y: r.top - sRect.top + r.height / 2 }, i, 4);
       });
       // other letters, numbers and ₹ burst out between the notes and fly away
-      ["क", "₹", "ग", "१", "म", "₹", "अ", "५", "ल", "०", "स", "₹"].forEach((txt, j) =>
+      ["K", "₹", "h", "1", "V", "₹", "a", "5", "n", "0", "i", "₹"].forEach((txt, j) =>
         fly(txt, "d", AUDIO_AT + 150 + j * 170, null, j + 5, 12));
       // the underline and the tag line
       setTimeout(() => {

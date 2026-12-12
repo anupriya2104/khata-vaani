@@ -15,4 +15,6 @@ if os.environ.get("TEST_DATABASE_URL"):
         raise SystemExit("TEST_DATABASE_URL is the same as DATABASE_URL: the tests would wipe your real shops. "
                          "Use a separate, empty database for tests.")
     os.environ["DATABASE_URL"] = os.environ["TEST_DATABASE_URL"]
+# the tests expect the one shared demo shop (id 1); per-visitor demo shops have their own test
+os.environ["DEMO_PER_VISITOR"] = "false"
 os.environ["DB_PATH"] = os.path.join(tempfile.mkdtemp(prefix="kv-tests-"), "test.db")
