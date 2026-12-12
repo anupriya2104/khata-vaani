@@ -471,6 +471,12 @@ STT_RULES = [
     # English "credit" said into the Hindi recogniser right after an amount: "250 ग्रेड", "251 कैरेट" (2+ digits, so
     # "2 कैरेट" can still be carrots)
     (re.compile(r"(\d{2,}[\d,]*)\s+(?:ऑन\s+)?(?:ग्रेड|कैरेट|क्रेडिड|केडिट|क्रेडिट्स)" + _E), r"\1 उधार"),
+    # "उधार" right after an amount, heard as a near word: उद्धार (salvation), आधार (Aadhaar), उतार, उदहार; Latin too.
+    # Only after a number, so "आधार कार्ड" elsewhere is left alone.
+    (re.compile(r"(\d[\d,]*)\s+(?:उद्धार|आधार|उतार|उदहार|उधड़|उदधार)" + _E), r"\1 उधार"),
+    (re.compile(r"(\d[\d,]*)\s+(?:uddhar|udhhar|uthar|uthaar|aadhar|adhar|aadhaar)\b", re.I), r"\1 udhaar"),
+    # "जमा" heard with a nasal mark: जमां / जमाँ / जमें
+    (re.compile(r"(?<=\s)(?:जमां|जमाँ|जमें)" + _E), "जमा"),
     # "दो सो रुपये", "पांच सो का उधार": सो (so) is सौ (hundred) next to money words
     (re.compile(_B + r"सो(?= (?:रुपये|रुपए|रूपए|रुपया|दिए|दिये|दी|दिले|का|के|की|उधार|उधर|जमा|मिले)" + _E + ")"), "सौ"),
     (re.compile(r"((?:दो|तीन|चार|पांच|पाँच|छह|छः|सात|आठ|नौ|डेढ़|ढाई|ग्यारह|बारह|तेरह|चौदह|पंद्रह|पन्द्रह|सोलह|सत्रह|अठारह|उन्नीस)) सो" + _E), r"\1 सौ"),
@@ -534,10 +540,13 @@ QUESTION_RULES = [
 
 
 # The app's name, said first to get its attention in hands-free mode. Chrome writes it many ways ("खटवानी",
-# "खटाबरी", "कथा वाणी", "khatavani"). Kept in step with WAKE_RE in static/app.js.
+# "खटाबरी", "कथा वाणी", "khatavani", "खतौनी"). Kept in step with WAKE_RE in static/app.js.
 WAKE_RE = re.compile(r"^\s*(?:(?:ok|okay|hey|hello|arey?|अरे|ओके|हे|हेलो)\s+)?(?:"
                      r"[kcgq]h?[aou]{1,2}t+h?[aeo]*(?:\s+a)?\s*-?\s*[vwb]a*[nr]+(?:i|ee|y|e)"   # Khata Vaani, Catawani, Kata Vani, Cut a Vani, Katha Bani
-                     r"|(?:ख|खा|का|क|प|पा)(?:ता|त|टा|ट|था|थ|ठा)\s*-?\s*(?:वा|व|बा|ब|भा)(?:णी|नी|णि|नि|री|ली|ड़ी)"
+                     r"|(?:ख|खा|का|क|प|पा|गा|ग)(?:ता|त|टा|ट|था|थ|ठा)\s*-?\s*(?:वा|व|बा|ब|भा)(?:णी|नी|णि|नि|री|ली|ड़ी)"
+                     # Chrome also hears the real word "खतौनी" (a land record): खतौनी, खटौनी, कटौनी, खतोनी, खातौनी
+                     r"|(?:ख|खा|क|का)(?:त|ट|ता|टा)(?:ौ|ो|ाउ|उ|ऊ)न(?:ी|ि)"
+                     r"|[kc]h?a+t+(?:au|ou|o|aw)n+(?:i|ee|y)"
                      r"|(?:খাতা|খাটা|কাতা|খাটো|খতা)\s*(?:বাণী|বানী|ভানী|বাণি|বানি|মানি)"
                      r"|(?:காதா|கத்தா|கதா|காத்தா|கட்டா|கத|காத)\s*(?:வாணி|வானி|பானி|வாணீ)"
                      r")(?=$|[\s,.!।:-])[\s,.!।:-]*", re.I)
