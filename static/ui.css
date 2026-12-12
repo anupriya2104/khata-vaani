@@ -487,3 +487,28 @@ body:not([data-tab="talk"]) .buy-add { padding-right: 0; }
 .off-banner { margin: 8px 12px 0; padding: 10px 14px; border-radius: 14px; background: #3b2a22; color: #fff3dc;
   font-size: 14px; line-height: 1.35; text-align: center; }
 .off-banner.syncing { background: #1f7a4d; }
+
+/* ---- reviewer fixes: home, stock price & edit, purchase bill, invoice PDF ---- */
+.home-btn { font-size: 20px; }
+body[data-tab="talk"] .home-btn, body:not([data-tab]) .home-btn { display: none; }
+.top .brand { cursor: pointer; }
+.edit-btn { background: none; border: 0; font-size: 18px; padding: 6px 8px; margin-left: 2px; cursor: pointer; opacity: .75; }
+.edit-btn:hover { opacity: 1; }
+.grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+.grid3 > * { min-width: 0; }
+.head-btns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.link-btn { background: none; border: 0; color: #7a1f12; font-weight: 600; font-size: 13px; padding: 0 4px; cursor: pointer; text-decoration: underline; }
+.pur-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) 32px; gap: 6px;
+  padding: 0 12px; margin: 12px 0 4px; font-size: 12px; font-weight: 600; color: #6B5048; }
+.pur-head span:first-child { display: none; }
+.pur-line { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) 32px;
+  grid-template-areas: "item item item x" "qty rate total ."; gap: 6px; align-items: center;
+  padding: 10px; margin-bottom: 8px; border: 1.5px solid #E5D6C2; border-radius: 14px; background: #FFFDF8; }
+.pur-line .pl-item { grid-area: item; } .pur-line .pl-qty { grid-area: qty; } .pur-line .pl-rate { grid-area: rate; }
+.pur-line .pl-total { grid-area: total; } .pur-line .pl-x { grid-area: x; }
+.pur-line input { width: 100%; min-width: 0; padding: 10px 8px; font-size: 15px; }
+.pl-x { background: none; border: 0; color: #9a6b5e; font-size: 16px; cursor: pointer; }
+.pur-total { display: flex; justify-content: space-between; align-items: center; font-size: 18px; padding: 10px 2px; border-top: 1.5px solid #E5D6C2; margin-top: 8px; }
+.pur-total b { color: #7a1f12; font-size: 22px; }
+.pdf-btn { margin-left: 10px; font-size: 14px; }
+#purchaseSheet .mform > label, #purchaseSheet .grid2 { margin-bottom: 8px; }

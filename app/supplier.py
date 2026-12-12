@@ -98,6 +98,7 @@ def entries(sid: int) -> list[dict]:
             continue
         out.append({"id": r["id"], "type": r["type"], "amount": _rs(r["amount_paise"]), "due_date": r["due_date"],
                     "items": json.loads(r["items"]) if r["items"] else [], "created_at": r["created_at"],
+                    "invoice_no": r["invoice_no"] if "invoice_no" in r.keys() else None,
                     "undone": r["id"] in undone})
     return out
 
@@ -136,7 +137,7 @@ def _phone(v: str | None) -> str | None:
 
 
 def add_entry(sid: int, kind: str, amount: float, due: str | None = None, items: list[dict] | None = None,
-              transcript: str | None = None, lang: str | None = None) -> dict:
+              transcript: str | None = None, lang: str | None = None, invoice_no: str | None = None) -> dict:
     if kind not in ("goods", "paid") or amount is None or amount <= 0:
         raise ValueError("a supplier entry needs goods or paid and an amount")
     if not get(sid):
@@ -145,12 +146,47 @@ def add_entry(sid: int, kind: str, amount: float, due: str | None = None, items:
     with ledger._lock:
         cur = ledger.db().execute(
             """INSERT INTO supplier_entries(shop_id, supplier_id, type, amount_paise, effect_paise, due_date, items,
-               transcript, language, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)""",
+               transcript, language, invoice_no, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
             (ledger.shop_id(), sid, kind, a, a if kind == "goods" else -a, due if kind == "goods" else None,
              json.dumps(items, ensure_ascii=False) if items else None, (transcript or "")[:300] or None, lang,
-             ledger._now()))
+             invoice_no, ledger._now()))
         ledger.db().commit()
     return {"id": cur.lastrowid, "supplier": get(sid)}
+
+
+def purchase(name: str, lines: list[dict], invoice_no: str | None = None, paid: float = 0,
+             due: str | None = None) -> dict:
+    """A purchase invoice typed in: stock goes up item by item (with its cost), the invoice total goes on the
+    supplier's khata, and anything paid now comes off it. A new item name becomes a new stock item."""
+    name = (name or "").strip()
+    if not name:
+        raise ValueError("supplier name is needed")
+    total = round(sum(float(l.get("amount") or 0) for l in lines), 2)
+    if paid and paid > total:
+        raise ValueError("paid is more than the invoice total")
+    s = find_by_name(name) or create(name)
+    no = (invoice_no or "").strip() or None
+    items = []
+    for l in lines:
+        pid = l.get("product_id")
+        if pid and not ledger.get_product(pid):
+            raise ValueError("no such product in this shop")
+        if not pid:
+            nm = (l.get("name") or "").strip()
+            if not nm:
+                raise ValueError("every line needs an item")
+            hit = next((p for p in ledger.list_products() if p["label"].lower() == nm.lower()
+                        or p["name"].lower() == nm.lower()), None)
+            pid = hit["id"] if hit else ledger.create_product(nm.lower(), nm, l.get("unit") or "packet")["id"]
+        note = f"{s['name']}" + (f" · invoice {no}" if no else "")
+        p = ledger.add_stock(pid, float(l["qty"]), cost=float(l.get("amount") or 0) or None, note=note)["product"]
+        items.append({"name": p["label"], "qty": float(l["qty"]), "unit": p["unit"], "cost": float(l.get("amount") or 0)})
+    eid = None
+    if total > 0:
+        eid = add_entry(s["id"], "goods", total, due=due, items=items, invoice_no=no)["id"]
+    if paid:
+        add_entry(s["id"], "paid", paid, transcript=f"invoice {no}" if no else None)
+    return {"supplier": get(s["id"]), "entry_id": eid, "total": total, "items": items}
 
 
 def undo(eid: int) -> dict:

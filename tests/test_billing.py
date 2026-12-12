@@ -37,7 +37,7 @@ def talk(*lines, sid="b", lang="hi"):
     ("टाटा नमक एक किलो अट्ठाईस रुपये", "Tata Salt 1 kg", 1, 28, None),
     ("tata namak 2 packet 56", "Tata Salt 1 kg", 2, 56, None),
     ("maggi 3 packet 14 wala", "Maggi Noodles 70 g", 3, 42, None),     # 14 each
-    ("do packet maggi", "Maggi Noodles 70 g", 2, None, "amount"),       # no price said: ask for it
+    ("do packet maggi", "Maggi Noodles 70 g", 2, 28, None),            # no price said: the saved price (₹14)
     ("cheeni 2 kilo 90", "Cheeni (loose)", 2, 90, None),
     ("cheeni 90 ka", "Cheeni (loose)", None, 90, "qty"),                # loose, weight not said: ask
     ("toor dal aadha kilo 75", "Toor Dal (loose)", 0.5, 75, None),
@@ -51,9 +51,8 @@ def test_bill_line_parsing(text, name, qty, amount, need):
     assert (l["name"], l["qty"], l["amount"], l["need"]) == (name, qty, amount, need)
 
 
-def test_products_keep_no_price():
-    cols = ledger.columns("products")
-    assert not any("price" in c for c in cols)
+def test_products_keep_a_selling_price():
+    assert "sell_paise" in ledger.columns("products")
 
 
 def test_many_items_in_one_breath_and_brand_choice():
@@ -65,10 +64,9 @@ def test_many_items_in_one_breath_and_brand_choice():
 
 
 def test_missing_price_and_weight_are_asked():
+    # Tata Salt has a saved price (₹28 a packet), so only the weight of the loose sugar is asked
     r = talk("tata namak 2 packet, cheeni 90 ka", sid="m")
-    assert r["state"] == "bill_ask" and "रुपये" in r["reply"]["text"]
-    r = talk("56", sid="m")
-    assert r["state"] == "bill_ask" and "किलो" in r["reply"]["text"]
+    assert r["state"] == "bill_ask" and "किलो" in r["reply"]["text"] and "₹56" in r["reply"]["text"]
     r = talk("2 kilo", sid="m")
     assert r["state"] == "bill" and r["pending"]["total"] == 146
     r = talk("bas", sid="m")
