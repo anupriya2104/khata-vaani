@@ -68,7 +68,36 @@
     kn: { s2_listen: "ಉತ್ತರದ ನಂತರ ಮತ್ತೆ ಕೇಳಿ", s2_listen_sub: "ಪ್ರತಿ ಉತ್ತರದ ನಂತರ ಮೈಕ್ ತಾನೇ ತೆರೆಯುತ್ತದೆ", s2_hands: "ಹ್ಯಾಂಡ್ಸ್-ಫ್ರೀ", s2_hands_sub: "ಮೈಕ್ ಆನ್; ಮೊದಲು “Khata Vaani” ಎನ್ನಿ",
       s2_speak: "ಉತ್ತರ ಓದಿ ಹೇಳಿ", s2_receipt: "WhatsApp ರಸೀದಿ", s2_receipt_sub: "ಪ್ರತಿ ಎಂಟ್ರಿಯ ನಂತರ ರಸೀದಿ ಕಳುಹಿಸಬೇಕೆ ಎಂದು ಕೇಳಿ", s2_safety: "ಭದ್ರತೆ", s2_pin: "PIN ಲಾಕ್", s2_on: "ಆನ್", s2_off: "ಆಫ್" },
   };
+  // offline notebook
+  const OFF = {
+    hi: { off_banner: "📴 इंटरनेट नहीं है · जो लिखेंगे, इसी फ़ोन में सेव रहेगा", off_banner_n: "📴 इंटरनेट नहीं है · {n} एंट्री फ़ोन में सेव",
+      off_back: "✅ इंटरनेट आ गया · {n} सेव की हुई एंट्री एक-एक करके पक्की करते हैं",
+      off_saved: "⏳ फ़ोन में सेव हो गया। इंटरनेट आते ही पढ़कर सुनाऊँगा, आप 'हाँ' बोलेंगे तब बही में लिखूँगा।",
+      off_saved_say: "फ़ोन में सेव हो गया। इंटरनेट आते ही पक्का करेंगे।",
+      off_voice: "आवाज़ के लिए इंटरनेट चाहिए। अभी लिखकर बताइए, फ़ोन में सेव रहेगा।", off_wait: "इंटरनेट नहीं है। इंटरनेट आने पर इसका जवाब दीजिए।" },
+    en: { off_banner: "📴 No internet · what you type is saved on this phone", off_banner_n: "📴 No internet · {n} entries saved on this phone",
+      off_back: "✅ Internet is back · confirming {n} saved entries one by one",
+      off_saved: "⏳ Saved on this phone. When the internet is back I'll read it out, and it goes in the ledger only after you say 'yes'.",
+      off_saved_say: "Saved on this phone. We'll confirm it when the internet is back.",
+      off_voice: "Voice needs internet. Type it for now; it's saved on the phone.", off_wait: "No internet. Answer this once the internet is back." },
+    mr: { off_banner: "📴 इंटरनेट नाही · जे लिहाल ते याच फोनमध्ये सेव राहील", off_banner_n: "📴 इंटरनेट नाही · {n} नोंदी फोनमध्ये सेव",
+      off_back: "✅ इंटरनेट आले · {n} सेव केलेल्या नोंदी एक-एक करून पक्क्या करू",
+      off_saved: "⏳ फोनमध्ये सेव झाले. इंटरनेट आल्यावर वाचून दाखवीन, तुम्ही 'हो' म्हणाल तेव्हा वहीत लिहीन.",
+      off_saved_say: "फोनमध्ये सेव झाले. इंटरनेट आल्यावर पक्के करू.",
+      off_voice: "आवाजासाठी इंटरनेट लागते. आत्ता लिहून सांगा, फोनमध्ये सेव राहील.", off_wait: "इंटरनेट नाही. इंटरनेट आल्यावर याचे उत्तर द्या." },
+    bn: { off_banner: "📴 ইন্টারনেট নেই · যা লিখবেন, এই ফোনে সেভ থাকবে", off_banner_n: "📴 ইন্টারনেট নেই · {n}টি এন্ট্রি ফোনে সেভ",
+      off_back: "✅ ইন্টারনেট এসেছে · {n}টি সেভ করা এন্ট্রি একে একে পাকা করি",
+      off_saved: "⏳ ফোনে সেভ হল। ইন্টারনেট এলে পড়ে শোনাব, আপনি 'হ্যাঁ' বললে খাতায় লিখব।",
+      off_saved_say: "ফোনে সেভ হল। ইন্টারনেট এলে পাকা করব।",
+      off_voice: "কথার জন্য ইন্টারনেট লাগে। এখন লিখে দিন, ফোনে সেভ থাকবে।", off_wait: "ইন্টারনেট নেই। ইন্টারনেট এলে উত্তর দিন।" },
+    ta: { off_banner: "📴 இணையம் இல்லை · எழுதுவது இந்த போனில் சேமிக்கப்படும்", off_banner_n: "📴 இணையம் இல்லை · {n} பதிவுகள் போனில் சேமிப்பு",
+      off_back: "✅ இணையம் வந்தது · சேமித்த {n} பதிவுகளை ஒவ்வொன்றாக உறுதி செய்வோம்",
+      off_saved: "⏳ போனில் சேமிக்கப்பட்டது. இணையம் வந்ததும் படித்துக் காட்டுவேன், நீங்கள் 'ஆமா' சொன்ன பிறகுதான் கணக்கில் எழுதுவேன்.",
+      off_saved_say: "போனில் சேமிக்கப்பட்டது. இணையம் வந்ததும் உறுதி செய்வோம்.",
+      off_voice: "குரலுக்கு இணையம் வேண்டும். இப்போது எழுதுங்க, போனில் சேமிக்கப்படும்.", off_wait: "இணையம் இல்லை. இணையம் வந்ததும் பதில் சொல்லுங்க." },
+  };
   const I = window.BK_I18N || {};
+  for (const [lang, words] of Object.entries(OFF)) I[lang] = Object.assign({}, words, I[lang] || {});
   for (const [lang, words] of Object.entries(SET2)) I[lang] = Object.assign({}, words, I[lang] || {});
   for (const [lang, words] of Object.entries(HERO)) I[lang] = Object.assign({}, words, I[lang] || {});
   for (const [lang, words] of Object.entries(SET)) I[lang] = Object.assign({}, words, I[lang] || {});

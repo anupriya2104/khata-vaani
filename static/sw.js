@@ -1,7 +1,7 @@
 /* Khata Vaani service worker: makes the app installable and opens it fast.
    Ledger data is never cached here: every /api/ call goes to the server, so balances are always live.
    Code and styles: network first, cached copy when offline. Icons: cache first. Pages: network first, last copy offline. */
-const VERSION = "kv-2026-12-12-ui31";
+const VERSION = "kv-2026-12-12-offline";
 const SHELL = ["/static/icons/icon-192.png", "/static/icons/icon-512.png", "/static/icons/mic-96.png", "/static/icons/logo-128.png", "/manifest.webmanifest"];
 const NEVER = ["/api/", "/h/", "/pay/", "/sw.js"];
 const OFFLINE = `<!doctype html><html lang="hi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -10,8 +10,20 @@ const OFFLINE = `<!doctype html><html lang="hi"><meta charset="utf-8"><meta name
 <p style="color:#6B5048">No internet. Khata Vaani needs a connection; open it again once you are online.</p>
 <button onclick="location.reload()" style="padding:12px 24px;border-radius:12px;border:0;background:#7a1f12;color:#fff;font-size:16px">फिर कोशिश करें · Retry</button></body></html>`;
 
+// the app page and the code it loads are kept from the first visit on, so the app opens with no internet
+// (offline notebook) and while the free server wakes
+async function keepApp(c) {
+  try {
+    const res = await fetch("/", { credentials: "same-origin" });
+    if (!res.ok || res.redirected || res.headers.get("X-Khata-Vaani") !== "1") return;
+    const html = await res.clone().text();
+    await c.put("/", res);
+    const assets = [...html.matchAll(/(?:src|href)="(\/static\/[^"]+)"/g)].map((m) => m[1]);
+    await Promise.all(assets.map((u) => fetch(u).then((r) => (r.ok ? c.put(u, r) : null)).catch(() => null)));
+  } catch { /* offline or logged out: kept on the next visit */ }
+}
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then(async (c) => { await c.addAll(SHELL); await keepApp(c); }).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (e) => {

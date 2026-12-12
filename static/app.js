@@ -183,7 +183,7 @@
         headers: opts.body && !(opts.body instanceof FormData) ? { "Content-Type": "application/json" } : undefined,
       });
     } catch (err) {
-      if (read && tries < WAKE_TRIES) { wakingNote(); await new Promise((ok) => setTimeout(ok, 2000)); return api(path, opts, tries + 1); }
+      if (read && tries < WAKE_TRIES && navigator.onLine !== false) { wakingNote(); await new Promise((ok) => setTimeout(ok, 2000)); return api(path, opts, tries + 1); }
       throw err;
     }
     let data = null;
@@ -553,6 +553,7 @@
     if (S.busy) return;
     stopSpeaking();
     const clean = (text || "").trim();
+    if (!opts.fromQueue && clean && navigator.onLine === false) return offlineKeep(clean, opts);
     // a button shows what it says on it, in the shop's language, not the command it sends ("bill cancel")
     const mine = addMsg("user", opts.label || clean || t("heard_nothing"), { typed: opts.typed });
     setMic("busy");
@@ -576,6 +577,8 @@
       await speak(res.reply);
       S.lastReply.at = Date.now();
       S.qState = res.state || "idle";               // what the app is waiting for now, whichever way it was asked
+      // offline notebook: once this one is settled (saved, changed or cancelled), the next saved line comes up
+      if (S.qState === "idle" && offQ().length && navigator.onLine !== false) setTimeout(offlineNext, 900);
       if (S.loop && (!opts.typed || opts.button)) {   // a card button answers like a spoken word: go on listening
         S.silent = 0;
         S.awake = res.state && res.state !== "idle" ? ANSWER_WINDOW : 0;
@@ -586,9 +589,59 @@
       if (S.handsFree && res.state !== "idle" && !opts.noAuto) startListening();
     } catch (e) {
       S.busy = false; pauseLoop(); setMic("idle");
+      // the network dropped while sending a new sentence: keep it in the notebook instead of losing it
+      if (!opts.fromQueue && !opts.button && clean && (S.qState || "idle") === "idle" && e instanceof TypeError) {
+        mine.remove();
+        return offlineKeep(clean, opts);
+      }
       toast(t("err_server") + " " + e.message);
     }
   }
+
+  // ---------------------------------------------------------------- offline notebook
+  // No internet in the shop: what the shopkeeper types (or dictates with Wispr Flow) is kept on this phone with
+  // the time. When the internet is back each line goes to the server ONE at a time and comes back as the usual
+  // read-back card: nothing is written to the khata without the shopkeeper's "हाँ", same as always.
+  const OFF_KEY = "kv_offline_q";
+  const offQ = () => store.get(OFF_KEY, []) || [];
+  const offSet = (q) => { store.set(OFF_KEY, q); renderOffline(); };
+  function offlineKeep(text, opts = {}) {
+    if (opts.button || (S.qState || "idle") !== "idle") {
+      // an answer to a question ("हाँ") means nothing later on its own: ask again once online
+      toast(t("off_wait"));
+      return;
+    }
+    const at = new Date().toISOString();
+    offSet([...offQ(), { text, lang: S.lang, at }]);
+    addMsg("user", text, { typed: true });
+    addMsg("bot", t("off_saved"), { reply: { text: t("off_saved"), speak: t("off_saved_say"), lang: S.lang } });
+    speak({ text: t("off_saved"), speak: t("off_saved_say"), lang: S.lang });
+    scrollBottom();
+  }
+  function offlineNext() {
+    if (S.busy || navigator.onLine === false || (S.qState || "idle") !== "idle") return;
+    const q = offQ();
+    if (!q.length) return;
+    const [item, ...rest] = q;
+    offSet(rest);
+    const tm = new Date(item.at).toLocaleTimeString(((window.BK_LANGS || []).find((x) => x.code === S.lang) || {}).bcp || "en-IN",
+      { hour: "numeric", minute: "2-digit" });
+    send(item.text, { typed: true, fromQueue: true, label: `📴 ${item.text} · ${tm}` });
+  }
+  function renderOffline() {
+    const b = $("#offBanner");
+    if (!b) return;
+    const n = offQ().length, off = navigator.onLine === false;
+    b.hidden = !off && !n;
+    b.classList.toggle("syncing", !off && !!n);
+    b.textContent = off ? (n ? t("off_banner_n", { n }) : t("off_banner")) : t("off_back", { n });
+  }
+  window.addEventListener("offline", () => { renderOffline(); pauseLoop(); stopListening(); });
+  window.addEventListener("online", () => {
+    renderOffline();
+    if (offQ().length) { toast(t("off_back", { n: offQ().length })); setTimeout(offlineNext, 1200); }
+    refreshAll();
+  });
   // ---------------------------------------------------------------- wake word "खाता वाणी"
   // In a shop many people talk. While listening hands-free the app acts only on a sentence that starts with
   // the app's name ("खाता वाणी, रमेश को 50 उधार"); everything else is ignored without a word. Right after the app
@@ -992,6 +1045,7 @@
     // what is already on screen is drawn again in the new language at once, without waiting for the server
     if (S.sum) renderSummary();
     if (S.rems) renderReminders(S.rems);
+    renderOffline();
     latinTree(document.body);
     if (S.sum && S.customers) renderCustomers(S.customers);
     if (document.body.dataset.tab) {
@@ -1094,6 +1148,7 @@
   }
   function startListening() {
     if (S.listening || S.busy) return;
+    if (navigator.onLine === false) { toast(t("off_voice")); $("#typeIn").focus(); return; }
     S.listenAt = Date.now();
     stopSpeaking();
     if (S.features.server_stt && window.MediaRecorder && navigator.mediaDevices) return recordForServer();
@@ -1136,7 +1191,7 @@
     rec.onerror = (ev) => {
       dbg("error: " + ev.error);
       if (ev.error === "not-allowed" || ev.error === "service-not-allowed") { errored = true; toast(t("mic_perm")); }
-      else if (ev.error === "network") { errored = true; toast(t("sr_network")); }
+      else if (ev.error === "network") { errored = true; toast(navigator.onLine === false ? t("off_voice") : t("sr_network")); }
       else if (ev.error === "language-not-supported") { errored = true; toast(t("sr_lang")); }
       else if (ev.error === "audio-capture") { errored = true; toast(t("mic_taken")); }   // another app has the mic
     };
@@ -1267,6 +1322,7 @@
   }
   function renderSummary() {
     const sum = S.sum;
+    store.set("kv_last_sum", sum);              // the last numbers, shown while there is no internet
     $("#totalDue").textContent = inr(sum.total_outstanding);
     $("#owingCount").textContent = `${sum.customers_owing} ${sum.customers_owing === 1 && uiLang() === "en" ? "customer" : t("customers_n")}`;
     $("#todayGiven").textContent = inr(sum.today_given);
@@ -2541,11 +2597,19 @@
     $("#debugBox").hidden = !S.showJson;
     loadVoices();
     applyI18n();
+    renderOffline();
+    if (offQ().length && navigator.onLine !== false) setTimeout(offlineNext, 3500);   // lines saved while offline
+    if (navigator.onLine === false) {           // opened with no internet: the last known numbers and shop name
+      const last = store.get("kv_last_sum", null), shopName = store.get("kv_last_shop", "");
+      if (last) { S.sum = last; renderSummary(); }
+      if (shopName) $("#shop").textContent = shopName;
+    }
     try {
       const [h, me] = await Promise.all([api("/api/health"), api("/api/me")]);
       S.features = h.features || {};
       S.shop = me;
       $("#shop").textContent = me.shop_name;
+      store.set("kv_last_shop", me.shop_name);
       renderProfile();
       if (!h.demo_mode || !me.is_demo) $("#resetDemo").hidden = true;   // only the demo shop can be reset
       // the shop's saved language decides: this phone may still hold another shop's choice
