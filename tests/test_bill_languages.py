@@ -56,8 +56,10 @@ def test_goods_arriving_without_and():
     ("mr", "2 मॅगी आणि 1 पार्ले जी", "किती रुपये"),
 ])
 def test_the_bill_asks_the_price_instead_of_which_biscuit(lang, said, ok):
+    # "parle g" is not taken as "which biscuit?", and items with a saved price need no price said
     r = talk(said, lang=lang)
-    assert r["state"] == "bill_ask" and ok in r["reply"]["text"] and "Maggi" in r["reply"]["text"]
+    assert r["state"] == "bill" and "Maggi" in r["reply"]["text"] and "Parle" in r["reply"]["text"]
+    assert r["pending"]["total"] == 38                      # saved prices: 2 × ₹14 + 1 × ₹10
 
 
 @pytest.mark.parametrize("lang,said,yes", [

@@ -112,6 +112,22 @@ EMAIL_RE = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)*\.[A
 UPI_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._\-]{1,255}@[A-Za-z][A-Za-z0-9]{1,63}")
 
 
+GSTIN_RE = re.compile(r"\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]")
+_GST_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+
+def gstin_ok(v: str) -> bool:
+    """A GST number: 15 characters (state code, PAN, entity number, 'Z', check character) whose last character
+    matches the official check-digit rule, so a typo in any one character is caught without the GST portal."""
+    if not GSTIN_RE.fullmatch(v or "") or not (1 <= int(v[:2]) <= 38 or v[:2] in ("97", "99")):
+        return False
+    total = 0
+    for i, ch in enumerate(v[:14]):
+        prod = _GST_CHARS.index(ch) * (2 if i % 2 else 1)
+        total += prod // 36 + prod % 36
+    return _GST_CHARS[(36 - total % 36) % 36] == v[14]
+
+
 def validate_profile(data: dict, partial: bool = False) -> dict:
     """Returns cleaned values or raises ValidationError({field: code}). Email and city are optional."""
     out, errors = {}, {}
@@ -150,6 +166,11 @@ def validate_profile(data: dict, partial: bool = False) -> dict:
         elif not UPI_RE.fullmatch(v):
             errors["upi_id"] = "invalid_upi"
         out["upi_id"] = v.lower()
+    if want("gstin"):                     # optional: only shops registered under GST have one
+        v = re.sub(r"[\s-]", "", str(data.get("gstin") or "")).upper()
+        if v and not gstin_ok(v):
+            errors["gstin"] = "invalid_gstin"
+        out["gstin"] = v or None
     if want("city"):
         v = _clean_text(data.get("city"))
         if v and not _name_like(v, 2, 60, " .,'-", digits=False):
@@ -361,10 +382,10 @@ def signup(signup_token: str, data: dict, device: str | None = None) -> dict:
     now = _now()
     with ledger._lock:
         cur = ledger.db().execute(
-            """INSERT INTO shops(owner_name, mobile, shop_name, lang, email, upi_id, city, is_demo, device_hash,
-               created_at, updated_at) VALUES (?,?,?,?,?,?,?,0,?,?,?)""",
+            """INSERT INTO shops(owner_name, mobile, shop_name, lang, email, upi_id, city, gstin, is_demo, device_hash,
+               created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,0,?,?,?)""",
             (clean["owner_name"], mobile, clean["shop_name"], clean["lang"], clean["email"], clean["upi_id"],
-             clean["city"], device_hash(device), now, now))
+             clean["city"], clean.get("gstin"), device_hash(device), now, now))
         ledger.db().commit()
         sid = cur.lastrowid
     d.update(signup_hash=None, signup_until=0)
@@ -373,7 +394,7 @@ def signup(signup_token: str, data: dict, device: str | None = None) -> dict:
 
 
 def update_profile(sid: int, data: dict) -> dict:
-    allowed = {k: v for k, v in data.items() if k in ("owner_name", "shop_name", "lang", "email", "upi_id", "city")}
+    allowed = {k: v for k, v in data.items() if k in ("owner_name", "shop_name", "lang", "email", "upi_id", "city", "gstin")}
     if not allowed:
         raise ValidationError({"_": "nothing_to_change"})
     clean = validate_profile(allowed, partial=True)
@@ -391,7 +412,7 @@ def public_shop(shop: dict | None) -> dict | None:
     m = shop["mobile"]
     return {"id": shop["id"], "owner_name": shop["owner_name"], "shop_name": shop["shop_name"],
             "mobile": m, "mobile_masked": f"{m[:2]}xxxxxx{m[-2:]}", "lang": shop["lang"], "email": shop["email"],
-            "upi_id": shop["upi_id"], "city": shop["city"], "is_demo": bool(shop["is_demo"])}
+            "upi_id": shop["upi_id"], "city": shop["city"], "gstin": shop.get("gstin"), "is_demo": bool(shop["is_demo"])}
 
 
 # ------------------------------------------------------------------ open on another device

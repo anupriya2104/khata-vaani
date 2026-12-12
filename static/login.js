@@ -90,6 +90,12 @@
   };
   // The login page is in English for everyone; the shopkeeper picks the app's language during shop setup.
   let ui = "en";
+  Object.assign(TXT.hi, { gst_q: "क्या दुकान GST में रजिस्टर्ड है?", gst_no: "नहीं", gst_yes: "हाँ", gstin: "GST नंबर (15 अक्षर)",
+    gstin_hint: "यह नंबर आपके हर बिल (इनवॉइस) पर छपेगा।",
+    e_invalid_gstin: "GST नंबर सही नहीं लगता। 15 अक्षर ध्यान से दोबारा देखें, जैसे 22AAAAA0000A1Z5" });
+  Object.assign(TXT.en, { gst_q: "Is the shop registered under GST?", gst_no: "No", gst_yes: "Yes", gstin: "GST number (15 characters)",
+    gstin_hint: "It will be printed on every invoice.",
+    e_invalid_gstin: "That GST number doesn't look right. Check all 15 characters, e.g. 22AAAAA0000A1Z5" });
   const t = (k, vars) => { let v = (TXT[ui] || TXT.hi)[k] ?? TXT.hi[k] ?? k;
     if (vars) for (const [a, b] of Object.entries(vars)) v = v.replace("{" + a + "}", b); return v; };
 
@@ -121,7 +127,21 @@
     email(v) { v = (v || "").trim(); if (!v) return null;
       return v.length <= 254 && !v.includes("..") && /^[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}$/.test(v) ? null : "invalid_email"; },
     upi_id(v) { v = (v || "").trim(); return !v ? "required" : /^[A-Za-z0-9][A-Za-z0-9._\-]{1,255}@[A-Za-z][A-Za-z0-9]{1,63}$/.test(v) ? null : "invalid_upi"; },
+    // GST number: format and the official check character (catches a single mistyped character)
+    gstin(v) {
+      if (!gstReg()) return null;
+      v = (v || "").replace(/[\s-]/g, "").toUpperCase();
+      if (!v) return "required";
+      const C = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+      if (!/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(v)) return "invalid_gstin";
+      const st = +v.slice(0, 2);
+      if (!((st >= 1 && st <= 38) || st === 97 || st === 99)) return "invalid_gstin";
+      let sum = 0;
+      for (let i = 0; i < 14; i++) { const p = C.indexOf(v[i]) * (i % 2 ? 2 : 1); sum += Math.floor(p / 36) + (p % 36); }
+      return C[(36 - (sum % 36)) % 36] === v[14] ? null : "invalid_gstin";
+    },
   };
+  function gstReg() { const r = document.querySelector('input[name="gst_reg"]:checked'); return !!r && r.value === "yes"; }
 
   // ------------------------------------------------------------- helpers
   let toastT;
@@ -312,9 +332,14 @@
       S.lang = b.dataset.code; renderLangs(); setErr("lang", null);
     }));
   }
-  const fields = ["owner_name", "shop_name", "city", "email", "upi_id"];
+  const fields = ["owner_name", "shop_name", "city", "email", "upi_id", "gstin"];
+  document.querySelectorAll('input[name="gst_reg"]').forEach((r) => r.addEventListener("change", () => {
+    $("#gstinBox").hidden = !gstReg(); setErr("gstin", null);
+    if (gstReg()) $("#gstin").focus();
+  }));
+  $("#gstin").addEventListener("input", () => { const el = $("#gstin"); el.value = el.value.toUpperCase().replace(/[^0-9A-Z]/g, ""); });
   fields.forEach((f) => {
-    $("#" + f).addEventListener("blur", () => { const v = $("#" + f).value; if (v || f !== "city") setErr(f, v ? V[f](v) : null); });
+    $("#" + f).addEventListener("blur", () => { const v = $("#" + f).value; if (v || (f !== "city" && f !== "gstin")) setErr(f, v ? V[f](v) : null); });
     $("#" + f).addEventListener("input", () => { if ($("#" + f).getAttribute("aria-invalid") === "true") setErr(f, V[f]($("#" + f).value)); });
   });
   ["upi_confirmed", "accept_terms"].forEach((f) => $("#" + f).addEventListener("change", () => setErr(f, null)));
@@ -343,6 +368,7 @@
     data.upi_confirmed = $("#upi_confirmed").checked;
     data.accept_terms = $("#accept_terms").checked;
     data.starter_items = $("#starter_items").checked;
+    data.gstin = gstReg() ? data.gstin.replace(/[\s-]/g, "").toUpperCase() : "";
     const errs = {};
     fields.forEach((f) => { const e = V[f](data[f]); if (e) errs[f] = e; });
     if (!data.lang) errs.lang = "required";

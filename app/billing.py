@@ -285,10 +285,16 @@ def line_for(p: dict, toks: list[str], used: set[int]) -> dict:
     if spoken is not None:
         each = bool(s & EACH_WORDS) and qty and qty > 1
         amount = round(spoken * qty, 2) if each else round(spoken, 2)
+    price_said = amount is not None
+    auto_each = p.get("price") if not price_said else None
+    if auto_each and qty is not None:
+        amount = round(auto_each * qty, 2)          # no price said: the item's saved price (read back before saving)
     need = "amount" if amount is None else ("qty" if qty is None else None)
     line = {"product_id": p["id"], "name": p["label"], "category": p["category"],
             "qty": round(qty, 3) if qty is not None else None, "unit": p["unit"], "amount": amount,
-            "need": need, "qty_said": qty_said, "price_said": amount is not None, "stock_before": p["stock"]}
+            "need": need, "qty_said": qty_said, "price_said": price_said, "stock_before": p["stock"]}
+    if auto_each:
+        line["auto_each"] = auto_each
     if qty is not None and p["stock"] < qty and p.get("counted", True):
         line["short"] = True
     return line
