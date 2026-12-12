@@ -242,10 +242,15 @@ TIME_MARKERS = _n(["baje", "bje", "बजे", "o'clock", "oclock", "pm", "am", 
 def time_tokens(toks: list[str]) -> set[int]:
     used = set()
     for i, t in enumerate(toks):
-        if t in TIME_MARKERS and i > 0 and _num(toks[i - 1]) is not None and 0 <= _num(toks[i - 1]) <= 24:
+        if t not in TIME_MARKERS or i == 0:
+            continue
+        a = _num(toks[i - 1])
+        if a is None:
+            continue
+        if i >= 2 and toks[i - 2].isdigit() and toks[i - 1].isdigit() and int(toks[i - 2]) <= 24 and a < 60:
+            used |= {i - 2, i - 1, i}                     # "5:30 बजे" (the phone writes 5:30, the words are 5 30)
+        elif 0 <= a <= 24:
             used |= {i - 1, i}
-            if i >= 2 and toks[i - 2].isdigit() and int(toks[i - 2]) <= 12 and int(toks[i - 1]) < 60:   # 5 30 pm
-                used.add(i - 2)
     return used
 
 

@@ -944,10 +944,14 @@
       const u = new SpeechSynthesisUtterance(text);
       u.lang = bcp; u.rate = 1.0;
       if (v) u.voice = v;
-      let finished = false;
-      const fin = () => { if (!finished) { finished = true; resolve(); } };
+      let finished = false, poll = 0;
+      const fin = () => { if (!finished) { finished = true; clearInterval(poll); resolve(); } };
       u.onend = fin; u.onerror = fin;
-      setTimeout(fin, 2500 + text.length * 110);   // Chrome sometimes never fires onend
+      // Chrome sometimes never fires onend: then the mic stayed shut for up to ~20 s after a long reply and a
+      // "हाँ" said meanwhile was lost. speechSynthesis.speaking does go false: watch it too.
+      const t0 = Date.now();
+      poll = setInterval(() => { if (Date.now() - t0 > 700 && !speechSynthesis.speaking && !speechSynthesis.pending) fin(); }, 200);
+      setTimeout(fin, 2500 + text.length * 110);
       speechSynthesis.speak(u);
     });
     return speechChunks(reply.speak).reduce((chain, part) => chain.then(() => (gen === S.speechGen ? one(part) : null)),
@@ -1106,13 +1110,18 @@
   const graceMs = () => (S.grace ? 0 : 1);
   // A sentence that already ends like a finished command ("याद दिलाओ", "...उधार", "हाँ") is sent at once,
   // without the extra listen that waits for the rest of it. "galle mein" or "Ramesh ko 200" still wait.
-  const DONE_END = /(?:^|\s)(दिलाओ|दिलाइए|दिलाना|दे दो|दीजिए|दिए|दिया|दिये|लिए|लिया|है|हैं|था|थे|करो|कीजिए|कर दो|लिखो|लिखिए|बताओ|बताइए|दिखाओ|भेजो|उधार|उधारी|जमा|बंद|रद्द|हटाओ|हाँ|हां|नहीं|ठीक|गया|गई|आहे|द्या|करा|सांगा|दाखवा|দাও|দিন|আছে|করো|বলো|দেখাও|ধার|জমা|dilao|dilaiye|de do|diye|diya|liye|liya|hai|hain|karo|likho|batao|dikhao|bhejo|udhaar|udhar|udhari|jama|band|cancel|haan|han|nahi|nahin|theek|thik|ok|okay)[\s।.!?]*$/iu;
+  const DONE_END = /(?:^|\s)(दिलाओ|दिलाइए|दिलाना|दे दो|दीजिए|दिए|दिया|दिये|लिए|लिया|है|हैं|था|थे|करो|कीजिए|कर दो|लिखो|लिखिए|बताओ|बताइए|दिखाओ|भेजो|उधार|उधारी|जमा|बंद|रद्द|हटाओ|हाँ|हां|नहीं|ठीक|गया|गई|आहे|द्या|करा|सांगा|दाखवा|দাও|দিন|আছে|করো|বলো|দেখাও|ধার|জমা|dilao|dilaiye|de do|diye|diya|liye|liya|hai|hain|karo|likho|batao|dikhao|bhejo|udhaar|udhar|udhari|jama|band|cancel|haan|han|nahi|nahin|theek|thik|ok|okay|बाद|तक|देगा|देगी|देंगे|दूँगा|दूंगा|लेगा|लेगी|महीने|महीना|साल|हफ्ते|हफ़्ते|दिन|नंतर|पर्यंत|देईल|देतील|महिन्यांनी|दिवसांनी|পরে|নাগাদ|দেবে|দেবেন|দিল|দিলাম|দিয়েছে|নিল|নিয়েছে|বাকি|কিনেছে|கழித்து|வரை|தருவார்|தருவேன்|கடன்|கொடுத்தார்|கொடுத்தேன்|வாங்கினார்|வாங்கினேன்|சரி|ஆமா|இல்லை|दिले|घेतले|घेतला|दिला|बाकी|हवे|पाहिजे|kadan|koduthar|vanginar|dile|ghetle|baad|tak|dega|degi|denge|later|credit|paid|given|taken|months?|days?|weeks?|years?|yes|no|done|cancel)[\s।.!?]*$/iu;
   const soundsDone = (txt) => DONE_END.test(txt) || isAnswer(txt);
+  // the app asked something ("सही है?", "कब तक देंगे?"): what comes back is the whole answer
+  const qOpen = () => !!S.qState && S.qState !== "idle";
+  // how long a finished-sounding sentence may stand still before we stop listening ourselves, instead of
+  // waiting for the phone to notice the silence (it often waits 1-2 s, and sometimes never ends at all)
+  const settleMs = () => (qOpen() ? 550 : 800);
   function browserListen(grace) {
     const rec = new SR();
     S.grace = !!grace;
-    if (grace) {   // the follow-up listen: give up quietly if nothing more comes in ~1.5 s
-      setTimeout(() => { if (S.rec === rec && !rec._got) try { rec.stop(); } catch { /* */ } }, 1500);
+    if (grace) {   // the follow-up listen: give up quietly if nothing more comes in ~1.1 s
+      setTimeout(() => { if (S.rec === rec && !rec._got) try { rec.stop(); } catch { /* */ } }, 1100);
     }
     S.rec = rec; S.listening = true; setMic("listening");
     rec.lang = speechLang(); rec.interimResults = true; rec.maxAlternatives = 1; rec.continuous = false;
@@ -1128,6 +1137,15 @@
       }
       if (interim.trim()) lastInterim = interim.trim();
       if ((finalText + interim).trim()) rec._got = true;
+      // a sentence that already sounds finished ("हाँ सही है", "…500 देगा", "3.5 महीने बाद") and then stands
+      // still is sent at once: the reply comes ~1 s sooner, and a "हाँ" the phone never closes is not lost
+      clearTimeout(rec._settle);
+      const sofar = ((S.heard ? S.heard + " " : "") + finalText + " " + interim).trim();
+      if (sofar && (soundsDone(sofar) || (qOpen() && isAnswer(sofar)))) {
+        rec._settle = setTimeout(() => {
+          if (S.rec === rec) { dbg("settled: " + sofar.slice(0, 40)); rec._early = true; try { rec.stop(); } catch { /* */ } }
+        }, settleMs());
+      }
       dbg((finalText ? "final: " + finalText : "heard: " + interim).slice(0, 60));
       $("#live").textContent = ((S.heard ? S.heard + " " : "") + finalText + " " + interim).trim();
     };
@@ -1139,6 +1157,7 @@
       else if (ev.error === "audio-capture") { errored = true; toast(t("mic_taken")); }   // another app has the mic
     };
     rec.onend = () => {
+      clearTimeout(rec._settle);
       S.listening = false; S.rec = null; setMic("idle"); $("#live").textContent = "";
       dbg("end" + (finalText ? "" : lastInterim ? " (no final, using: " + lastInterim + ")" : ""));
       if (errored) { S.heard = ""; pauseLoop(); return; }
@@ -1147,7 +1166,7 @@
       const said = (finalText || (rec._stopped ? "" : lastInterim)).trim();
       // a phone stops at the first small pause: keep what was heard and listen once more briefly,
       // so "galle mein ... 2000 hai" arrives as one sentence, not as "galle" and then "2000"
-      if (said && graceMs() && !soundsDone(((S.heard || "") + " " + said).trim())) {
+      if (said && graceMs() && !rec._early && !qOpen() && !soundsDone(((S.heard || "") + " " + said).trim())) {
         S.heard = (S.heard ? S.heard + " " : "") + said;
         // not straight from onend: laptop Chrome refuses a new start inside the old one's end, and the words
         // already heard were then lost (the mic went red right after "Catawani")

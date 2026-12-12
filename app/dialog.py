@@ -1916,6 +1916,19 @@ def _date_in(text: str) -> tuple[str | None, str]:
     return found[0].isoformat(), " ".join(t for i, t in enumerate(toks) if i not in found[1])
 
 
+_MONEY_WORD = re.compile(r"₹|\brs\b|rupa|rupe|रुपय|रुपए|रुपये|रूपये|रुपया|টাকা|ரூபா|ரூ\b", re.I)
+
+
+def _new_amount(q: Parsed, rest: str, known: float | None) -> bool:
+    """An amount in an answer about the date replaces the one already known only when it is clearly money:
+    '3:30 महीना बाद' left a stray '3' that turned a ₹500 promise into ₹3."""
+    if q.amount is None:
+        return False
+    if known is None:
+        return True
+    return bool(_MONEY_WORD.search(rest)) or q.amount >= 10
+
+
 def _vaada_fail(sess: Session, lang: str, p: Parsed, again: dict) -> dict:
     sess.fails += 1
     if sess.fails >= MAX_FAILS:
@@ -1969,7 +1982,7 @@ def _vaada_state(sess: Session, p: Parsed, text: str, lang: str, customers: list
         if not due:
             return _vaada_fail(sess, lang, p, render("vaada_ask_date", lang, name=v["label"]))
         v["due"] = due
-        if q.amount is not None:
+        if _new_amount(q, rest, v.get("amount")):
             v["amount"] = q.amount
         sess.fails = 0
         return _vaada_next(sess, lang, p)
@@ -1977,7 +1990,7 @@ def _vaada_state(sess: Session, p: Parsed, text: str, lang: str, customers: list
     changed = False
     if due and due != v.get("due"):
         v["due"], changed = due, True
-    if q.amount is not None and abs(q.amount - (v.get("amount") or 0)) > 0.001:
+    if _new_amount(q, rest, v.get("amount")) and abs(q.amount - (v.get("amount") or 0)) > 0.001:
         v["amount"], changed = q.amount, True
     if changed:
         sess.fails = 0
