@@ -78,6 +78,15 @@ def _read(parts: list[str], customers: list[dict]) -> list[dict] | None:
                 p = q
         if any(getattr(p, g) for g in GOODS) and len(parts) > 1 and prev is not None:
             return None                      # goods: a bill, not a list of payments (billing handles it)
+        # "Ramesh took 50, he will pay on Monday": a promise with no amount of its own is for the udhaar just said
+        if prev is not None and p.amount is None and prev.type == "credit_given" and prev.amount is not None \
+                and (p.intent == "promise" or set(normalize(part).split()) & PROMISE_VERBS):
+            if not p.customer:
+                q = nlu.parse(f"{prev.customer} {part}", customers)
+                if q.customer:
+                    p = q
+            if p.customer and p.amount is None:
+                p.amount = prev.amount
         due = _promise(part, p) if prev is not None else None
         if due:
             out.append({"text": part, "parsed": p, "promise_due": due})

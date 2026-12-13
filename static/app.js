@@ -1258,6 +1258,18 @@
   const wantsMore = (txt) => MORE_END.test(txt);
   // after a finished-sounding command, listen ~1 s more: "रमेश ने 50 दिए … और 100 लिए" is one sentence
   const TAIL_MS = 1000;
+  // the recogniser's guesses for one sentence: the first one written in the shop's script wins
+  // (English shop: Latin letters; Hindi / Marathi: Devanagari or Latin; never Odia, Gujarati, Punjabi, Malayalam)
+  const OTHER_SCRIPT = /[\u0A00-\u0B7F\u0D00-\u0DFF]/;
+  function scriptOk(t) {
+    if (!t || OTHER_SCRIPT.test(t)) return false;
+    if (S.lang === "en") return !/[\u0900-\u097F\u0980-\u09FF\u0B80-\u0BFF]/.test(t);
+    return true;
+  }
+  function bestAlt(r) {
+    for (let k = 0; k < r.length; k++) if (scriptOk(r[k].transcript)) return r[k].transcript;
+    return r[0].transcript;
+  }
   function browserListen(grace) {
     const rec = new SR();
     S.grace = !!grace;
@@ -1265,7 +1277,9 @@
       setTimeout(() => { if (S.rec === rec && !rec._got) try { rec.stop(); } catch { /* */ } }, S.graceWait || 1100);
     }
     S.rec = rec; S.listening = true; setMic("listening");
-    rec.lang = speechLang(); rec.interimResults = true; rec.maxAlternatives = 1; rec.continuous = false;
+    // 3 guesses per sentence: the laptop's recogniser sometimes writes English as Odia or Hindi script; we keep
+    // the guess written in the shop's own script (see bestAlt)
+    rec.lang = speechLang(); rec.interimResults = true; rec.maxAlternatives = 3; rec.continuous = false;
     let finalText = "", lastInterim = "", errored = false;
     dbg("start " + rec.lang + (grace ? " (rest)" : ""));
     rec.onaudiostart = () => dbg("mic on");
@@ -1274,7 +1288,7 @@
       let interim = "";
       for (let i = ev.resultIndex; i < ev.results.length; i++) {
         const r = ev.results[i];
-        if (r.isFinal) finalText += r[0].transcript; else interim += r[0].transcript;
+        if (r.isFinal) finalText += bestAlt(r); else interim += r[0].transcript;
       }
       if (interim.trim()) lastInterim = interim.trim();
       if ((finalText + interim).trim()) rec._got = true;

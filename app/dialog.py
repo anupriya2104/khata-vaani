@@ -844,6 +844,10 @@ def _handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str |
         if state in ("offer_receipt", "offer_remind", "confirm_phone"):
             _clear(sess)
             return _limit_idle(sess, p, text, lang, customers)
+    if state == "idle" and p.intent == "promise" and multi.SEP_RE.search(text):
+        parts = multi.split(text, customers)       # "Ramesh took 50, he will pay on Monday": udhaar AND a promise
+        if parts and any("promise_due" not in x for x in parts):
+            return _multi_start(sess, parts, text, lang, customers, p)
     if state == "idle" and p.intent in ("promise", "promise_query", "promise_cancel"):
         return _vaada_idle(sess, p, text, lang, customers)
     if state != "idle" and closing.is_close_request(text) and p.amount is None:
@@ -2791,6 +2795,10 @@ def handle_parsed(sess: Session, p: Parsed, text: str, lang: str, customers: lis
             ref=f" · Ref {sms['ref'][-6:]}" if sms.get("ref") else "")
         out["reply"] = dict(out["reply"], text=note + " " + out["reply"]["text"])
         return out
+    if p.intent == "promise" and multi.SEP_RE.search(text):
+        parts = multi.split(text, customers)       # "Ramesh took 50, he will pay on Monday": udhaar AND a promise
+        if parts and any("promise_due" not in x for x in parts):
+            return _multi_start(sess, parts, text, lang, customers, p)
     if p.intent in ("promise", "promise_query", "promise_cancel"):
         return _vaada_idle(sess, p, text, lang, customers)
     if limits.said(text):
@@ -2902,6 +2910,18 @@ def _on_confirm_expense(sess, p, text, lang, customers):
         if line:                                       # the drawer was counted today: check it again
             r = _join_r(r, _gt("rematch", lang), line)
         return _resp(sess, r, {"type": "galla", "galla": galla.today()}, changed=True, parsed=p)
+    # a fix in the shopkeeper's own words: "no, 100 for tea", "no it was 100", "100" (speech heard "100 for tea" as 140)
+    nums = [sp.value for sp in parse_numbers(normalize(text).split())]
+    if nums and not p.cancel and not p.customer_candidates:
+        fix = galla.parse("expense " + text) or {}
+        g = dict(g, amount=float(nums[-1]))
+        if fix.get("category") and fix["category"] != "other":
+            g["category"] = fix["category"]
+        sess.target = g
+        L2 = _gl(lang)
+        note = f" ({g['note']})" if g.get("note") else ""
+        return _resp(sess, _gt("exp_confirm", lang, cat=galla.cat_name(g["category"], L2), note=note,
+                               amt=money(g["amount"], lang), method=galla.TEXT[L2][g["method"]]), parsed=p)
     _clear(sess)
     if p.no or p.cancel:
         return _resp(sess, render("cancelled", lang), parsed=p)

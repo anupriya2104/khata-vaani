@@ -129,3 +129,21 @@ def test_hinglish_ai_reply_refused_in_english():
     from app.dialog import _not_english
     assert _not_english("Lagta hai aapko samajhne mein thodi gadbad ho gayi. Aap mujhe bata sakte hain")
     assert not _not_english("I keep your shop's credit ledger. Try: 'Ramesh 50 credit'.")
+
+
+@pytest.mark.parametrize("said,lang", [("Ramesh took 50, he will pay on Monday", "en"),
+                                       ("Ramesh took 50 and will pay on Monday", "en"),
+                                       ("रमेश ने 50 का सामान लिया, सोमवार को देगा", "hi")])
+def test_credit_and_promise_in_one_sentence(said, lang):
+    r = talk(said, lang=lang)
+    assert r["state"].startswith("multi"), r["reply"]["text"]
+    r = talk("yes" if lang == "en" else "हाँ", lang=lang)
+    assert "950" in r["reply"]["text"] and ("Promise" in r["reply"]["text"] or "वाद" in r["reply"]["text"])
+
+
+@pytest.mark.parametrize("fix,want", [("no, 100 for tea", "tea and snacks ₹100"), ("100", "other ₹100")])
+def test_expense_fixed_by_voice(fix, want):
+    talk("Expense rupees 140")
+    talk(fix)
+    r = talk("yes")
+    assert want in r["reply"]["text"], r["reply"]["text"]
