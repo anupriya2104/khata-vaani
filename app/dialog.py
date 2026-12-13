@@ -522,7 +522,8 @@ def _new_pending(p: Parsed, text: str) -> dict:
 SUPPORTED_LANGS = ("hi", "en", "ta", "mr", "bn")
 
 
-def handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str | None = None) -> dict:
+def handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str | None = None,
+           button: bool = False) -> dict:
     """One turn. 'heard' is the sentence after fixing common speech-recognition slips ("सऊदी" -> "सौ दिए");
     the app shows it in place of the raw transcript."""
     heard = L.fix_stt((text or "").strip())
@@ -543,7 +544,8 @@ def handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str | 
     sess = get_session(sid)
     idle, fails0 = sess.state == "idle", sess.fails
     sess.not_understood = False
-    before = copy.deepcopy(sess) if llm.enabled() else None
+    # a button's own command ("mujhe whatsapp karo", "haan") is exact: the AI is never asked, so it never waits
+    before = copy.deepcopy(sess) if llm.enabled() and not button and not sess.state.startswith("bill") else None
     out = _handle(sid, said, lang_hint, reply_lang, spoken=spoken, use_llm=False)
     # The AI's second look (app/understand.py): only where the rules are weak, never for "हाँ" / names
     asked = [False]
@@ -559,7 +561,7 @@ def handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str | 
         sess = get_session(sid)
     # The LLM is the fallback, never the first step: "हाँ", "नहीं", names, "dukaan band" never wait for it.
     # Only a sentence of 3+ words that the rules could not understand (from idle) gets one try with it.
-    if (sess.not_understood and idle and llm.enabled() and sess.state == "idle" and not asked[0]
+    if (sess.not_understood and idle and llm.enabled() and sess.state == "idle" and not asked[0] and not button
             and len(normalize(said).split()) >= 3):
         sess.fails, sess.not_understood = fails0, False
         out2 = _handle(sid, said, lang_hint, reply_lang, spoken=spoken, use_llm=True)
@@ -610,6 +612,21 @@ def _risky(sess: Session, words: list[str], said: str, customers: list[dict]) ->
 def _put_back(sid: str, snap: Session) -> None:
     with _lock:
         _sessions[sid] = copy.deepcopy(snap)
+
+
+def _names_something(said: str, out: dict, customers: list[dict]) -> bool:
+    """The rules' answer is about a customer or an item the sentence named: a real answer, not talk."""
+    words = set(normalize(said).split())
+    reply = normalize((out.get("reply") or {}).get("text", ""))
+    for c in customers:
+        first = normalize(c["name"]).split()[:1]
+        if first and first[0] in words and first[0] in reply:
+            return True
+    for pr in ledger.list_products():
+        nm = normalize(pr.get("name") or "").split()[:1]
+        if nm and nm[0] in reply and (nm[0] in words or normalize(pr.get("category") or "") in words):
+            return True
+    return False
 
 
 def _second_look(sid: str, before: Session, said: str, out: dict, lang_hint, reply_lang, spoken,
@@ -696,6 +713,8 @@ def _second_look(sid: str, before: Session, said: str, out: dict, lang_hint, rep
         return run(canon)
     # the rules can mistake talk for a question ("यह बताओ कि तुम काम क्या करते हो" got the day's totals):
     # when the sentence had words the rules do not know (odd) and the AI says it is talk, the AI wins
+    if kind == "chat" and answered and odd and _names_something(said, out, customers):
+        return None                                # "How what stock of Maggie is left": the rules' answer stands
     if kind == "chat" and (not answered or odd):
         reply = understand.chat_reply(j)
         if not reply:
@@ -1045,7 +1064,7 @@ def _correct(sess: Session, p: Parsed, customers: list[dict]) -> str | None:
 _NEG = L.NEGATION_WORDS | L._n(["no", "nahi", "nahin", "नहीं", "नही", "na"])
 
 
-def _negation_focus(text: str, customers: list[dict]) -> Parsed | None:
+def _negation_focus(text: str, customers: list[dict], current: str | None = None) -> Parsed | None:
     """'nahi Ramesh nahi Anup', 'udhaar nahi jama', '50 nahi 60': the part after the last 'nahi' is the fix.
     English 'paid not credit', 'it's Anup not Ramesh': the part before the 'not' is the fix."""
     toks = normalize(text).split()
@@ -1060,7 +1079,14 @@ def _negation_focus(text: str, customers: list[dict]) -> Parsed | None:
         if not part:
             continue
         q = parse(" ".join(part), customers)
-        if q.has_fields() and (q.customer_candidates or q.amount is not None or q.type_explicit):
+        cur = normalize(current or "").split()[:1]
+        if cur and q.customer and normalize(q.customer).split()[:1] == cur:
+            # "it's not Ramesh, it's actually Anokh": Ramesh is the name being taken back; the rest is the fix
+            rest = [t for t in part if t not in set(normalize(q.customer).split())]
+            if not rest:
+                continue
+            q = parse(" ".join(rest), customers)
+        if q.has_fields() and (q.customer_candidates or q.customer or q.amount is not None or q.type_explicit):
             return q
     return None
 
@@ -1073,7 +1099,7 @@ def _on_confirm(sess, p, text, lang, customers):
         _clear(sess)                                   # "that was wrong, delete it": the entry being read back
         return _resp(sess, render("cancelled", lang), parsed=p)
     if set(normalize(text).split()) & _NEG and len(normalize(text).split()) >= 3:
-        q = _negation_focus(text, customers)
+        q = _negation_focus(text, customers, (pend or {}).get("customer_label") or (pend or {}).get("customer"))
         if q is not None:
             p = q
     if p.change_field == "amount" and p.amount is None:
@@ -1937,6 +1963,12 @@ def _ask_void(sess, bill_id, lang, p) -> dict:
     return _resp(sess, _r("void_confirm", lang, id=bill["no"], total=Money(bill["total"]), n=len(bill["lines"])), parsed=p)
 
 
+BILL_QUESTION = L._n(["how", "much", "many", "what", "who", "whose", "kitna", "kitne", "kitni", "kya", "kaun", "kiska",
+                       "left", "bacha", "bache", "bachi", "tell", "batao", "bataiye", "कितना", "कितने", "कितनी", "क्या",
+                       "कौन", "किसका", "बचा", "बचे", "बची", "बताओ", "बताइए", "किती", "कोण", "শুধু", "কত", "எவ்வளவு"])
+STOCK_Q_WORDS = L._n(["left", "bacha", "bache", "bachi", "stock", "बचा", "बचे", "बची", "स्टॉक", "शिल्लक", "বাকি", "மீதி"])
+
+
 def _shop_state(sess: Session, p: Parsed, text: str, lang: str, customers: list[dict]) -> dict:
     st = sess.state
     toks = normalize(text).split()
@@ -2025,6 +2057,28 @@ def _shop_state(sess: Session, p: Parsed, text: str, lang: str, customers: list[
             _clear(sess)
             return _resp(sess, _r("bill_cancelled", lang), parsed=p)
         return _resp(sess, render("retry", lang), parsed=p)
+
+    # a question in the middle of a bill ("how much does Ramesh owe?", "Maggi kitna bacha?"): answer it, keep the bill
+    asking = s & BILL_QUESTION or (s & L.TOTAL_WORDS and s & L.GIVEN_WORDS)
+    stock_q = s & STOCK_Q_WORDS
+    if st in ("bill", "bill_ask", "bill_pay") and asking and p.amount is None and not any(t.isdigit() for t in toks) \
+            and (not named or stock_q) and (p.intent == "query" or stock_q or poochho.is_question(text)
+                                             or s & L.TOTAL_WORDS):
+        keep_state, keep_bill, keep_pend = sess.state, sess.bill, sess.pending
+        q_text = text
+        if not (p.intent == "query" or stock_q or poochho.is_question(text)):
+            q_text = "total kitna udhaar baaki hai"            # "about the total credit": the shop's total dues
+            p = parse(q_text, customers)
+        sess.state = "idle"
+        try:
+            o = handle_parsed(sess, p, q_text, lang, customers)
+        finally:
+            sess.state, sess.bill, sess.pending = keep_state, keep_bill, keep_pend
+        h = _r("bill_help", lang, total=Money(_bill_total(b)))
+        o["reply"] = dict(o["reply"], text=o["reply"]["text"].rstrip() + " " + h["text"],
+                          speak=(o["reply"].get("speak") or o["reply"]["text"]).rstrip() + " " + h.get("speak", h["text"]))
+        o["state"], o["pending"] = sess.state, _pending_view(sess)
+        return o
 
     # bill / bill_pay / bill_confirm
     pay = billing.payment(text)

@@ -186,7 +186,7 @@ RECEIVED_VERBS = _n([
 ])
 GIVEN_WORDS = _n([
         "udhaar", "udhar", "udha", "kaudha", "kaudhaar", "kaudhar","kowdha", "kodha", "samanudhaar", "saamanudhaar", "dudhaar", "doodhudhaar", "teludha", "teludhaar", "udhaari", "udhari", "udaar", "udar", "उधार", "उधारी", "उधर", "उदार",
-    "credit", "khata", "khate", "khaate", "khaata", "खाता", "खाते",
+    "credit", "credits", "khata", "khate", "khaate", "khaata", "खाता", "खाते",
     "likh", "likho", "likhna", "likhdo", "likhiye", "लिख", "लिखो", "लिखिए", "लिखना",
     "borrowed", "borrow", "owes", "owe", "loan",
     "kadan", "kadana", "கடன்", "kanakku", "கணக்கு", "ezhuthu", "ezhuthunga", "எழுது", "எழுதுங்க",
@@ -625,4 +625,33 @@ CREDIT_VERBS = _n(["chadha", "chadhao", "chadhado", "chadhaa", "chadhaao", "char
                    "jod", "jodd", "joddo", "jor", "jorh", "joro", "jodna", "jodiye", "add", "daal", "daaldo", "daalna",
                    "चढ़ा", "चढा", "चढ़ाओ", "चढाओ", "चढ़ा दो", "जोड़", "जोड", "जोड़ो", "जोड़िए", "डाल", "डालो", "डाल दो",
                    "put", "note", "record", "enter"])
+# 13 Dec venue test (English): "I said Anup paid 100" -> "Said Anup", "Um, can you change the amount to 80?" -> "Can",
+# "it's actually Anokh": words of speech around the real content, never a customer's name
+SPEECH = _n(["said", "say", "saying", "told", "tell", "telling", "mean", "meant", "i", "im", "i'm", "me", "my", "we",
+             "you", "your", "can", "could", "would", "will", "shall", "should", "may", "might", "it", "its", "it's",
+             "is", "was", "that", "this", "these", "those", "there", "here", "about", "know", "think", "guess",
+             "sorry", "wait", "hold", "on", "uh", "umm", "erm", "kindly", "sir", "madam", "maam", "bhaiya", "didi"])
+CHATTER = CHATTER | (SPEECH - _n(["on", "will"]))
+FILLER = FILLER | (SPEECH - _n(["on", "will", "is", "was", "can", "may", "should"]))
 STOPWORDS = all_keywords() | CHATTER | CREDIT_VERBS
+
+
+# English venue mishearings: "what to buy tomorrow" -> "what's the Y tomorrow", "spoiled 2 milk" -> "spoil to milk",
+# "Maggi" -> "Maggie" / "Nagal", "tell me" read as "tel" (oil)
+_EN_FIXES = [
+    (re.compile(r"\b(?:what'?s|what\s+is|what)?\s*(?:the|to|2)?\s*(?:y|why|bye|by)\s+tomorrow\b", re.I), " what to buy tomorrow"),
+    (re.compile(r"\b(spoil(?:ed|t|s)?|damaged?|broken?|broke|expired?|rotten|bad)\s+(?:to|too|two)\b", re.I), r"\1 2"),
+    (re.compile(r"\b(?:maggie|maggy|magie|magee|nagal|naggi)\b", re.I), "Maggi"),
+    (re.compile(r"\b(?:can|could|would)\s+you\s+(?:please\s+)?tell\s+(?:me|us)\b", re.I), " "),
+    (re.compile(r"\btell\s+(?:me|us)\b", re.I), " "),
+]
+_fix_stt_base = fix_stt
+
+
+def fix_stt(text: str) -> str:
+    text = _fix_stt_base(text)
+    if re.search(r"[A-Za-z]", text or ""):
+        for pat, rep in _EN_FIXES:
+            text = pat.sub(rep, text)
+        text = re.sub(r"\s{2,}", " ", text).strip()
+    return text

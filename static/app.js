@@ -180,7 +180,9 @@
     try {
       r = await fetch(path, {
         ...opts,
-        headers: opts.body && !(opts.body instanceof FormData) ? { "Content-Type": "application/json" } : undefined,
+        // the app's language goes with every request: reminders are written in the shop's language
+        headers: Object.assign({ "X-KV-Lang": S.lang || "" },
+          opts.body && !(opts.body instanceof FormData) ? { "Content-Type": "application/json" } : {}),
       });
     } catch (err) {
       if (read && tries < WAKE_TRIES && navigator.onLine !== false) { wakingNote(); await new Promise((ok) => setTimeout(ok, 2000)); return api(path, opts, tries + 1); }
@@ -593,7 +595,7 @@
     try {
       const res = await api("/api/utterance", {
         method: "POST",
-        body: JSON.stringify({ session_id: S.sid, text: clean, lang: S.lang, lang_hint: S.lang }),
+        body: JSON.stringify({ session_id: S.sid, text: clean, lang: S.lang, lang_hint: S.lang, button: !!opts.button }),
       });
       // speech slips are fixed on the server ("सऊदी" -> "सौ दिए"): show what was understood, not the slip
       if (!opts.typed && res.heard && res.heard !== clean) mine.textContent = res.heard;
@@ -687,7 +689,8 @@
   const MIS_WAKE = /^\s*(?:(?:खाता|काता|खता)\s*)?(?:भवानी|भवाणी|बवानी|भवानि|पवानी|bhavani|bhawani)[\s,.!।:-]+/i;
   const PARTICLE_NEXT = /^(?:को|ने|का|की|के|से|ko|ne|ka|ki|ke|se|ला|ने|चे|ची|चा)(?:\s|$)/i;
   const WAKE_RE = new RegExp("^\\s*(?:(?:ok|okay|hey|hello|arey?|अरे|ओके|हे|हेलो)\\s+)?(?:" + [
-    "[kcgq]h?[aou]{1,2}t+h?[aeo]*(?:\\s+a)?\\s*-?\\s*[vwb]a*[nr]+(?:i|ee|y|e)",   // Khata Vaani, Catawani, Kata Vani, Cut a Vani
+    // Khata Vaani, Catawani, Kata Vani, Cut a Vani; English Chrome: Qatar Vani, Katha Bunny, Kata money, Cutter Vani
+    "[kcgq]h?[aou]{1,2}r?t+h?[aeou]*[rk]?(?:\\s+(?:a|of))?\\s*-?\\s*[vwbm][aeiou]*h?[aeiou]*[nr]+(?:i|ee|y|e|ie|ey)",
     "(?:ख|खा|का|क|प|पा|गा|ग)(?:ता|त|टा|ट|था|थ|ठा)\\s*-?\\s*(?:वा|व|बा|ब|भा)(?:णी|नी|णि|नि|री|ली|ड़ी|णी)",
     // Chrome also hears the real word "खतौनी" (a land record): खतौनी, खटौनी, कटौनी, खतोनी, khatauni
     "(?:ख|खा|क|का)(?:त|ट|ता|टा)(?:ौ|ो|ाउ|उ|ऊ)न(?:ी|ि)", "[kc]h?a+t+(?:au|ou|o|aw)n+(?:i|ee|y)",
@@ -1001,7 +1004,14 @@
     if (U) out = out.replace(/(\d)\s?(kg|gm|g|ml|l|L)\b/g, (m, d, u) => `${d} ${U[u.toLowerCase()]}`);
     return out.replace(/\s{2,}/g, " ");
   }
-  const voiceText = (txt, lang) => sayNumbers(sayWords(forVoice(txt, lang).replace(/\s*[→➜]\s*/g, ", ").replace(/(^|\s)\+(?=\d)/g, "$1")
+  // "Fortune Sunflower Oil 1 L" is read "one L": say the unit as a word
+  const UNIT_WORDS = { en: { l: "litre", ml: "millilitre", g: "gram", kg: "kilo" },
+    hi: { l: "लीटर", ml: "मिलीलीटर", g: "ग्राम", kg: "किलो" }, mr: { l: "लिटर", ml: "मिलिलिटर", g: "ग्रॅम", kg: "किलो" } };
+  const sayUnits = (txt, lang) => {
+    const w = UNIT_WORDS[lang] || UNIT_WORDS[lang === "en" ? "en" : "hi"] || UNIT_WORDS.en;
+    return String(txt || "").replace(/(\d(?:[.,]\d+)?)\s*(kg|ml|l|g)\b(?!['’])/gi, (m, n, u) => `${n} ${w[u.toLowerCase()]}`);
+  };
+  const voiceText = (txt, lang) => sayNumbers(sayWords(sayUnits(forVoice(txt, lang), lang).replace(/\s*[→➜]\s*/g, ", ").replace(/(^|\s)\+(?=\d)/g, "$1")
     .replace(/\s*=\s*/g, ", ").replace(/#\s*(\d)/g, (m, d) => `${NUMBER_WORD[lang] || NUMBER_WORD.hi} ${d}`).replace(/#/g, ""), lang), lang);
   function speak(reply) {
     if (reply && reply.speak) reply = { ...reply, speak: voiceText(reply.speak, reply.lang) };
@@ -2389,7 +2399,7 @@
 
   // ---------------------------------------------------------------- tabs, chips, settings
   // the logo and shop name take you home from any screen (the 🏠 tab does the same)
-  document.querySelector(".top .brand").addEventListener("click", () => { if (document.body.dataset.tab !== "talk") showTab("talk"); });
+  document.querySelector(".top .brand").addEventListener("click", () => { $$("dialog[open]").forEach((d) => d.close()); showTab("talk"); });
   $("#homeBtn").addEventListener("click", () => { $$("dialog[open]").forEach((d) => d.close()); showTab("talk"); });
   function gstinOk(v) {
     const C = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";

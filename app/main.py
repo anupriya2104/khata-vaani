@@ -60,11 +60,13 @@ class ShopSession:
                 pinlock.mark_active(info["hash"])
         t_shop = ledger.CURRENT_SHOP.set(shop["id"] if shop else ledger.DEMO_SHOP_ID)
         t_base = reminders.BASE_URL.set(_base_url(req))
+        t_lang = reminders.APP_LANG.set((req.headers.get("x-kv-lang") or "").strip()[:5])
         try:
             await self.inner(scope, receive, send)
         finally:
             ledger.CURRENT_SHOP.reset(t_shop)
             reminders.BASE_URL.reset(t_base)
+            reminders.APP_LANG.reset(t_lang)
 
 
 app.add_middleware(ShopSession)
@@ -128,6 +130,7 @@ class Utterance(BaseModel):
     text: str = Field(default="", max_length=500)
     lang_hint: str | None = None
     lang: str | None = None   # shop language chosen in the app: replies always use it
+    button: bool = False      # a tapped button's fixed command: never sent to the AI (no waiting)
 
 
 class TTSIn(BaseModel):
@@ -453,7 +456,7 @@ def utterance(u: Utterance) -> dict:
     # Hindi). Swapping it for the shop's saved language forced every reply into Hindi on the demo shop.
     lang = u.lang if (u.lang in dialog.SUPPORTED_LANGS or u.lang in dialog.SCREEN_ONLY) \
         else (reminders.current_shop().get("lang") or "hi")
-    return dialog.handle(f"{ledger.shop_id()}:{u.session_id}", u.text, u.lang_hint, lang)
+    return dialog.handle(f"{ledger.shop_id()}:{u.session_id}", u.text, u.lang_hint, lang, button=u.button)
 
 
 @app.post("/api/stt")
