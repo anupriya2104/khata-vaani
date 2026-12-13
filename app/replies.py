@@ -471,6 +471,13 @@ B = {
         "hi": " '{seg}' समझ नहीं आया — दाम के साथ बोलिए, जैसे 'धनिया 20'।",
         "en": " Didn't catch '{seg}' — say it with a price, like 'coriander 20'.",
     },
+    "bill_not_stocked": {
+        "hi": " '{seg}' आपके स्टॉक में नहीं है — दाम के साथ बोलिए तो बिल में जोड़ दूँ, जैसे '{seg} 25'।",
+        "en": " '{seg}' is not in your stock — say it with a price to add it, like '{seg} 25'.",
+        "mr": " '{seg}' तुमच्या स्टॉकमध्ये नाही — किंमत सांगितली तर बिलात टाकतो, जसे '{seg} 25'.",
+        "ta": " '{seg}' உங்க ஸ்டாக்கில் இல்லை — விலையோடு சொன்னால் பில்லில் சேர்க்கிறேன், '{seg} 25' போல.",
+        "bn": " '{seg}' আপনার স্টকে নেই — দাম সহ বললে বিলে যোগ করব, যেমন '{seg} 25'।",
+    },
     "bill_choose": {
         "hi": "कौन सा {cat}? {options}। नंबर या ब्रांड बोलिए।", "en": "Which {cat}? {options}. Say the number or brand.",
     },

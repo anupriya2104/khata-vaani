@@ -585,8 +585,37 @@ def _clock_count(m: re.Match) -> str:
 _DANGLING = re.compile(r"[\s,]+(?:और|फिर|तथा|aur|or|phir|fir|and|then|आणि|आর|এবং|மற்றும்)[\s,।.]*$", re.I)
 
 
+_EN_N = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+         "a": 0, "an": 0}
+_EN_UNIT = r"(?:kilos?|kgs?|kilograms?|grams?|gms?|litres?|liters?|ltrs?|packets?|packs?|dozens?|pieces?|bottles?|ml)"
+_AND_HALF = re.compile(r"\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+and\s+a\s+half\b", re.I)
+_HALF_A = re.compile(r"\bhalf\s+(?:a|an)\s+(?=" + _EN_UNIT + r"\b)", re.I)
+_QUARTER = re.compile(r"\b(?:a\s+)?quarter\s+(?:of\s+)?(?:a\s+)?(?=" + _EN_UNIT + r"\b)", re.I)
+_THREE_Q = re.compile(r"\bthree\s+quarters?\s+(?:of\s+)?(?:a\s+)?(?=" + _EN_UNIT + r"\b)", re.I)
+_A_UNIT = re.compile(r"\b(?:a|an)\s+(?=" + _EN_UNIT + r"\b)", re.I)
+
+
+def _en_amounts(text: str) -> str:
+    """English quantities the number reader does not know: 'one and a half kilo' -> '1.5 kilo', 'half a kilo' ->
+    '0.5 kilo', 'a quarter kilo' -> '0.25 kilo', 'three quarters of a litre' -> '0.75 litre', 'a dozen' -> '1 dozen'."""
+    if not re.search(r"[a-z]", text, re.I):
+        return text
+    def half(m):
+        w = m.group(1).lower()
+        n = int(w) if w.isdigit() else _EN_N[w]
+        return f"{n + 0.5:g}"
+    text = _AND_HALF.sub(half, text)
+    text = _HALF_A.sub("0.5 ", text)
+    text = _THREE_Q.sub("0.75 ", text)
+    text = _QUARTER.sub("0.25 ", text)
+    text = _A_UNIT.sub("1 ", text)
+    # "on Ramesh's account" -> "on Ramesh account": the name without the possessive
+    return re.sub(r"\b([A-Za-z]{2,})['’]s\b", r"\1", text)
+
+
 def fix_stt(text: str) -> str:
     text = _DANGLING.sub("", text) if len(text.split()) > 2 else text
+    text = _en_amounts(text)
     text = _CLOCK_COUNT.sub(_clock_count, text)
     if _UPI_ALONE.match(text):          # the whole answer to "cash or UPI?" was a near-miss of UPI
         return "UPI"
