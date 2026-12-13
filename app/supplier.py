@@ -343,6 +343,23 @@ def _first_name_before(t: str, sup: dict) -> bool:
     return all(unicodedata.category(ch)[0] in "LM" for ch in t)
 
 
+GOODS_IN = L._n(["add", "added", "got", "bought", "buy", "purchased", "purchase", "kharida", "kharide", "kharidi",
+                  "mangaya", "mangwaya", "mangvaya", "liya", "liye", "lia", "le", "khareedi", "खरीदा", "खरीदे", "खरीदी",
+                  "मंगाया", "मंगवाया", "लिया", "लिए", "घेतले", "घेतला", "आणले", "কিনলাম", "வாங்கினேன்"])
+
+
+def _names_item(toks: list[str]) -> bool:
+    """The sentence names a stock item or a quantity of goods (kg, packet ...)."""
+    if set(toks) & L._n(["kg", "kilo", "किलो", "packet", "packets", "पैकेट", "litre", "liter", "लीटर", "piece", "pieces",
+                         "bori", "बोरी", "dozen", "दर्जन", "carton", "box", "gram", "ग्राम"]):
+        return True
+    from . import billing
+    try:
+        return bool(billing.match(toks, ledger.list_products())[0])
+    except Exception:
+        return False
+
+
 def understand(text: str, customers: list[dict] | None = None) -> dict | None:
     """None when the sentence is not about a supplier. Otherwise one of:
     {"kind": "ask", "supplier": s|None}                         "Sharma ka kitna dena hai?" / all suppliers
@@ -358,6 +375,9 @@ def understand(text: str, customers: list[dict] | None = None) -> dict | None:
     sups = list_suppliers()
     sup, used = find(toks, sups)
     supword = bool(s & SUP_WORDS)
+    # "add rice 1 kg from Sharma Traders", "bought 10 kg rice from Sharma": goods in, even with no "came"/"aaya"
+    arrive = bool(s & ARRIVE) or (bool(s & FROM) and bool(sup or s & BIZ_WORDS or supword)
+                                  and (bool(s & GOODS_IN) or _names_item(toks)))
     # "गुड्डू शर्मा को 50 उधार": a first name right before the supplier's name means a person with that surname
     # (it was taken as a ₹50 bill from Sharma Traders). Unless the sentence says it is about a supplier.
     if sup and used and not supword and not (s & BIZ_WORDS):
@@ -368,12 +388,12 @@ def understand(text: str, customers: list[dict] | None = None) -> dict | None:
     if sup and not supword and not (s & BIZ_WORDS) and customers:
         first = phonetic_key(normalize(sup["name"]).split()[0])
         if any(phonetic_key(normalize(c["name"]).split()[0]) == first for c in customers):
-            if not (s & ARRIVE and s & FROM):
+            if not (arrive and s & FROM):
                 return None
     if s & QUESTION and s & DENA:
         if sup or supword or s & {"kisko", "किसको", "kiska", "किसका"}:
             return {"kind": "ask", "supplier": sup}
-    if supword and s & NEW and not (s & ARRIVE):
+    if supword and s & NEW and not arrive:
         words = [w for w in re.sub(r"[,.!?।]", " ", raw).split()]
         nm = [w for w in words if normalize(w) not in SUP_WORDS | NEW and not re.search(r"\d", w)
               and normalize(w) not in GLUE]
@@ -381,7 +401,7 @@ def understand(text: str, customers: list[dict] | None = None) -> dict | None:
         return {"kind": "add", "name": " ".join(nm[:4]), "phone": phone.group(0) if phone else None} if nm else None
     if not sup:
         # an unknown business sending goods: "Verma Traders se 10 Maggi aaye, 1400 baaki"
-        if not (s & FROM and s & ARRIVE and (s & BIZ_WORDS or supword)):
+        if not (s & FROM and arrive and (s & BIZ_WORDS or supword)):
             return None
         cut = next(i for i, t in enumerate(toks) if t in FROM)
         words = re.sub(r"[,.!?।]", " ", raw).split()[:cut]
@@ -396,9 +416,9 @@ def understand(text: str, customers: list[dict] | None = None) -> dict | None:
         used |= dused
     money, mused = _money(toks, used)
     used |= mused
-    if s & ARRIVE or (money.get("bill") and s & BILLW) or (money.get("owe") and not s & PAID):
+    if arrive or (money.get("bill") and s & BILLW) or (money.get("owe") and not s & PAID):
         # "aur" / "and" stay: they split "12 Maggi aur 10 Parle-G" into two lines
-        rest = [t for i, t in enumerate(toks) if i not in used and t not in FROM | SUP_WORDS | BIZ_WORDS | ARRIVE]
+        rest = [t for i, t in enumerate(toks) if i not in used and t not in FROM | SUP_WORDS | BIZ_WORDS | ARRIVE | GOODS_IN]
         bill, paid, owe = money.get("bill"), money.get("paid"), money.get("owe")
         if bill is None and owe is not None:
             bill = owe + (paid or 0)

@@ -90,3 +90,12 @@ def test_button_never_waits_for_the_ai(monkeypatch):
     talk("close the shop")
     r = dialog.handle("v", "mujhe whatsapp karo", reply_lang="en", button=True)
     assert r["reply"]["text"]
+
+
+@pytest.mark.parametrize("said", ["Please add rice 1 kg from Sharma Traders", "1 kg rice from Sharma Traders",
+                                  "add rice 1 kg from Sharma", "bought 10 kg rice from Sharma Traders"])
+def test_goods_from_a_supplier_without_came(said):
+    r = talk(said)
+    assert "Goods from Sharma Traders" in r["reply"]["text"] and "new account" not in r["reply"]["text"]
+    r = talk("450 on credit", "yes")
+    assert "Sharma Traders" in r["reply"]["text"] and "Chawal" not in [c["name"] for c in ledger.list_customers()]
