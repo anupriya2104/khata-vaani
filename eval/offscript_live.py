@@ -59,7 +59,9 @@ def main():
         return
     print(f"AI: {llm.config()['model']} at {llm.config()['base']}\n")
     ok = 0
+    pause = float(os.environ.get("LIVE_PAUSE", "5"))    # the free Gemini tier allows a few calls a minute
     for convo, want in CASES:
+        time.sleep(pause)
         ledger.reset_demo()
         dialog.reset_sessions()
         lang = "en" if convo[0][:1].isascii() else ("mr" if "आणि" in convo[0] else
@@ -70,7 +72,7 @@ def main():
             ms = int((time.time() - t0) * 1000)
             print(f"> {said}\n    [{r['state']}, {ms} ms] {r['reply']['text'][:220]}")
             if understand.LAST:
-                for k in ("error", "raw", "used", "why"):
+                for k in ("model", "error", "raw", "used", "why"):
                     if understand.LAST.get(k):
                         print(f"      AI {k}: " + " ".join(str(understand.LAST[k]).split())[:300])
                 understand.LAST.clear()

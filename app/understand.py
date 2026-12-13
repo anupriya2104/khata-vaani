@@ -25,6 +25,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 import unicodedata
 
 import httpx
@@ -120,31 +121,57 @@ def ask(text: str, customers: list[dict], reply_lang: str, waiting_on: str | Non
             "response_format": {"type": "json_object"}}
     LAST.clear()
     url = f"{cfg['base']}/chat/completions"
-    # providers differ: try JSON mode with thinking off, then without JSON mode, then plain with more room
-    tries = [llm._tune(dict(body), cfg["model"]),
-             {**body, "max_tokens": 2000},
-             llm._tune({k: v for k, v in body.items() if k != "response_format"}, cfg["model"]),
-             {**{k: v for k, v in body.items() if k != "response_format"}, "max_tokens": 2000}]
+    deadline = time.monotonic() + timeout
     j = None
     try:
         with httpx.Client(timeout=timeout) as client:
-            for b in tries:
-                r = client.post(url, headers=headers, json=b)
-                if r.status_code >= 400:
-                    LAST["error"] = f"HTTP {r.status_code}: {r.text[:300]}"
-                    if r.status_code in (400, 422):
-                        continue
+            for model in models(cfg):
+                # providers differ: JSON mode with little thinking, then plainer requests (a 400 moves on)
+                b0 = {**body, "model": model}
+                tries = [llm._tune(dict(b0), model), {**b0, "max_tokens": 2000},
+                         llm._tune({k: v for k, v in b0.items() if k != "response_format"}, model),
+                         {**{k: v for k, v in b0.items() if k != "response_format"}, "max_tokens": 2000}]
+                busy = False
+                for b in tries:
+                    left = deadline - time.monotonic()
+                    if left < 0.5:
+                        LAST["error"] = (LAST.get("error", "") + " | out of time")[:300]
+                        return None
+                    r = client.post(url, headers=headers, json=b, timeout=left)
+                    if r.status_code >= 400:
+                        LAST["error"] = f"{model}: HTTP {r.status_code}: {r.text[:240]}"
+                        if r.status_code in (400, 422):
+                            continue
+                        busy = r.status_code in (429, 500, 502, 503, 504)   # quota / overloaded: next model
+                        break
+                    msg = (r.json().get("choices") or [{}])[0].get("message") or {}
+                    content = msg.get("content") or ""
+                    LAST["raw"], LAST["model"] = content[:600], model
+                    j = llm._extract_json(content)
+                    if isinstance(j, dict):
+                        return _tidy(j)
+                if not busy:
                     return None
-                msg = (r.json().get("choices") or [{}])[0].get("message") or {}
-                content = msg.get("content") or ""
-                LAST["raw"] = content[:600]
-                j = llm._extract_json(content)
-                if isinstance(j, dict):
-                    break
     except Exception as e:                       # timeout, no network: the rules' answer stands
-        LAST["error"] = f"{type(e).__name__}: {e}"[:300]
+        LAST["error"] = (LAST.get("error", "") + f" | {type(e).__name__}: {e}")[:300]
         return None
-    return _tidy(j) if isinstance(j, dict) else None
+    return None
+
+
+def models(cfg: dict) -> list[str]:
+    """The main model, then backups with their own quota (LLM_FALLBACK_MODELS, comma-separated).
+    For Gemini the backups default to gemini-3.5-flash and gemini-3-flash: when one is busy or out of
+    free quota (503 / 429), the next one answers."""
+    main = cfg["model"]
+    extra = os.environ.get("LLM_FALLBACK_MODELS")
+    if extra is None:
+        extra = "gemini-3.5-flash,gemini-3-flash" if main.lower().startswith("gemini") else ""
+    out = [main]
+    for m in extra.split(","):
+        m = m.strip()
+        if m and m not in out:
+            out.append(m)
+    return out
 
 
 LAST: dict = {}          # what the AI last said, or why it failed (eval/offscript_live.py prints it)
