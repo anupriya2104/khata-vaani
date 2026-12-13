@@ -60,6 +60,8 @@ def _tune(body: dict, model: str) -> dict:
     m = (model or "").lower()
     if m.startswith("gemini-2.5-flash"):
         body["reasoning_effort"] = "none"
+    elif m.startswith("gemini-3"):            # Gemini 3 cannot switch thinking off; "low" is the least it takes
+        body["reasoning_effort"] = "low"
     return body
 
 

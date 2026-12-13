@@ -66,8 +66,16 @@ CHANGE_WORDS = L._n(["badlo", "badal", "badlav", "badlaav", "badlna", "badliye",
                      "बदला", "बदला", "மாற்று", "மாத்து", "தப்பு", "বদলাও", "বদল", "ভুল", "बदला", "चुकीचे", "चुकीची", "बदल"])
 FUTURE_OK = L._n(["jama", "जमा", "pay", "pays", "bhare", "bhara", "भरे"])
 PAST_DONE = L._n(["kiye", "kiya", "kie", "किए", "किये", "किया", "diye", "diya", "दिए", "दिया"])
+# words that point back at a person already named ("अनु को 300 और उसने 500 लिए"): never a customer's name
+PRONOUNS = L._n([
+    "उसने", "उसको", "उसे", "उसका", "उसकी", "उसके", "वो", "वह", "उन्होंने", "उनको", "उन्हें", "उनका", "उनकी",
+    "इसने", "इन्होंने", "इनको", "usne", "usko", "uska", "uski", "uske", "wo", "woh", "unhone", "unhonne", "unko",
+    "unhe", "unka", "isne", "inhone", "he", "she", "him", "her", "they", "them", "his",
+    "त्याने", "तिने", "त्याला", "तिला", "त्यांनी", "त्यांना", "त्याचे", "সে", "ওকে", "তাকে", "তিনি", "উনি", "ওর", "তার",
+    "অவர்", "அவர்", "அவன்", "அவள்", "அவருக்கு", "அவனுக்கு", "அவளுக்கு", "அவங்க", "அவங்களுக்கு", "avar", "avan",
+    "aval", "avanga"])
 # date words are never a customer's name ("20 tareekh" is not a new customer called Tareekh)
-NOT_A_NAME = (dates.DATE_MARKERS | frozenset(dates.MONTH) | frozenset(dates.WEEKDAY) | dates.TOMORROW | dates.DAY_AFTER
+NOT_A_NAME = (PRONOUNS | dates.DATE_MARKERS | frozenset(dates.MONTH) | frozenset(dates.WEEKDAY) | dates.TOMORROW | dates.DAY_AFTER
               | dates.WEEK_WORDS | dates.DAY_WORDS | dates.MONTH_WORDS | PROMISE_NOUNS
               | FIELD_AMOUNT | FIELD_NAME | CHANGE_WORDS | L.CANCEL_WORDS | L.REMOVE_WORDS | L.ENTRY_WORDS
               | L.COMMAND_VERBS
@@ -76,7 +84,12 @@ NOT_A_NAME = (dates.DATE_MARKERS | frozenset(dates.MONTH) | frozenset(dates.WEEK
                       # "was / happened / went": verb endings, not people
                       "हुआ", "हुई", "हुए", "hua", "hui", "hue", "गया", "गई", "गए", "gaya", "gayi", "था", "थी", "थे",
                       # "came": "आज रमेश आया था 50" had made a customer called "रमेश आया"
-                      "आया", "आई", "आए", "आये", "aaya", "aya", "aayi", "aaye", "aye", "आला", "आली", "এসেছিল", "வந்தார்"]))
+                      "आया", "आई", "आए", "आये", "aaya", "aya", "aayi", "aaye", "aye", "आला", "आली", "এসেছিল", "வந்தார்",
+                      # "Ramesh came today, he took..." had made a customer called "Ramesh Came"
+                      "came", "come", "comes", "went", "visited", "stopped", "dropped", "এসে", "வந்து",
+                      "க்கு", "கு",
+                      # "said that": "रमेश भाई बोले कि बाकी..." had made "रमेश बोले कि बाकी", "...जैसा बोला" a customer "बो"
+                      "बोला", "बोले", "बोली", "बोलो", "कहा", "कहे", "कहती", "कि", "bola", "bole", "boli", "kaha", "kahe"]))
 
 
 def _promise_words(s: set) -> bool:

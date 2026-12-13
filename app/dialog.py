@@ -8,12 +8,13 @@ Nothing is written to the ledger until the shopkeeper confirms a full read-back.
 """
 from __future__ import annotations
 
+import copy
 import re
 import threading
 import time
 from dataclasses import dataclass, field
 
-from . import navigate, billing, closing, dates, galla, guard, hisaab, ledger, limits, llm, multi, poochho, reminders, supplier, upi_sms, vaada
+from . import navigate, billing, closing, dates, galla, guard, hisaab, ledger, limits, llm, multi, poochho, reminders, supplier, understand, upi_sms, vaada
 from . import lexicon as L
 from .nlu import NOT_A_NAME, Parsed, _only_command_words, parse
 from .numbers import parse_numbers, valid_phone
@@ -44,6 +45,7 @@ class Session:
     stock: dict | None = None       # stock arrival waiting for a yes
     vaada: dict | None = None       # promise to pay, being written
     multi: dict | None = None       # several entries said in one sentence
+    last_q: str = ""                # the question the app last asked (for the AI's second look)
     not_understood: bool = False    # this turn ended in "समझ नहीं आया" (then the LLM gets one try, see handle())
     limit: dict | None = None       # a credit limit being set or removed
     sup: dict | None = None         # a supplier entry waiting for a yes (supplier khata)
@@ -536,17 +538,174 @@ def handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str | 
     sess = get_session(sid)
     idle, fails0 = sess.state == "idle", sess.fails
     sess.not_understood = False
+    before = copy.deepcopy(sess) if llm.enabled() else None
     out = _handle(sid, said, lang_hint, reply_lang, spoken=spoken, use_llm=False)
+    # The AI's second look (app/understand.py): only where the rules are weak, never for "हाँ" / names
+    asked = [False]
+    if before is not None:
+        try:
+            better = _second_look(sid, before, said, out, lang_hint, reply_lang, spoken, asked)
+        except Exception:
+            better = None
+        if better is not None:
+            better["heard"] = said
+            _remember_q(sid, better)
+            return better
+        sess = get_session(sid)
     # The LLM is the fallback, never the first step: "हाँ", "नहीं", names, "dukaan band" never wait for it.
     # Only a sentence of 3+ words that the rules could not understand (from idle) gets one try with it.
-    if (sess.not_understood and idle and llm.enabled() and sess.state == "idle"
+    if (sess.not_understood and idle and llm.enabled() and sess.state == "idle" and not asked[0]
             and len(normalize(said).split()) >= 3):
         sess.fails, sess.not_understood = fails0, False
         out2 = _handle(sid, said, lang_hint, reply_lang, spoken=spoken, use_llm=True)
         if not sess.not_understood:
             out = out2
     out["heard"] = said
+    _remember_q(sid, out)
     return out
+
+
+def _remember_q(sid: str, out: dict) -> None:
+    s = get_session(sid)
+    s.last_q = (out.get("reply") or {}).get("text", "")[:400] if s.state != "idle" else ""
+
+
+PROPOSAL_STATES = ("confirm", "ask_field", "choose_customer", "ask_nickname", "multi_choose", "multi_ask_type",
+                   "multi_confirm", "vaada_confirm", "vaada_choose", "vaada_ask_date", "vaada_ask_customer")
+
+
+def _weak_reply(out: dict, lang: str) -> bool:
+    """A non-answer from the rules: "nothing is waiting for a yes", "no account found for <x>"."""
+    t = (out.get("reply") or {}).get("text", "")
+    for key in ("idle_yes", "not_found"):
+        tpl = render(key, lang, name="\x00")["text"]
+        # the longer fixed piece of the sentence: "No account found for {name}." -> "No account found for"
+        piece = max((x.strip() for x in tpl.split("\x00")), key=len)
+        if len(piece) >= 8 and piece[:25] in t:
+            return True
+    return False
+
+
+def _risky(sess: Session, words: list[str], said: str, customers: list[dict]) -> bool:
+    """A rule reading worth a second look: a pronoun, words the rules have no meaning for, a new customer,
+    or 'which one?' - in a sentence of 5+ words. Short or fully understood sentences never wait for the AI."""
+    if sess.state not in PROPOSAL_STATES or len(words) < 5:
+        return False
+    if any(w in understand.PRONOUNS for w in words):
+        return True
+    if sess.state in ("choose_customer", "multi_choose", "vaada_choose", "ask_nickname"):
+        return True
+    if sess.pending and sess.pending.get("new_customer"):
+        return True
+    if sess.multi and any(ln.get("new_name") and not ln.get("customer_id") for ln in sess.multi.get("lines", [])):
+        return True
+    return len(understand.unexplained(said, customers)) >= (1 if len(words) >= 7 else 2)
+
+
+def _put_back(sid: str, snap: Session) -> None:
+    with _lock:
+        _sessions[sid] = copy.deepcopy(snap)
+
+
+def _second_look(sid: str, before: Session, said: str, out: dict, lang_hint, reply_lang, spoken,
+                 asked: list | None = None) -> dict | None:
+    """Ask the AI what was meant when the rules are weak; use its reading only if it passes every guard rail.
+    None = keep the rules' answer (the session is then exactly as the rules left it)."""
+    sess = get_session(sid)
+    words = normalize(said).split()
+    lang = (out.get("reply") or {}).get("lang") or sess.lang or "hi"
+    was_idle = before.state == "idle"
+    failed = sess.not_understood
+    weak = was_idle and sess.state == "idle" and _weak_reply(out, lang)
+    customers = ledger.list_customers()
+    odd = len(words) >= 5 and len(understand.unexplained(said, customers)) >= 2
+    if was_idle:
+        answered = sess.state == "idle" and not (failed or weak)          # the rules gave an answer
+        if len(words) < 3:
+            return None
+        if answered and not odd:
+            return None
+        if not answered and not (failed or weak or _risky(sess, words, said, customers)):
+            return None
+    else:
+        answered = False
+        if not (failed and words) and not odd:
+            return None
+    if asked is not None:
+        asked[0] = True                            # one AI call per turn at most
+    j = understand.ask(said, customers, lang, waiting_on=None if was_idle else (before.last_q or None))
+    understand.LAST["used"] = "no reading"
+    if not j:
+        return None
+    understand.LAST["used"] = f"{j.get('kind')}: not used"
+    after = copy.deepcopy(sess)
+    kind = j.get("kind")
+
+    def run(canon: str, fresh: bool = False) -> dict | None:
+        _put_back(sid, before)
+        s = get_session(sid)
+        if fresh:
+            _clear(s)
+        s.not_understood = False
+        o = _handle(sid, canon, lang_hint, reply_lang, spoken=spoken, use_llm=False)
+        s = get_session(sid)
+        if s.not_understood or (s.state == "idle" and _weak_reply(o, lang)):
+            _put_back(sid, after)
+            return None
+        return o
+
+    if kind == "entries":
+        r = understand.entries_to_sentence(j, said, customers)
+        if not r:
+            understand.LAST["used"] = "entries: failed a guard rail"
+            return None
+        canon, ids = r
+        understand.LAST["used"] = f"entries -> {canon}"
+        if was_idle and sess.multi and len(ids) < len(sess.multi.get("lines", [])):
+            return None                            # the AI heard fewer things than the rules did
+        o = run(canon, fresh=not was_idle)          # while a card waits: a new sentence starts fresh
+        if o is None:
+            return None
+        s = get_session(sid)
+        if len(ids) == 1 and isinstance(ids[0], int) and s.pending and s.state in ("confirm", "ask_field") \
+                and s.pending.get("customer_id") not in (None, ids[0]):
+            _put_back(sid, after)                  # the rules found someone else: keep the first reading
+            return None
+        if s.pending:
+            s.pending["transcript"] = said
+        if s.multi:
+            s.multi["transcript"] = said
+            for ln in s.multi.get("lines", []):
+                ln["text"] = said
+        o["state"], o["pending"] = s.state, _pending_view(s)
+        return o
+    if kind == "answer" and not was_idle:
+        canon = understand.answer_to_sentence(j, len(before.candidates or []))
+        understand.LAST["used"] = f"answer -> {canon}"
+        return run(canon) if canon else None
+    if kind == "question" and was_idle:
+        canon = str(j.get("rewrite") or "").strip()
+        if not canon or normalize(canon) == normalize(said):
+            return None
+        understand.LAST["used"] = f"question -> {canon}"
+        return run(canon)
+    if kind == "chat" and not answered:
+        reply = understand.chat_reply(j)
+        if not reply:
+            understand.LAST["used"] = "chat: reply refused"
+            return None
+        understand.LAST["used"] = "chat reply"
+        _put_back(sid, before)                     # talking changes nothing that was waiting
+        s = get_session(sid)
+        s.not_understood = False
+        rep = {"text": reply, "speak": reply, "lang": lang}
+        if not was_idle and before.last_q:          # still waiting on a question: ask it again after the answer
+            q = re.sub(r"^.*?(?:दोबारा बोलिए|say it again|please repeat)[।.]?\s*", "", before.last_q)
+            rep = {"text": reply + " " + q, "speak": reply + " " + q, "lang": lang}
+        o = dict(out)
+        o["reply"], o["state"], o["pending"] = rep, s.state, _pending_view(s)
+        return o
+    return None
 
 
 EN_WORDS_IN_DEVANAGARI = frozenset(normalize(w) for w in ("यस", "येस", "एस", "नो", "ओके", "ओके।", "राइट", "करेक्ट", "कॉरेक्ट",
@@ -1002,6 +1161,8 @@ def _on_choose(sess, p, lang):
             hits = [c for c in cands if c.get("nickname") and set(normalize(c["nickname"]).split()) & words]
             if len(hits) == 1:
                 pick = hits[0]
+    if not pick and not p.new_customer:
+        pick = understand.pick_by_words(p.text, cands)
     if pick:
         _set_customer(sess, pick)
         sess.state, sess.candidates, sess.fails, sess.new_hint = "idle", [], 0, None
@@ -2125,6 +2286,8 @@ def _vaada_state(sess: Session, p: Parsed, text: str, lang: str, customers: list
             hits = [ids[cid] for cid, _ in p.customer_candidates if cid in ids]
             pick = hits[0] if len(hits) == 1 else None
         if not pick:
+            pick = understand.pick_by_words(text, cands)
+        if not pick:
             return _vaada_fail(sess, lang, p, render("choose_customer", lang, n=len(cands), options="; ".join(
                 f"{i + 1}. {c['label']}" for i, c in enumerate(cands))))
         _vaada_customer(v, pick)
@@ -2313,6 +2476,8 @@ def _multi_state(sess: Session, p: Parsed, text: str, lang: str, customers: list
             ids = {c["id"]: c for c in cands}
             hits = [ids[cid] for cid, _ in p.customer_candidates if cid in ids]
             pick = hits[0] if len(hits) == 1 else None
+        if not pick:            # "Anu Taylor" / "टेलर वाली": the describing word picks one
+            pick = understand.pick_by_words(text, cands)
         if p.cancel and not pick:
             _clear(sess)
             return _resp(sess, render("cancelled", lang), parsed=p)
@@ -2320,6 +2485,11 @@ def _multi_state(sess: Session, p: Parsed, text: str, lang: str, customers: list
             return _multi_fail(sess, lang, p)
         ln = lines[m.pop("choosing")]
         ln.update(customer_id=pick["id"], label=pick["label"], name=pick["name"], cands=None)
+        # the same name said again in the sentence ("अनु को 300 ... उसने 500") is the same person: ask once
+        for other in lines:
+            if (other.get("cands") and other.get("spoken") == ln.get("spoken")
+                    and any(c["id"] == pick["id"] for c in other["cands"])):
+                other.update(customer_id=pick["id"], label=pick["label"], name=pick["name"], cands=None)
         sess.candidates, sess.fails = [], 0
         return _multi_next(sess, lang, p)
     if state in ("multi_ask_type", "multi_confirm"):

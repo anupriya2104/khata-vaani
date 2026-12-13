@@ -4,7 +4,7 @@ import json
 import httpx
 import pytest
 
-from app import dialog, ledger, llm
+from app import dialog, ledger, llm, understand
 
 
 @pytest.fixture
@@ -14,6 +14,7 @@ def calls(monkeypatch):
     monkeypatch.setattr(llm, "llm_extract", lambda text, timeout=12.0: seen.append(text) or None)
     monkeypatch.setattr(llm, "read_actions", lambda text, timeout=None: seen.append(text) or None)
     monkeypatch.setattr(llm, "ask_json", lambda *a, **k: None)
+    monkeypatch.setattr(understand, "ask", lambda text, *a, **k: seen.append(text) or None)
     ledger.reset_demo()
     dialog.reset_sessions()
     return seen
@@ -41,11 +42,12 @@ def test_short_noise_never_goes(calls):
     assert calls == []
 
 
-def test_no_llm_while_confirming(calls):
+def test_while_confirming_only_a_sentence_the_rules_missed_goes(calls):
     say("रमेश को 50 उधार")
-    say("ब्लू व्हेल पतंग उड़ाओ आसमान में")
-    say("ब्लू व्हेल पतंग उड़ाओ आसमान में")                     # 2nd fail: the app gives up, back to idle
-    assert calls == []                                     # while "सही है?" was open: rules only
+    say("ब्लू व्हेल पतंग उड़ाओ आसमान में")                     # not understood: the AI gets one look
+    assert calls == ["ब्लू व्हेल पतंग उड़ाओ आसमान में"]
+    say("रद्द")
+    assert len(calls) == 1                                 # a plain answer never waits for the AI
 
 
 def _capture(monkeypatch, status_first=200):
