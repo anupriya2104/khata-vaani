@@ -464,7 +464,7 @@ def _migrate(conn) -> None:
 
 # columns added after a database was first made: (table, column, type)
 NEW_COLUMNS = (("shops", "gstin", "TEXT"), ("products", "sell_paise", "INTEGER"),
-               ("supplier_entries", "invoice_no", "TEXT"))
+               ("supplier_entries", "invoice_no", "TEXT"), ("suppliers", "gstin", "TEXT"))
 
 
 def _add_new_columns(conn) -> None:

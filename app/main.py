@@ -599,12 +599,14 @@ class SupplierIn(BaseModel):
     name: str = Field(min_length=1, max_length=60)
     phone: str | None = Field(default=None, max_length=20)
     upi: str | None = Field(default=None, max_length=60)
+    gstin: str | None = Field(default=None, max_length=20)
 
 
 class SupplierEdit(BaseModel):
     name: str | None = Field(default=None, max_length=60)
     phone: str | None = Field(default=None, max_length=20)
     upi: str | None = Field(default=None, max_length=60)
+    gstin: str | None = Field(default=None, max_length=20)      # "" removes it
 
 
 class SupplierEntryIn(BaseModel):
@@ -623,7 +625,7 @@ def suppliers_list() -> dict:
 @app.post("/api/suppliers")
 def suppliers_add(body: SupplierIn) -> dict:
     try:
-        return supplier.create(body.name, body.phone, body.upi)
+        return supplier.create(body.name, body.phone, body.upi, body.gstin)
     except ValueError as e:
         raise HTTPException(422, str(e))
 
@@ -639,9 +641,11 @@ def supplier_one(sid: int) -> dict:
 @app.patch("/api/suppliers/{sid}")
 def supplier_edit(sid: int, body: SupplierEdit) -> dict:
     try:
-        return supplier.update(sid, body.phone, body.upi, body.name)
+        return supplier.update(sid, body.phone, body.upi, body.name, body.gstin)
     except KeyError:
         raise HTTPException(404, "supplier not found")
+    except ValueError as e:
+        raise HTTPException(422, str(e))
 
 
 @app.post("/api/suppliers/{sid}/entries")
@@ -1438,7 +1442,7 @@ def _asset_version() -> str:
     """A short fingerprint of the app's code and styles. Pages link /static/app.js?v=<this>, so after every
     update phones load the new files at once instead of a stale copy from the browser cache."""
     h = hashlib.sha256()
-    for name in ("style.css", "ui.css", "login.css", "i18n.js", "i18n-ui.js", "app.js", "login.js", "intro.js"):
+    for name in ("style.css", "ui.css", "login.css", "i18n.js", "i18n-ui.js", "i18n-gst.js", "app.js", "login.js", "intro.js"):
         p = STATIC / name
         if p.exists():
             h.update(p.read_bytes())

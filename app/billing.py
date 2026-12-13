@@ -19,18 +19,18 @@ from .textnorm import normalize, phonetic_key
 
 # what customers ask for -> catalogue category
 CATEGORY_WORDS = {
-    "salt": ["namak", "salt", "uppu", "नमक", "मीठ", "நமக்", "உப்பு", "নুন", "লবণ"],
-    "sugar": ["cheeni", "chini", "sugar", "shakkar", "चीनी", "शक्कर", "साखर", "sakkarai", "சர்க்கரை", "চিনি"],
-    "atta": ["aata", "atta", "flour", "gehun", "आटा", "पीठ", "আটা"],
-    "oil": ["tel", "oil", "तेल", "ennai", "எண்ணெய்", "তেল"],
-    "milk": ["doodh", "dudh", "milk", "दूध", "paal", "பால்", "দুধ"],
-    "biscuit": ["biscuit", "biscuits", "biskut", "बिस्कुट", "বিস্কুট"],
-    "noodles": ["noodles", "noodle", "नूडल्स"],
-    "detergent": ["detergent", "washing", "powder", "डिटर्जेंट"],
-    "soap": ["sabun", "saabun", "soap", "साबुन", "साबण", "sopu", "சோப்பு", "সাবান"],
-    "tea": ["chai", "chaipatti", "tea", "patti", "चाय", "पत्ती", "चहा", "டீ", "চা"],
-    "rice": ["chawal", "chaawal", "rice", "चावल", "तांदूळ", "arisi", "அரிசி", "চাল"],
-    "dal": ["dal", "daal", "दाल", "डाळ", "paruppu", "பருப்பு", "ডাল"],
+    "salt": ["namak", "salt", "सॉल्ट", "साल्ट", "सोल्ट", "salts", "मीठ्", "loon", "uppu", "नमक", "मीठ", "நமக்", "உப்பு", "নুন", "লবণ"],
+    "sugar": ["cheeni", "chini", "sugar", "शुगर", "sugars", "shakkar", "चीनी", "शक्कर", "साखर", "sakkarai", "சர்க்கரை", "চিনি"],
+    "atta": ["aata", "atta", "flour", "wheat", "अट्टा", "फ्लोर", "कणीक", "kanik", "gehun", "आटा", "पीठ", "আটা"],
+    "oil": ["tel", "oil", "ऑयल", "आयल", "oils", "refined", "रिफाइंड", "तेल", "ennai", "எண்ணெய்", "তেল"],
+    "milk": ["doodh", "dudh", "milk", "मिल्क", "दूध", "paal", "பால்", "দুধ"],
+    "biscuit": ["biscuit", "biscuits", "biskut", "cookie", "cookies", "बिस्किट", "बिस्कीट", "बिस्कुट", "বিস্কুট"],
+    "noodles": ["noodles", "noodle", "नूडल", "नूडल्स्", "नूडल्स"],
+    "detergent": ["detergent", "washing", "powder", "surf", "पाउडर", "वाशिंग", "डिटर्जेंट"],
+    "soap": ["sabun", "saabun", "soap", "soaps", "सोप", "bathing", "साबुन", "साबण", "sopu", "சோப்பு", "সাবান"],
+    "tea": ["chai", "chaipatti", "tea", "टी", "tealeaves", "patti", "चाय", "पत्ती", "चहा", "டீ", "চা"],
+    "rice": ["chawal", "chaawal", "rice", "राइस", "basmati", "चावल", "तांदूळ", "arisi", "அரிசி", "চাল"],
+    "dal": ["dal", "daal", "lentil", "lentils", "pulses", "pulse", "डाल", "दाल", "डाळ", "paruppu", "பருப்பு", "ডাল"],
 }
 CATEGORY_NAME = {"hi": {"salt": "नमक", "sugar": "चीनी", "atta": "आटा", "oil": "तेल", "milk": "दूध", "biscuit": "बिस्कुट",
                         "noodles": "नूडल्स", "detergent": "सर्फ", "soap": "साबुन", "tea": "चाय पत्ती", "rice": "चावल",
@@ -123,7 +123,7 @@ CASH_WORDS = L._n(["nakad", "naqad", "nagad", "cash", "rokda", "rokra", "rokada"
                    "rokkam", "ரொக்கம்", "रोख", "নগদ", "ক্যাশ"])
 UPI_WORDS = L._n(["upi", "gpay", "googlepay", "google", "phonepe", "paytm", "online", "scan", "qr", "bhim",
                   "यूपीआई", "यूपीआय", "युपीआय", "यू पी आय", "ऑनलाइन", "पेटीएम", "फोनपे", "gpay", "யூபிஐ", "ইউপিআই", "অনলাইন"])
-UDHAAR_WORDS = L.GIVEN_WORDS
+UDHAAR_WORDS = L.GIVEN_WORDS | L._n(["account", "tab", "khata", "khate", "खाते", "खाता", "खात्यावर", "खात्यात"])
 DONE_WORDS = L._n(["bas", "बस", "total", "टोटल", "kul", "कुल", "hogaya", "itna", "itnaa", "इतना", "bill", "बिल",
                    "finish", "done", "that's", "thats", "bus", "पूरा", "poora", "pura", "போதும்", "pothum", "podhum",
                    "அவ்வளவுதான்", "மொத்தம்", "झाले", "एवढेच", "एकूण", "ব্যস", "মোট", "এইটুকু"])
@@ -184,7 +184,10 @@ NOT_GOODS = L.GIVEN_WORDS | L.RECEIVED_VERBS | L.NEW_CUSTOMER_WORDS | PLACE_WORD
 
 def match(toks: list[str], products: list[dict]) -> tuple[list[dict], set[int], str | None]:
     """Products this text names -> (candidates, token positions used, category)."""
-    keys = [phonetic_key(t) if not t.isdigit() and t not in NOT_GOODS else "" for t in toks]
+    # number words ("अर्धा", "dedh", "two") are never part of a product's name
+    nums = {i for sp in parse_numbers(toks) for i in range(sp.start, sp.end)}
+    keys = [phonetic_key(t) if not t.isdigit() and t not in NOT_GOODS and i not in nums else ""
+            for i, t in enumerate(toks)]
     used: set[int] = set()
     cats = set()
     for i, k in enumerate(keys):
@@ -203,7 +206,14 @@ def match(toks: list[str], products: list[dict]) -> tuple[list[dict], set[int], 
     if branded:
         if cats:
             narrowed = [(p, pos) for p, pos in branded if p["category"] in cats]
-            branded = narrowed or branded
+            if not narrowed:
+                # "Aashirvaad salt" when the shop has Aashirvaad only as atta: that item is not in stock.
+                # Never offer a different thing (the atta, or Tata salt) for it: no candidates, but the words
+                # that named it and its kind come back, so callers know goods were asked for.
+                for _, pos in branded:
+                    used |= pos
+                return [], used, next(iter(cats))
+            branded = narrowed
         best = max(len(pos) for _, pos in branded)
         branded = [(p, pos) for p, pos in branded if len(pos) == best]
         for _, pos in branded:
@@ -406,7 +416,7 @@ def split_products(toks: list[str], products: list[dict]) -> list[list[str]]:
 def parse_items(text: str, products: list[dict] | None = None) -> dict:
     """-> {lines: [...], choices: [{toks, used, options, category}], unknown: [segment text]}"""
     products = products if products is not None else ledger.list_products()
-    out = {"lines": [], "choices": [], "unknown": []}
+    out = {"lines": [], "choices": [], "unknown": [], "missing": []}
     pieces = [part for seg in segments(text) for part in split_products(two_before_goods(seg, products), products)]
     for toks in pieces:
         body = [t for t in toks if t not in CASH_WORDS | UPI_WORDS | STOCK_IN_WORDS | STOCK_WORDS | STOCK_ADD | BILL_WORDS]
@@ -419,6 +429,16 @@ def parse_items(text: str, products: list[dict] | None = None) -> dict:
         elif cands:
             out["choices"].append({"toks": body, "used": sorted(used), "options": [c["id"] for c in cands],
                                    "category": cat})
+        elif used and cat:                      # a brand + kind the shop does not stock ("Aashirvaad salt")
+            # sold only if a price was said after the name ("aashirvaad salt 25"); "एक" before it is a count
+            after = [sp for sp in parse_numbers(body) if sp.kind == "amount" or sp.start > max(used)]
+            fl = free_line(body) if after else None
+            if fl:
+                out["lines"].append(fl)          # with a price said it is sold as a loose item
+            else:
+                said = " ".join(body[i] for i in sorted(used))
+                cw = next((t for t in body if phonetic_key(t) in _GENERIC), "")
+                out["missing"].append(f"{said} {cw}".strip() if cw and cw not in said.split() else said)
         else:
             fl = free_line(body)
             if fl:
@@ -493,7 +513,8 @@ def classify(text: str, has_known_customer: bool, has_amount: bool, products: li
     """'bill' | 'stock_in' | 'stock_query' | 'low_stock' | 'sales_today' | None (leave it to the khata flow)."""
     toks = normalize(text).split()
     s = set(toks)
-    named = bool(match(toks, products)[0])
+    m = match(toks, products)
+    named = bool(m[0]) or bool(m[1] and m[2])          # also goods the shop does not stock ("Aashirvaad salt")
     if s & SALES_WORDS and not has_amount and not has_known_customer and (s & (L.QUERY_WORDS | L.TOTAL_WORDS | LEFT_WORDS)):
         return "sales_today"
     if has_known_customer or s & L.REMOVE_WORDS or s & L.UNDO_WORDS:

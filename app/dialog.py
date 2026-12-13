@@ -1548,12 +1548,16 @@ def _bill_start(sess: Session, p: Parsed, text: str, lang: str, customers: list[
     return _resp(sess, _r("bill_start", lang), parsed=p)
 
 
+ON_ACCOUNT = L._n(["account", "khata", "khaate", "khate", "tab", "credit", "udhaar", "udhar", "खाते", "खाता", "उधार",
+                   "खात्यात", "खात्यावर", "খাতায়", "கணக்கில்"])
+
+
 def _goods_without_money(text: str, products: list[dict]) -> bool:
     """The sentence names the shop's goods and every number in it is a count or weight of them
     ('2 parle g aur 1 maggi', 'दो किलो चीनी'), none is money ('50 उधार', '28 रुपये')."""
     toks = normalize(text).split()
-    cands, used, _ = billing.match(toks, products)
-    if not cands:
+    cands, used, cat = billing.match(toks, products)
+    if not cands and not (used and cat):
         return False
     for sp in parse_numbers(toks):
         if sp.kind == "amount":
@@ -1578,7 +1582,8 @@ def _shop_idle(sess: Session, p: Parsed, text: str, lang: str, customers: list[d
         toks = normalize(text).split()
         _, used, _ = billing.match(toks, products)
         name_toks = set(normalize(p.customer).split())
-        cue = set(toks) & (L.PARTICLES | L.GIVEN_WORDS | L.PURCHASE_VERBS | L.RECEIVED_VERBS | {"to", "for", "from"})
+        cue = set(toks) & (L.PARTICLES | L.GIVEN_WORDS | L.PURCHASE_VERBS | L.RECEIVED_VERBS
+                           | {"to", "for", "from", "on", "account", "khata", "credit", "tab"})
         if cue and not name_toks & {toks[i] for i in used} and not name_toks & (billing.DONE_WORDS | billing.BILL_WORDS):
             known = True      # a real name with a case word ('ne', 'ko', 'liya'); a lone word like 'dhaniya' is an item
     if known and set(normalize(p.customer or "").split()) <= billing.DAMAGE_WORDS:
@@ -1619,6 +1624,14 @@ def _shop_idle(sess: Session, p: Parsed, text: str, lang: str, customers: list[d
         kind_c, val = _resolve(p, customers)
         if kind_c == "ok":
             sess.bill["pay"] = {"customer_id": val["id"], "customer_label": val["label"], "paid": None, "method": None}
+    elif not p.customer and set(normalize(text).split()) & ON_ACCOUNT:
+        # "put two packets of milk on Ramesh account": a known customer's name said with 'account / khata / tab'
+        toks = normalize(text).split()
+        keys = {phonetic_key(t) for t in toks}
+        hits = [c for c in customers if c.get("name") and phonetic_key(normalize(c["name"]).split()[0]) in keys]
+        if len(hits) == 1:
+            c = hits[0]
+            sess.bill["pay"] = {"customer_id": c["id"], "customer_label": c["label"], "paid": None, "method": None}
     elif known and p.new_name and p.customer:
         # "सुरेश को दो पारले जी उधार" with no Suresh yet: the bill goes on a new khata for him
         sess.bill["pay"] = {"customer_id": None, "customer_label": p.customer, "new_name": p.customer,
@@ -1864,6 +1877,7 @@ def _bill_items(sess, p, text, lang, products, fresh=False) -> dict:
     b["choices"] += r["choices"]
     notes = _line_notes(added + updated, lang)
     notes += [_r("bill_unknown", lang, seg=seg) for seg in r["unknown"][:2]]
+    notes += [_r("bill_not_stocked", lang, seg=seg) for seg in r.get("missing", [])[:2]]
     sess.state = "bill"
     pay = billing.payment(text)
     paying = pay["cash"] or pay["upi"] or (pay["udhaar"] and b.get("pay"))
@@ -1887,7 +1901,7 @@ def _bill_items(sess, p, text, lang, products, fresh=False) -> dict:
         return _resp(sess, _join_r(first, *notes, ask), parsed=p)
     if not head:
         if not b["lines"]:
-            if fresh and not r["unknown"]:
+            if fresh and not r["unknown"] and not r.get("missing"):
                 return _resp(sess, _r("bill_empty", lang), parsed=p)
             if fresh:
                 sess.bill, sess.state = None, "idle"

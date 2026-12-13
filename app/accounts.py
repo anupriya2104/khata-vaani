@@ -116,6 +116,12 @@ GSTIN_RE = re.compile(r"\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]")
 _GST_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
 
+def gst_verify_url() -> str:
+    """Where 'Verify GST' goes: the GST portal's public 'Search Taxpayer' page by default (the number is pasted
+    there; the portal shows the legal name and whether it is active). GST_VERIFY_URL can point to our own page."""
+    return os.environ.get("GST_VERIFY_URL", "https://services.gst.gov.in/services/searchtp")
+
+
 def gstin_ok(v: str) -> bool:
     """A GST number: 15 characters (state code, PAN, entity number, 'Z', check character) whose last character
     matches the official check-digit rule, so a typo in any one character is caught without the GST portal."""
@@ -412,7 +418,8 @@ def public_shop(shop: dict | None) -> dict | None:
     m = shop["mobile"]
     return {"id": shop["id"], "owner_name": shop["owner_name"], "shop_name": shop["shop_name"],
             "mobile": m, "mobile_masked": f"{m[:2]}xxxxxx{m[-2:]}", "lang": shop["lang"], "email": shop["email"],
-            "upi_id": shop["upi_id"], "city": shop["city"], "gstin": shop.get("gstin"), "is_demo": bool(shop["is_demo"])}
+            "upi_id": shop["upi_id"], "city": shop["city"], "gstin": shop.get("gstin"), "is_demo": bool(shop["is_demo"]),
+            "gst_verify_url": gst_verify_url()}
 
 
 # ------------------------------------------------------------------ open on another device
