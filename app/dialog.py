@@ -558,6 +558,14 @@ def handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str | 
     spoken = L.strip_wake((text or "").strip())[0]      # as Chrome wrote it, for the reply language (te / kn)
     said = rest if named else heard
     sess = get_session(sid)
+    w = set(normalize(said).split())
+    if sess.state in ("idle", "bill") and w & WA_WORDS and w & SEND_WORDS and w & BILLISH \
+            and not w & L._n(["reminder", "remind", "yaad", "याद", "tagada", "तगादा"]):
+        # "send this bill on WhatsApp": the app cannot send messages itself - say where the button is
+        lang = reply_lang if reply_lang in SUPPORTED_LANGS else (sess.lang or "hi")
+        out = _resp(sess, render("wa_self", lang))
+        out["heard"] = said
+        return out
     idle, fails0 = sess.state == "idle", sess.fails
     sess.not_understood = False
     # a button's own command ("mujhe whatsapp karo", "haan") is exact: the AI is never asked, so it never waits
@@ -2834,9 +2842,21 @@ SMALL_FILL = L._n(["you", "so", "much", "very", "ji", "bhai", "bhaiya", "sir", "
                    "बहुत", "a", "lot"])
 
 
+WA_WORDS = L._n(["whatsapp", "watsapp", "whatsap", "watsap", "whatsup", "व्हाट्सएप", "व्हाट्सऐप", "वॉट्सऐप", "वाट्सएप",
+                 "व्हॉट्सॲप", "হোয়াটসঅ্যাপ", "வாட்ஸ்அப்"])
+SEND_WORDS = L._n(["send", "share", "forward", "bhejo", "bhej", "bhejna", "bhejdo", "भेजो", "भेज", "भेजना", "भेजिए",
+                   "पाठवा", "पाठव", "পাঠাও", "পাঠান", "அனுப்பு", "அனுப்புங்க"])
+BILLISH = L._n(["bill", "bills", "receipt", "invoice", "pdf", "this", "it", "बिल", "रसीद", "पावती", "বিল", "রসিদ", "பில்",
+                "ye", "yeh", "ise", "isko", "इसे", "इसको", "यह", "ये"])
+
+
 def handle_parsed(sess: Session, p: Parsed, text: str, lang: str, customers: list[dict]) -> dict:
     """Route an already-parsed sentence from idle (also used after an offer was answered by saying
     something new): a promise, the counter (bill / stock), several entries, or one entry."""
+    w = set(normalize(text).split())
+    if w & WA_WORDS and w & SEND_WORDS and w & BILLISH and p.intent not in ("remind",):
+        # "send this bill on WhatsApp": the app cannot send messages itself - say where the button is
+        return _resp(sess, render("wa_self", lang), parsed=p)
     nav = navigate.understand(text)
     if nav is not None:
         return _navigate(sess, nav, p, text, lang, customers)

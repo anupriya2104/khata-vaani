@@ -760,6 +760,17 @@
   const SESSION_MS = 20000;
   const inSession = () => Date.now() < (S.sessionUntil || 0);
   const keepSession = () => { S.sessionUntil = Date.now() + SESSION_MS; S.lastWake = Date.now(); showWake(); };
+  // counts and goods words in any language: "two packets", "दो किलो", "एक पैकेट"
+  const ITEM_WORD = /\b(?:one|two|three|four|five|six|seven|eight|nine|ten|dozen|half|packets?|packs?|kilos?|kg|grams?|litres?|liters?|pieces?|bottles?|salt|sugar|oil|milk|atta|flour|rice|dal|tea|soap|biscuits?)\b|एक|दो|तीन|चार|पाँच|पांच|पैकेट|किलो|ग्राम|लीटर|दर्जन|आधा|डेढ़|नमक|चीनी|तेल|दूध|आटा|चावल|दाल|चाय|साबुन|दोन|पाकीट|मीठ|साखर|অর্ধেক|প্যাকেট|কেজি|பாக்கெட்|கிலோ/iu;
+  // a word of a product in the shop's stock list ("maggi", "parle", "tata", "मैगी")
+  function namesProduct(text) {
+    const words = (text || "").toLowerCase().split(/[\s,.।!?]+/).filter((w) => w.length >= 3);
+    if (!words.length) return false;
+    return (S.products || []).some((p) => {
+      const names = `${p.name || ""} ${p.brand || ""} ${p.aliases || ""}`.toLowerCase().split(/[\s,()-]+/).filter((w) => w.length >= 3);
+      return names.some((n) => words.includes(n));
+    });
+  }
   const LOOKS_LIKE_WORK = /\p{Nd}|udh|उधा|उधर|जमा|jama|diy|दिए|दिया|dey|बेच|bech|kharch|खर्च|aaye|आए|आये|गल्ल|galle|gale|बिल|bill|दुकान|dukaan|ধার|টাকা|கடன்|ரூபாய்|याद|yaad|हिसाब|hisa|बाकी|baak|baki|कितन|kitn|स्टॉक|stock|सप्लाय|suppl|लिख|likh|रद्द|cancel|आठवण|बाकी|মনে|বাকি|নিনைவ|நினைவ|மீதி|remind/iu;
   // a known customer's name in the sentence also means it was probably meant for the app
   const namesCustomer = (text) => {
@@ -824,6 +835,11 @@
     // "इसको कैंसिल करें", "हाँ लिख दो", "सही है भाई" count without the name. Plain chatter still does not.
     if (qOpen() && CARD_REPLY.test(text) && text.trim().split(/\s+/).length <= 7) {
       keepSession(); return send(text);
+    }
+    // a bill is open: items, amounts and "done" are always for the app ("Starter salt two packets" was dropped)
+    if (/^bill/.test(S.qState || "") && (LOOKS_LIKE_WORK.test(text) || ITEM_WORD.test(text) || namesProduct(text)
+        || /\b(?:done|that'?s\s+(?:it|all)|bas|बस|cash|upi|nakad|नकद|credit|udhaar|उधार)\b/iu.test(text))) {
+      S.awake = 0; keepSession(); return send(text);
     }
     if (S.awake > 0) {                                     // the app asked something
       if (isAnswer(text)) { S.awake = 0; keepSession(); return send(text); }
@@ -1890,11 +1906,15 @@
   // ---------------------------------------------------------------- GST: 15 characters + the official check character
   const GST_CH = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
   function gstClean(v) { return String(v || "").replace(/[\s-]/g, "").toUpperCase(); }
-  function gstOk(v) {
+  function gstShape(v) {
     v = gstClean(v);
     if (!/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(v)) return false;
     const st = +v.slice(0, 2);
-    if (!((st >= 1 && st <= 38) || st === 97 || st === 99)) return false;
+    return (st >= 1 && st <= 38) || st === 97 || st === 99;
+  }
+  function gstOk(v) {
+    v = gstClean(v);
+    if (!gstShape(v)) return false;
     let total = 0;
     for (let i = 0; i < 14; i++) { const p = GST_CH.indexOf(v[i]) * (i % 2 ? 2 : 1); total += Math.floor(p / 36) + (p % 36); }
     return GST_CH[(36 - (total % 36)) % 36] === v[14];
@@ -1911,8 +1931,8 @@
   });
   function gstHint(input, hint) {
     const v = gstClean(input.value);
-    hint.textContent = !v ? "" : (gstOk(v) ? t("gst_ok") : (v.length >= 15 ? t("gst_bad") : ""));
-    hint.className = "gst-hint " + (v && gstOk(v) ? "ok" : "bad");
+    hint.textContent = !v ? "" : (gstOk(v) ? t("gst_ok") : gstShape(v) ? t("gst_warn") : (v.length >= 15 ? t("gst_bad") : ""));
+    hint.className = "gst-hint " + (v && gstOk(v) ? "ok" : gstShape(v) ? "warn" : "bad");
   }
   // the stock tab: how much of the stock comes from suppliers with a GSTIN
   function renderGstBox() {
@@ -1939,7 +1959,7 @@
       `<span>${esc(x.name)} ${inr(x.balance)} · ${esc(x.overdue ? t("sup_overdue") : t("sup_due_on", { d: fmtDate(x.due_date) }))}</span>`).join("")}</div>` : "";
     $("#supList").innerHTML = S.sups.length ? S.sups.map((x) => `<li class="row sup-row clickable" data-sid="${x.id}">
         <span class="av av-sup" aria-hidden="true">${esc((x.name || "?").trim().charAt(0).toUpperCase())}</span><div class="row-main"><span class="name">${esc(x.name)}</span> ${supDueTag(x)}
-        <span class="sub">${x.phone ? "📱 " + esc(x.phone) : ""}${x.upi ? " · UPI" : ""}${x.gst_ok ? ` · <span class="gst-badge">${esc(t("gst_badge"))} ✓</span>` : ""}</span></div>
+        <span class="sub">${x.phone ? "📱 " + esc(x.phone) : ""}${x.upi ? " · UPI" : ""}${x.gstin ? ` · <span class="gst-badge${x.gst_ok ? "" : " warn"}">${esc(t("gst_badge"))} ${x.gst_ok ? "✓" : "⚠"}</span>` : ""}</span></div>
         <b class="amt ${x.balance ? "debt" : ""}">${x.balance ? inr(x.balance) : esc(t("sup_clear"))}</b></li>
         <li class="sup-detail" id="supD${x.id}" hidden></li>`).join("")
       : `<li class="empty">${esc(t("sup_none"))}</li>`;
@@ -1963,7 +1983,7 @@
         <b class="${e.type === "paid" ? "pos" : "debt"}">${e.type === "paid" ? "−" : "+"}${inr(e.amount)}</b>
         ${e.undone ? `<small>${esc(t("sup_undone"))}</small>` : `<button type="button" class="link" data-undo="${e.id}">${esc(t("sup_undo"))}</button>`}</li>`).join("");
     const gstLine = x.gstin ? `<div class="gst-line"><span class="gst-badge">${esc(t("gst_badge"))}</span> <code>${esc(x.gstin)}</code>
-        <small class="gst-hint ${x.gst_ok ? "ok" : "bad"}">${esc(x.gst_ok ? t("gst_ok") : t("gst_bad"))}</small> ${gstVerifyLink(x.gstin)}</div>` : "";
+        <small class="gst-hint ${x.gst_ok ? "ok" : "warn"}">${esc(x.gst_ok ? t("gst_ok") : t("gst_warn"))}</small> ${gstVerifyLink(x.gstin)}</div>` : "";
     box.innerHTML = gstLine + `<div class="sup-actions">
         ${upi ? `<a class="ghost" href="${upi}">${esc(t("sup_pay_upi"))} ${inr(x.balance)}</a>` : ""}
         ${x.phone && open.length ? `<a class="ghost" target="_blank" rel="noopener" href="${waLink(x.phone, buyText(open))}">${esc(t("sup_send_list"))}</a>` : ""}
@@ -1988,7 +2008,7 @@
       ev.preventDefault();
       const fd = new FormData(ev.target);
       const g = gstClean(fd.get("gstin"));
-      if (g && !gstOk(g)) { toast(t("gst_bad")); return; }
+      if (g && !gstShape(g)) { toast(t("gst_bad")); return; }
       api(`/api/suppliers/${sid}`, { method: "PATCH", body: JSON.stringify({ phone: fd.get("phone"), upi: fd.get("upi"), gstin: g }) })
         .then(() => loadSuppliers()).catch((e) => toast(e.message));
     });
@@ -2009,7 +2029,7 @@
   $("#supForm").addEventListener("submit", (ev) => {
     ev.preventDefault();
     const g = gstClean($("#supGst").value);
-    if (g && !gstOk(g)) { toast(t("gst_bad")); $("#supGst").focus(); return; }
+    if (g && !gstShape(g)) { toast(t("gst_bad")); $("#supGst").focus(); return; }
     api("/api/suppliers", { method: "POST", body: JSON.stringify({ name: $("#supName").value, phone: $("#supPhone").value || null, upi: $("#supUpi").value || null, gstin: g || null }) })
       .then(() => { ev.target.reset(); $("#supGstHint").textContent = ""; ev.target.hidden = true; loadSuppliers(); }).catch((e) => toast(e.message));
   });

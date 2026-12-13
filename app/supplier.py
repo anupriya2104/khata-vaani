@@ -18,7 +18,7 @@ from datetime import date, timedelta
 from . import dates, ledger
 from . import lexicon as L
 from .numbers import parse_numbers
-from .accounts import gstin_ok
+from .accounts import gstin_ok, gstin_shape_ok
 from .textnorm import normalize, phonetic_key
 
 SCHEMA = ledger.SUPPLIER_SCHEMA
@@ -50,7 +50,9 @@ def clean_gstin(v: str | None) -> str | None:
     v = re.sub(r"[\s-]", "", v or "").upper()
     if not v:
         return None
-    if not gstin_ok(v):
+    # the shape must be right; a check character that does not match is saved but shown as 'verify on the
+    # portal' (gst_ok False) - the shopkeeper is never blocked from writing down the number on the supplier's bill
+    if not gstin_shape_ok(v):
         raise ValueError("invalid_gstin")
     return v
 

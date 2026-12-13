@@ -472,6 +472,13 @@ B = {
         "hi": " '{seg}' समझ नहीं आया — दाम के साथ बोलिए, जैसे 'धनिया 20'।",
         "en": " Didn't catch '{seg}' — say it with a price, like 'coriander 20'.",
     },
+    "wa_self": {
+        "hi": "मैं WhatsApp खुद नहीं भेज सकता — बिल के नीचे 'WhatsApp पर बिल भेजें' दबाइए, PDF के साथ आप भेजिए।",
+        "en": "I can't send WhatsApp messages myself — tap 'Send bill on WhatsApp' under the bill and send it from there, PDF included.",
+        "mr": "मी WhatsApp स्वतः पाठवू शकत नाही — बिलाखाली 'WhatsApp वर बिल पाठवा' दाबा आणि तुम्ही पाठवा.",
+        "ta": "நான் WhatsApp தானாக அனுப்ப முடியாது — பில்லின் கீழே உள்ள WhatsApp பட்டனை அழுத்தி நீங்கள் அனுப்புங்க.",
+        "bn": "আমি নিজে WhatsApp পাঠাতে পারি না — বিলের নিচে 'WhatsApp-এ বিল পাঠান' টিপে আপনি পাঠান।",
+    },
     "bill_not_stocked": {
         "hi": " '{seg}' आपके स्टॉक में नहीं है — दाम के साथ बोलिए तो बिल में जोड़ दूँ, जैसे '{seg} 25'।",
         "en": " '{seg}' is not in your stock — say it with a price to add it, like '{seg} 25'.",

@@ -530,3 +530,5 @@ body[data-tab="talk"] .home-btn, body:not([data-tab]) .home-btn { display: none;
   border-radius: 10px; background: #f1f8f3; border: 1px solid #cfe8d6; font-size: 14px; }
 .gst-box .link { margin-left: auto; }
 body.dark .gst-box, [data-theme="dark"] .gst-box { background: #16261c; border-color: #2a4a35; }
+.gst-hint.warn { color: #9a6700; }
+.gst-badge.warn { background: #fff4d6; color: #9a6700; }

@@ -220,8 +220,40 @@ def match(toks: list[str], products: list[dict]) -> tuple[list[dict], set[int], 
             used |= pos
         return [p for p, _ in branded], used, cat or branded[0][0]["category"]
     if cats:
-        return [p for p in products if p["category"] in cats], used, cat
+        in_cat = [p for p in products if p["category"] in cats]
+        guess = _brand_by_sound(toks, keys, used, in_cat)
+        if guess:                                # "Starter salt" (Tata salt, misheard): the salt brand it sounds like
+            pos, picked = guess
+            return picked, used | pos, cat
+        return in_cat, used, cat
     return [], set(), None
+
+
+def _brand_by_sound(toks, keys, used, in_cat):
+    """With a kind said ('salt') but no brand heard, a word next to it that sounds like one of that kind's brands
+    ('starter' ~ 'tata', 'data' ~ 'tata', 'anapurn' ~ 'annapurna'). Only a clear winner counts."""
+    import difflib
+    brands = {}
+    for p in in_cat:
+        b = phonetic_key(normalize(p.get("brand") or p["name"]).split()[0]) if (p.get("brand") or p["name"]) else ""
+        if b:
+            brands.setdefault(b, []).append(p)
+    if len(brands) < 2:
+        return None
+    best = []
+    for i, k in enumerate(keys):
+        if not k or i in used or len(k) < 3 or k in _GENERIC or toks[i] in L.UNITS or toks[i] in L.STOPWORDS:
+            continue
+        for b, ps in brands.items():
+            best.append((difflib.SequenceMatcher(None, k, b).ratio(), i, b))
+    if not best:
+        return None
+    best.sort(reverse=True)
+    top = best[0]
+    second = next((x for x in best[1:] if x[2] != top[2]), (0, 0, ""))
+    if top[0] >= 0.5 and top[0] - second[0] >= 0.2:
+        return {top[1]}, brands[top[2]]
+    return None
 
 
 def _size_span(spans):
