@@ -838,7 +838,7 @@
     }
     // a bill is open: items, amounts and "done" are always for the app ("Starter salt two packets" was dropped)
     if (/^bill/.test(S.qState || "") && (LOOKS_LIKE_WORK.test(text) || ITEM_WORD.test(text) || namesProduct(text)
-        || /\b(?:done|that'?s\s+(?:it|all)|bas|बस|cash|upi|nakad|नकद|credit|udhaar|उधार)\b/iu.test(text))) {
+        || /\b(?:done|dun|that'?s\s+(?:it|all)|bas|बस|cash|upi|nakad|नकद|credit|udhaar|उधार|more|add|another)\b|buil|bild|बिल|हो गया|झाले/iu.test(text))) {
       S.awake = 0; keepSession(); return send(text);
     }
     if (S.awake > 0) {                                     // the app asked something

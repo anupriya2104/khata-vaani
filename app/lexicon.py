@@ -671,6 +671,10 @@ STOPWORDS = all_keywords() | CHATTER | CREDIT_VERBS
 # English venue mishearings: "what to buy tomorrow" -> "what's the Y tomorrow", "spoiled 2 milk" -> "spoil to milk",
 # "Maggi" -> "Maggie" / "Nagal", "tell me" read as "tel" (oil)
 _EN_FIXES = [
+    # "bill done" heard as one word: "building", "build done", "bill dun", "bilding"
+    (re.compile(r"^\s*(?:okay\s+|ok\s+)?(?:building|bilding|build\s+done|bill\s+dun|bill\s+don|billdone|bill\s+then)\s*[.!]?\s*$", re.I), "bill done"),
+    # "two" heard as "to" / "too" before a count word: "give Himesh to packets", "to kilo sugar"
+    (re.compile(r"\b(?:to|too)\s+(?=(?:packets?|packs?|kilos?|kgs?|kilograms?|grams?|litres?|liters?|pieces?|bottles?|dozens?|more)\b)", re.I), "2 "),
     # questions the rules know in other words
     (re.compile(r"\bwhat\s+(?:did|have)\s+i\s+(?:sell|sold)\s+today\b|\bwhat\s+(?:was|got)\s+sold\s+today\b|\btoday'?s\s+sale\b", re.I), "sales today"),
     (re.compile(r"\bhow\s+much\s+(?:did|have)\s+i\s+(?:spend|spent)(?:\s+today)?\b|\bwhat\s+did\s+i\s+spend(?:\s+today)?\b", re.I), "how much expense today"),

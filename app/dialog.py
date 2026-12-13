@@ -531,6 +531,72 @@ def _shop_script(lang: str | None):
     return re.compile(_SCRIPT_OF.get(lang or "", r"(?!x)x"))
 
 
+_GIVE_TO = re.compile(r"\b(give|gave|add|sell|sold|take|took|bought|buy|put)\b((?:\s+[A-Za-z]+){0,2}?)\s+(?:to|too)\s+([A-Za-z]+)", re.I)
+
+
+_GIVE_NAME = re.compile(r"^\s*(?:please\s+)?give\s+([A-Za-z]{3,})\s+(\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten)\s+(.+?)\s*$", re.I)
+
+
+def _give_name_goods(text: str) -> str:
+    """"give Himesh 2 peanut" / "give Himesh 2 parle g" -> "Himesh ko 2 peanut udhaar": a customer and goods on credit
+    (the English word order hid the new name). Money said ("give Himesh 50") is left alone."""
+    m = _GIVE_NAME.match(text or "")
+    if not m:
+        return text
+    name, n, rest = m.group(1), m.group(2), m.group(3)
+    if normalize(name) in L.STOPWORDS or normalize(name) in ("it", "him", "her", "them", "me", "the"):
+        return text
+    if re.search(r"\b(?:rs|rupees?|₹)\b", rest, re.I):
+        return text
+    rest = re.sub(r"\s*\bon\s+credit\b|\s*\bon\s+(?:his|her)\s+account\b", "", rest, flags=re.I)
+    return f"{name} ko {n} {rest} udhaar"
+
+
+PAY_MODE = L._n(["upi", "online", "paytm", "gpay", "phonepe", "cash", "nakad", "cheque", "card", "qr", "se", "ka", "ki",
+                  "ke", "wala", "wali", "rupay", "rupaye", "rupees", "rs", "baaki", "baki", "bacha", "aur", "and"])
+
+
+def _count_of_goods(text: str, p: Parsed, customers: list[dict]) -> str | None:
+    """'Himesh ko 2 peanut udhaar': the 2 counts peanuts (not ₹2) - a small plain number right before a word that is
+    not a name, unit, particle or known word. Returns '2 peanut' to keep as the item; the amount is then asked."""
+    if p.amount is None or p.amount_explicit or p.type == "credit_received":
+        return None                     # money paid in is always money
+    toks = normalize(text).split()
+    spans = [sp for sp in parse_numbers(toks)]
+    if len(spans) != 1 or spans[0].kind != "plain" or spans[0].value > 50 or spans[0].end >= len(toks):
+        return None
+    nxt = toks[spans[0].end]
+    if nxt in billing.CASH_WORDS or nxt in billing.UPI_WORDS or nxt in PAY_MODE:
+        return None
+    if nxt in L.STOPWORDS or nxt in L.UNITS or nxt in L.PARTICLES or nxt in L.GIVEN_WORDS:
+        return None
+    if any(normalize(c["name"]).split()[:1] == [nxt] for c in customers if c.get("name")):
+        return None
+    if nxt not in understand.unexplained(" ".join(toks), customers):
+        return None
+    return f"{spans[0].value:g} {nxt}"
+
+
+def _two_not_to(text: str) -> str:
+    """English 'two' written as 'to': "give Himesh to peanut" -> "give Himesh 2 peanut". Only with no other number
+    in the sentence and when the word after 'to' is not a customer ("give 50 to Ramesh", "give it to Anup" stay)."""
+    if not text or re.search(r"\d", text) or not re.search(r"[A-Za-z]", text):
+        return text
+    m = _GIVE_TO.search(text)
+    if not m:
+        return text
+    nxt = normalize(m.group(3))
+    if nxt in L.STOPWORDS or nxt in ("me", "him", "her", "them", "us", "the", "a", "an", "his", "my", "account", "khata"):
+        return text
+    try:
+        names = {normalize(c["name"]).split()[0] for c in ledger.list_customers() if c.get("name")}
+    except Exception:
+        names = set()
+    if nxt in names:
+        return text
+    return text[:m.start()] + f"{m.group(1)}{m.group(2)} 2 {m.group(3)}" + text[m.end():]
+
+
 def handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str | None = None,
            button: bool = False) -> dict:
     """One turn. 'heard' is the sentence after fixing common speech-recognition slips ("सऊदी" -> "सौ दिए");
@@ -543,6 +609,7 @@ def handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str | 
         out = _resp(sess, render("retry", lang))
         out["heard"] = heard
         return out
+    heard = _give_name_goods(_two_not_to(heard))
     rest, named = L.strip_wake(heard)
     if named and not rest:                      # just the app's name: "जी, बोलिए" (never "आवाज़ साफ़ नहीं आई")
         sess = get_session(sid)
@@ -1772,13 +1839,27 @@ BIG_WORDS = L._n(["bada", "bade", "badi", "big", "bigger", "large", "बड़�
 
 
 # ----------------------------------------------------------------- bill: adding items
-def _merge_line(b: dict, line: dict) -> bool:
+# "add two MORE packets of Maggi", "aur do maggi", "एक और": adds to the line instead of replacing its count
+MORE_WORDS = L._n(["more", "another", "extra", "additional", "add", "jodo", "जोड़ो", "जोड़", "daalo", "डालो", "aur", "और", "aani", "आणखी", "अजून", "aro", "আরও", "আর",
+                   "innum", "இன்னும்", "bhi", "भी", "also", "plus"])
+
+
+def _merge_line(b: dict, line: dict, more: bool = False) -> bool:
     """Same product said again corrects its line: what is said now replaces, what is not said is kept.
+    With 'more' ('add two more', 'do aur') the count said is added to the line's count.
     Returns True if an existing line was changed."""
     for i, l in enumerate(b["lines"]):
         same = (line["product_id"] and l["product_id"] == line["product_id"]) or \
                (not line["product_id"] and not l["product_id"] and l["name"].lower() == line["name"].lower())
         if same:
+            if more and l.get("qty") and line.get("qty"):
+                each = (l["amount"] / l["qty"]) if l.get("amount") is not None else None
+                line["qty"] = round(l["qty"] + line["qty"], 3)
+                line["qty_said"] = True
+                if line.get("price_said") and line.get("amount") is not None:
+                    line["amount"] = round((l.get("amount") or 0) + line["amount"], 2)
+                elif each is not None:
+                    line["amount"], line["price_said"] = round(each * line["qty"], 2), l.get("price_said")
             new = dict(line)
             if not line.get("qty_said") and l.get("qty") is not None:
                 new["qty"], new["qty_said"] = l["qty"], l.get("qty_said")
@@ -1880,8 +1961,9 @@ def _bill_items(sess, p, text, lang, products, fresh=False) -> dict:
     r = billing.parse_items(text, products)
     b["transcripts"].append(text)
     added, updated = [], []
+    more = bool(set(normalize(text).split()) & MORE_WORDS)
     for line in r["lines"]:
-        (updated if _merge_line(b, line) else added).append(line)
+        (updated if _merge_line(b, line, more) else added).append(line)
     b["choices"] += r["choices"]
     notes = _line_notes(added + updated, lang)
     notes += [_r("bill_unknown", lang, seg=seg) for seg in r["unknown"][:2]]
@@ -2853,6 +2935,9 @@ BILLISH = L._n(["bill", "bills", "receipt", "invoice", "pdf", "this", "it", "ब
 def handle_parsed(sess: Session, p: Parsed, text: str, lang: str, customers: list[dict]) -> dict:
     """Route an already-parsed sentence from idle (also used after an offer was answered by saying
     something new): a promise, the counter (bill / stock), several entries, or one entry."""
+    goods = _count_of_goods(text, p, customers)
+    if goods and p.customer:
+        p.amount, p.item = None, goods      # "2 peanut": a count of goods - the rupees are asked, never ₹2
     w = set(normalize(text).split())
     if w & WA_WORDS and w & SEND_WORDS and w & BILLISH and p.intent not in ("remind",):
         # "send this bill on WhatsApp": the app cannot send messages itself - say where the button is
