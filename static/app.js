@@ -533,7 +533,8 @@
     const head = [`🧾 *${S.shop ? S.shop.shop_name : $("#shop").textContent}*`,
       S.shop && S.shop.gstin ? `GSTIN: ${S.shop.gstin}` : "",
       `${t("bill")} #${b.no || b.id} · ${d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}`].filter(Boolean);
-    return `${head.join("\n")}\n\n${lines.join("\n")}\n\n*${t("total")}: ${inr(b.total)}*\n${pay}`
+    const gst = S.shop && S.shop.gstin ? `\n🛡 ${t("gst_bill", { g: S.shop.gstin, u: gstVerifyUrl() })}` : "";
+    return `${head.join("\n").replace(/\nGSTIN: [0-9A-Z]+/, "")}\n\n${lines.join("\n")}\n\n*${t("total")}: ${inr(b.total)}*\n${pay}${gst}`
       + (b.invoice_url ? `\n\n📄 ${t("inv_link")}: ${b.invoice_url}` : "") + `\n\n${t("thanks")}`;
   }
   // the PDF invoice as a file, fetched once when the bill appears, so a tap can share it at once
@@ -1876,8 +1877,48 @@
     return x.overdue ? `<span class="tag overdue">⚠ ${esc(t("sup_overdue"))} · ${esc(fmtDate(x.due_date))}</span>`
       : `<span class="tag due">⏰ ${esc(t("sup_due_on", { d: fmtDate(x.due_date) }))}</span>`;
   }
+  // ---------------------------------------------------------------- GST: 15 characters + the official check character
+  const GST_CH = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  function gstClean(v) { return String(v || "").replace(/[\s-]/g, "").toUpperCase(); }
+  function gstOk(v) {
+    v = gstClean(v);
+    if (!/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(v)) return false;
+    const st = +v.slice(0, 2);
+    if (!((st >= 1 && st <= 38) || st === 97 || st === 99)) return false;
+    let total = 0;
+    for (let i = 0; i < 14; i++) { const p = GST_CH.indexOf(v[i]) * (i % 2 ? 2 : 1); total += Math.floor(p / 36) + (p % 36); }
+    return GST_CH[(36 - (total % 36)) % 36] === v[14];
+  }
+  function gstVerifyUrl() { return (S.shop && S.shop.gst_verify_url) || "https://services.gst.gov.in/services/searchtp"; }
+  // the portal cannot be pre-filled from outside: the number is copied so it is one paste there
+  function gstVerifyLink(g) {
+    return `<a class="gst-verify" target="_blank" rel="noopener" href="${esc(gstVerifyUrl())}" data-gst="${esc(g)}">${esc(t("gst_verify"))}</a>`;
+  }
+  document.addEventListener("click", (ev) => {
+    const a = ev.target.closest && ev.target.closest("a.gst-verify");
+    if (!a) return;
+    try { navigator.clipboard.writeText(a.dataset.gst); toast(t("gst_copied")); } catch (e) { /* no clipboard */ }
+  });
+  function gstHint(input, hint) {
+    const v = gstClean(input.value);
+    hint.textContent = !v ? "" : (gstOk(v) ? t("gst_ok") : (v.length >= 15 ? t("gst_bad") : ""));
+    hint.className = "gst-hint " + (v && gstOk(v) ? "ok" : "bad");
+  }
+  // the stock tab: how much of the stock comes from suppliers with a GSTIN
+  function renderGstBox() {
+    const box = $("#gstBox");
+    if (!box) return;
+    const sups = S.sups || [];
+    const ok = sups.filter((x) => x.gst_ok).length;
+    box.hidden = false;
+    box.innerHTML = `<b>${esc(t("gst_stock_h"))}</b> <span>${esc(sups.length && ok ? t("gst_stock_n", { n: ok, ok: sups.length }) : t("gst_stock_none"))}</span>
+      <button type="button" class="link" id="gstGo">${esc(t("gst_stock_go"))}</button>`;
+    $("#gstGo").addEventListener("click", () => showTab("supplier"));
+  }
+
   function renderSuppliers(d) {
     S.sups = d.suppliers || [];
+    renderGstBox();
     const badge = $("#supDue");
     if (badge) badge.textContent = d.due.length || "";
     const head = $("#supHead");
@@ -1888,7 +1929,7 @@
       `<span>${esc(x.name)} ${inr(x.balance)} · ${esc(x.overdue ? t("sup_overdue") : t("sup_due_on", { d: fmtDate(x.due_date) }))}</span>`).join("")}</div>` : "";
     $("#supList").innerHTML = S.sups.length ? S.sups.map((x) => `<li class="row sup-row clickable" data-sid="${x.id}">
         <span class="av av-sup" aria-hidden="true">${esc((x.name || "?").trim().charAt(0).toUpperCase())}</span><div class="row-main"><span class="name">${esc(x.name)}</span> ${supDueTag(x)}
-        <span class="sub">${x.phone ? "📱 " + esc(x.phone) : ""}${x.upi ? " · UPI" : ""}</span></div>
+        <span class="sub">${x.phone ? "📱 " + esc(x.phone) : ""}${x.upi ? " · UPI" : ""}${x.gst_ok ? ` · <span class="gst-badge">${esc(t("gst_badge"))} ✓</span>` : ""}</span></div>
         <b class="amt ${x.balance ? "debt" : ""}">${x.balance ? inr(x.balance) : esc(t("sup_clear"))}</b></li>
         <li class="sup-detail" id="supD${x.id}" hidden></li>`).join("")
       : `<li class="empty">${esc(t("sup_none"))}</li>`;
@@ -1911,7 +1952,9 @@
         ${e.due_date && e.type === "goods" && !(x.balance && e.due_date === x.due_date) ? `<small>(${esc(t("sup_due_on", { d: fmtDate(e.due_date) }))})</small>` : ""}</span>
         <b class="${e.type === "paid" ? "pos" : "debt"}">${e.type === "paid" ? "−" : "+"}${inr(e.amount)}</b>
         ${e.undone ? `<small>${esc(t("sup_undone"))}</small>` : `<button type="button" class="link" data-undo="${e.id}">${esc(t("sup_undo"))}</button>`}</li>`).join("");
-    box.innerHTML = `<div class="sup-actions">
+    const gstLine = x.gstin ? `<div class="gst-line"><span class="gst-badge">${esc(t("gst_badge"))}</span> <code>${esc(x.gstin)}</code>
+        <small class="gst-hint ${x.gst_ok ? "ok" : "bad"}">${esc(x.gst_ok ? t("gst_ok") : t("gst_bad"))}</small> ${gstVerifyLink(x.gstin)}</div>` : "";
+    box.innerHTML = gstLine + `<div class="sup-actions">
         ${upi ? `<a class="ghost" href="${upi}">${esc(t("sup_pay_upi"))} ${inr(x.balance)}</a>` : ""}
         ${x.phone && open.length ? `<a class="ghost" target="_blank" rel="noopener" href="${waLink(x.phone, buyText(open))}">${esc(t("sup_send_list"))}</a>` : ""}
         ${x.phone ? `<a class="ghost" href="tel:${esc(x.phone)}">${esc(t("sup_call"))}</a>` : ""}</div>
@@ -1919,7 +1962,9 @@
       <form class="sup-rec" data-kind="goods"><span>${esc(t("sup_goods_rec"))}</span><input type="number" inputmode="decimal" min="1" placeholder="₹" required><button class="ghost">${esc(t("sup_write"))}</button></form>
       <details class="sup-edit"><summary>${esc(t("sup_edit"))}</summary><form class="sup-editf">
         <input name="phone" inputmode="tel" maxlength="14" value="${esc(x.phone || "")}" placeholder="${esc(t("sup_phone_ph"))}">
-        <input name="upi" maxlength="60" value="${esc(x.upi || "")}" placeholder="${esc(t("sup_upi_ph"))}"><button class="ghost">${esc(t("sup_save"))}</button></form></details>
+        <input name="upi" maxlength="60" value="${esc(x.upi || "")}" placeholder="${esc(t("sup_upi_ph"))}">
+        <input name="gstin" maxlength="20" autocapitalize="characters" spellcheck="false" value="${esc(x.gstin || "")}" placeholder="${esc(t("gst_ph"))}"><small class="gst-hint"></small>
+        <button class="ghost">${esc(t("sup_save"))}</button></form></details>
       <ul class="sup-hist">${rows || `<li class="empty">${esc(t("sup_clear"))}</li>`}</ul>`;
     box.hidden = false;
     box.querySelectorAll(".sup-rec").forEach((f) => f.addEventListener("submit", (ev) => {
@@ -1932,9 +1977,13 @@
     box.querySelector(".sup-editf").addEventListener("submit", (ev) => {
       ev.preventDefault();
       const fd = new FormData(ev.target);
-      api(`/api/suppliers/${sid}`, { method: "PATCH", body: JSON.stringify({ phone: fd.get("phone"), upi: fd.get("upi") }) })
+      const g = gstClean(fd.get("gstin"));
+      if (g && !gstOk(g)) { toast(t("gst_bad")); return; }
+      api(`/api/suppliers/${sid}`, { method: "PATCH", body: JSON.stringify({ phone: fd.get("phone"), upi: fd.get("upi"), gstin: g }) })
         .then(() => loadSuppliers()).catch((e) => toast(e.message));
     });
+    const gi = box.querySelector('.sup-editf [name="gstin"]');
+    gi.addEventListener("input", () => gstHint(gi, gi.nextElementSibling));
     box.querySelectorAll("[data-undo]").forEach((b) => b.addEventListener("click", () =>
       api(`/api/suppliers/entries/${b.dataset.undo}/undo`, { method: "POST" }).then(() => loadSuppliers()).catch((e) => toast(e.message))));
   }
@@ -1949,9 +1998,12 @@
   $("#addSupplier").addEventListener("click", () => { const f = $("#supForm"); f.hidden = !f.hidden; if (!f.hidden) $("#supName").focus(); });
   $("#supForm").addEventListener("submit", (ev) => {
     ev.preventDefault();
-    api("/api/suppliers", { method: "POST", body: JSON.stringify({ name: $("#supName").value, phone: $("#supPhone").value || null, upi: $("#supUpi").value || null }) })
-      .then(() => { ev.target.reset(); ev.target.hidden = true; loadSuppliers(); }).catch((e) => toast(e.message));
+    const g = gstClean($("#supGst").value);
+    if (g && !gstOk(g)) { toast(t("gst_bad")); $("#supGst").focus(); return; }
+    api("/api/suppliers", { method: "POST", body: JSON.stringify({ name: $("#supName").value, phone: $("#supPhone").value || null, upi: $("#supUpi").value || null, gstin: g || null }) })
+      .then(() => { ev.target.reset(); $("#supGstHint").textContent = ""; ev.target.hidden = true; loadSuppliers(); }).catch((e) => toast(e.message));
   });
+  $("#supGst").addEventListener("input", () => gstHint($("#supGst"), $("#supGstHint")));
 
   // "कल क्या लाना है": made from the last 7 days of sales; the shopkeeper changes it freely
   function loadBuy() { api("/api/buylist").then(renderBuy).catch(() => {}); }

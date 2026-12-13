@@ -93,6 +93,7 @@
       <div class="buy-box" id="buyBox"></div>
       <div class="section-head"><h2 data-i18n="h_stock">स्टॉक</h2><div class="head-btns"><button class="ghost" id="addPurchase" data-i18n="pur_btn">🧾 खरीद बिल</button><button class="ghost" id="addProduct" data-i18n="new_product">+ नया सामान</button></div></div>
       <div class="stock-value" id="stockValue" hidden></div>
+      <div class="gst-box" id="gstBox" hidden></div>
       <input class="search" id="stockSearch" type="search" data-i18n-ph="search_ph" placeholder="खोजें…" aria-label="Search products">
       <ul class="list" id="productList"></ul>
       <div class="section-head"><h2 data-i18n="h_bills">आज के बिल</h2></div>
@@ -107,6 +108,8 @@
         <input id="supName" maxlength="60" required data-i18n-ph="sup_name_ph" placeholder="नाम">
         <input id="supPhone" inputmode="tel" maxlength="14" data-i18n-ph="sup_phone_ph" placeholder="मोबाइल">
         <input id="supUpi" maxlength="60" data-i18n-ph="sup_upi_ph" placeholder="UPI">
+        <input id="supGst" maxlength="20" autocapitalize="characters" spellcheck="false" data-i18n-ph="gst_ph" placeholder="GSTIN">
+        <small class="gst-hint" id="supGstHint"></small>
         <button class="yes" data-i18n="sup_save">सेव</button>
       </form>
       <ul class="list" id="supList"></ul>
@@ -403,6 +406,7 @@
 <div class="toast" id="toast" role="status"></div>
 <script src="/static/i18n.js?v=__V__"></script>
 <script src="/static/i18n-ui.js?v=__V__"></script>
+<script src="/static/i18n-gst.js?v=__V__"></script>
 <script src="/static/i18n-rev.js?v=__V__"></script>
 <script src="/static/app.js?v=__V__"></script>
 </body>

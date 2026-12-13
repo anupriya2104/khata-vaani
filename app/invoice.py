@@ -176,6 +176,8 @@ def pdf(bid: int) -> bytes | None:
     doc.multi_cell(W, 5, in_words(b["total"]), align="R", **nl)
     if shop.get("gstin"):
         doc.multi_cell(W, 5, "Prices are inclusive of GST.", align="R", **nl)
+        # the customer can check the shop's GST registration themselves
+        doc.multi_cell(W, 5, f"Verify GSTIN {shop['gstin']} at {accounts.gst_verify_url()}", align="R", **nl)
 
     # pay the due amount by UPI
     if b["due"] > 0 and shop.get("upi_id") and not b.get("voided_at"):

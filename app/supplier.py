@@ -18,6 +18,7 @@ from datetime import date, timedelta
 from . import dates, ledger
 from . import lexicon as L
 from .numbers import parse_numbers
+from .accounts import gstin_ok
 from .textnorm import normalize, phonetic_key
 
 SCHEMA = ledger.SUPPLIER_SCHEMA
@@ -37,12 +38,26 @@ def _today() -> date:
 
 # ----------------------------------------------------------------- the book
 def _row(r) -> dict:
-    return {"id": r["id"], "name": r["name"], "phone": r["phone"], "upi": r["upi"]}
+    g = r["gstin"] if "gstin" in r.keys() else None
+    return {"id": r["id"], "name": r["name"], "phone": r["phone"], "upi": r["upi"], "gstin": g,
+            "gst_ok": bool(g) and gstin_ok(g)}
+
+
+def clean_gstin(v: str | None) -> str | None:
+    """'27abcde1234f1z5 ' -> '27ABCDE1234F1Z5'; '' -> None; a wrong one -> ValueError('invalid_gstin').
+    The format and the official check character are tested here; whether the number is active is checked on
+    the GST portal (the 'Verify GST' link)."""
+    v = re.sub(r"[\s-]", "", v or "").upper()
+    if not v:
+        return None
+    if not gstin_ok(v):
+        raise ValueError("invalid_gstin")
+    return v
 
 
 def list_suppliers() -> list[dict]:
     """Every supplier with what the shop owes and the nearest open due date, largest balance first."""
-    rows = ledger._all("SELECT id, name, phone, upi FROM suppliers WHERE shop_id = ? ORDER BY id", (ledger.shop_id(),))
+    rows = ledger._all("SELECT id, name, phone, upi, gstin FROM suppliers WHERE shop_id = ? ORDER BY id", (ledger.shop_id(),))
     out = []
     for r in rows:
         s = _row(r)
@@ -53,7 +68,7 @@ def list_suppliers() -> list[dict]:
 
 
 def get(sid: int) -> dict | None:
-    r = ledger._one("SELECT id, name, phone, upi FROM suppliers WHERE id = ? AND shop_id = ?", (sid, ledger.shop_id()))
+    r = ledger._one("SELECT id, name, phone, upi, gstin FROM suppliers WHERE id = ? AND shop_id = ?", (sid, ledger.shop_id()))
     if not r:
         return None
     s = _row(r)
@@ -104,28 +119,32 @@ def entries(sid: int) -> list[dict]:
     return out
 
 
-def create(name: str, phone: str | None = None, upi: str | None = None) -> dict:
+def create(name: str, phone: str | None = None, upi: str | None = None, gstin: str | None = None) -> dict:
     name = " ".join((name or "").split())[:60]
     if not name:
         raise ValueError("supplier needs a name")
+    g = clean_gstin(gstin)
     same = find_by_name(name)
     if same:
-        return same
+        return update(same["id"], gstin=g) if g and not same.get("gstin") else same
     with ledger._lock:
-        cur = ledger.db().execute("INSERT INTO suppliers(shop_id, name, phone, upi, created_at) VALUES (?,?,?,?,?)",
-                                  (ledger.shop_id(), name, _phone(phone), (upi or "").strip() or None, ledger._now()))
+        cur = ledger.db().execute("INSERT INTO suppliers(shop_id, name, phone, upi, gstin, created_at) VALUES (?,?,?,?,?,?)",
+                                  (ledger.shop_id(), name, _phone(phone), (upi or "").strip() or None, g, ledger._now()))
         ledger.db().commit()
     return get(cur.lastrowid)
 
 
-def update(sid: int, phone: str | None = None, upi: str | None = None, name: str | None = None) -> dict:
+def update(sid: int, phone: str | None = None, upi: str | None = None, name: str | None = None,
+           gstin: str | None = None) -> dict:
+    """None leaves a field as it is; for the GSTIN an empty string removes it."""
     s = get(sid)
     if not s:
         raise KeyError("no such supplier")
+    g = s.get("gstin") if gstin is None else clean_gstin(gstin)
     with ledger._lock:
-        ledger.db().execute("UPDATE suppliers SET name = ?, phone = ?, upi = ? WHERE id = ? AND shop_id = ?",
+        ledger.db().execute("UPDATE suppliers SET name = ?, phone = ?, upi = ?, gstin = ? WHERE id = ? AND shop_id = ?",
                             ((name or s["name"]).strip()[:60], _phone(phone) if phone is not None else s["phone"],
-                             ((upi or "").strip() or None) if upi is not None else s["upi"], sid, ledger.shop_id()))
+                             ((upi or "").strip() or None) if upi is not None else s["upi"], g, sid, ledger.shop_id()))
         ledger.db().commit()
     return get(sid)
 
