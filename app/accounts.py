@@ -122,6 +122,11 @@ def gst_verify_url() -> str:
     return os.environ.get("GST_VERIFY_URL", "https://services.gst.gov.in/services/searchtp")
 
 
+def gstin_shape_ok(v: str) -> bool:
+    """15 characters in the GSTIN pattern with a real state code; the check character is not tested here."""
+    return bool(GSTIN_RE.fullmatch(v or "")) and (1 <= int(v[:2]) <= 38 or v[:2] in ("97", "99"))
+
+
 def gstin_ok(v: str) -> bool:
     """A GST number: 15 characters (state code, PAN, entity number, 'Z', check character) whose last character
     matches the official check-digit rule, so a typo in any one character is caught without the GST portal."""
