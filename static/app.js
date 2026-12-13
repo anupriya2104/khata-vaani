@@ -538,19 +538,41 @@
     return `${head.join("\n")}\n\n${lines.join("\n")}\n\n*${t("total")}: ${inr(b.total)}*\n${pay}`
       + (b.invoice_url ? `\n\n📄 ${t("inv_link")}: ${b.invoice_url}` : "") + `\n\n${t("thanks")}`;
   }
-  // the PDF invoice: shared as a file where the phone can (WhatsApp then sends the PDF), else opened
-  async function shareInvoice(b) {
-    const url = `/api/bills/${b.id}/invoice.pdf`;
-    try {
-      const r = await fetch(url, { credentials: "same-origin" });
-      if (!r.ok) throw new Error("pdf");
-      const file = new File([await r.blob()], `invoice-${b.no || b.id}.pdf`, { type: "application/pdf" });
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({ files: [file], title: `${t("bill")} #${b.no || b.id}` });
+  // the PDF invoice as a file, fetched once when the bill appears, so a tap can share it at once
+  // (a phone allows the share sheet only right after the tap; a slow download first would lose it)
+  function invoiceFile(b) {
+    if (!b._pdf) {
+      b._pdf = fetch(`/api/bills/${b.id}/invoice.pdf`, { credentials: "same-origin" })
+        .then((r) => (r.ok ? r.blob() : Promise.reject(new Error("pdf"))))
+        .then((blob) => new File([blob], `bill-${b.no || b.id}.pdf`, { type: "application/pdf" }))
+        .catch(() => { b._pdf = null; return null; });
+    }
+    return b._pdf;
+  }
+  function canShareFile(file) {
+    try { return !!(file && navigator.canShare && navigator.canShare({ files: [file] })); } catch (e) { return false; }
+  }
+  // WhatsApp with the PDF attached: the phone's share sheet sends the PDF with the bill text as its caption
+  // (pick WhatsApp, then the customer). Where files cannot be shared (most laptops), the WhatsApp text with the
+  // PDF link opens instead, straight to the customer's chat when their number is saved.
+  async function shareBillWhatsApp(b, phone) {
+    const file = await invoiceFile(b);
+    if (canShareFile(file)) {
+      try {
+        await navigator.share({ files: [file], text: billText(b), title: `${t("bill")} #${b.no || b.id}` });
         return;
-      }
-    } catch (e) { if (e && e.name === "AbortError") return; }
-    window.open(url, "_blank", "noopener");
+      } catch (e) { if (e && e.name === "AbortError") return; }
+    }
+    window.open(WA(phone, billText(b)), "_blank", "noopener");
+  }
+  // the PDF invoice alone: shared as a file where the phone can, else opened
+  async function shareInvoice(b) {
+    const file = await invoiceFile(b);
+    if (canShareFile(file)) {
+      try { await navigator.share({ files: [file], title: `${t("bill")} #${b.no || b.id}` }); return; }
+      catch (e) { if (e && e.name === "AbortError") return; }
+    }
+    window.open(`/api/bills/${b.id}/invoice.pdf`, "_blank", "noopener");
   }
   function addReceipt(b) {
     const el = document.createElement("div");
@@ -558,10 +580,16 @@
     el.textContent = billText(b);
     const c = S.customers.find((x) => x.id === b.customer_id);
     const phone = c && c.phone ? c.phone : "";
+    invoiceFile(b);                                   // start the PDF download now
     const a = document.createElement("a");
     a.className = "wa"; a.target = "_blank"; a.rel = "noopener";
-    a.href = WA(phone, billText(b));
+    a.href = WA(phone, billText(b));                  // still a link: long-press / no JavaScript keeps working
     a.textContent = t("share_bill");
+    a.addEventListener("click", (e) => {
+      if (!navigator.canShare) return;                // laptop: the plain WhatsApp link
+      e.preventDefault();
+      shareBillWhatsApp(b, phone);
+    });
     el.appendChild(document.createElement("br")); el.appendChild(a);
     const pdfBtn = document.createElement("button");
     pdfBtn.className = "ghost pdf-btn"; pdfBtn.type = "button"; pdfBtn.textContent = t("inv_pdf");

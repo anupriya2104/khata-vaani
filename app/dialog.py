@@ -1518,6 +1518,8 @@ def _bill_start(sess: Session, p: Parsed, text: str, lang: str, customers: list[
     known_words = billing.BILL_WORDS | BILL_START | L.STOPWORDS | L.PARTICLES | L._n(
         ["naam", "नाम", "name", "liye", "लिए", "for", "a", "the", "please", "pe", "par", "पे", "पर"])
     rest = [t for t in toks if t not in known_words]
+    if rest and billing.match(toks, ledger.list_products())[1]:
+        return None             # "मैगी और टाटा सॉल्ट का बिल बनाओ": goods were named, not a customer called "टाटा सॉल्ट"
     name_toks = set(normalize(p.customer or "").split())
     if p.customer and name_toks <= billing.BILL_WORDS:
         p.customer, name_toks = None, set()           # "new bill": no customer called "Bill"
@@ -1546,6 +1548,23 @@ def _bill_start(sess: Session, p: Parsed, text: str, lang: str, customers: list[
     return _resp(sess, _r("bill_start", lang), parsed=p)
 
 
+def _goods_without_money(text: str, products: list[dict]) -> bool:
+    """The sentence names the shop's goods and every number in it is a count or weight of them
+    ('2 parle g aur 1 maggi', 'दो किलो चीनी'), none is money ('50 उधार', '28 रुपये')."""
+    toks = normalize(text).split()
+    cands, used, _ = billing.match(toks, products)
+    if not cands:
+        return False
+    for sp in parse_numbers(toks):
+        if sp.kind == "amount":
+            return False
+        if sp.kind == "plain":
+            nxt = toks[sp.end] if sp.end < len(toks) else ""
+            if sp.end not in used and nxt not in L.UNITS and nxt not in billing.COUNT_UNITS:
+                return False
+    return True
+
+
 def _shop_idle(sess: Session, p: Parsed, text: str, lang: str, customers: list[dict]) -> dict | None:
     if p.intent in ("undo", "fix", "remind", "settle"):
         return None
@@ -1565,6 +1584,8 @@ def _shop_idle(sess: Session, p: Parsed, text: str, lang: str, customers: list[d
     if known and set(normalize(p.customer or "").split()) <= billing.DAMAGE_WORDS:
         known = False          # "chuhe ne Parle-G kaat diya": the rats did it, not a customer called "Chuhe"
     kind = billing.classify(text, known, p.amount is not None, products)
+    if known and kind is None and p.type in (None, "credit_given") and _goods_without_money(text, products):
+        kind = "bill"          # "रमेश को दो पारले जी उधार": the goods on Ramesh's khata, priced from the shop's rates
     if kind is None:
         if known and billing.classify(text, False, p.amount is not None, products) == "bill" \
                 and set(normalize(text).split()) & billing.BILL_WORDS:
@@ -1598,6 +1619,10 @@ def _shop_idle(sess: Session, p: Parsed, text: str, lang: str, customers: list[d
         kind_c, val = _resolve(p, customers)
         if kind_c == "ok":
             sess.bill["pay"] = {"customer_id": val["id"], "customer_label": val["label"], "paid": None, "method": None}
+    elif known and p.new_name and p.customer:
+        # "सुरेश को दो पारले जी उधार" with no Suresh yet: the bill goes on a new khata for him
+        sess.bill["pay"] = {"customer_id": None, "customer_label": p.customer, "new_name": p.customer,
+                            "paid": None, "method": None}
     return _bill_items(sess, p, text, lang, products, fresh=True)
 
 
@@ -1704,7 +1729,25 @@ def _pick_choice(holder: dict, p: Parsed, text: str) -> dict | None:
         return opts[p.ordinal - 1]
     toks = normalize(text).split()
     cands = billing.narrow_by_size(billing.match(toks, opts)[0], toks)
-    return cands[0] if len(cands) == 1 else None
+    if len(cands) == 1:
+        return cands[0]
+    # the size alone: "आधा किलो वाला", "500 ग्राम", "5 kg wala"
+    by_size = billing.narrow_by_size(opts, toks)
+    if len(by_size) == 1:
+        return by_size[0]
+    # "छोटा वाला" / "बड़ा वाला": the smallest / largest pack
+    sized = [o for o in opts if o.get("size")]
+    if len(sized) == len(opts) and len(opts) >= 2 and set(toks) & (SMALL_WORDS | BIG_WORDS):
+        weight = lambda o: o["size"] * billing.BASE.get(o["size_unit"], ("", 1))[1]
+        ordered = sorted(opts, key=weight)
+        return ordered[0] if set(toks) & SMALL_WORDS else ordered[-1]
+    return None
+
+
+SMALL_WORDS = L._n(["chhota", "chota", "chhote", "chote", "chhoti", "choti", "small", "smaller", "छोटा", "छोटे", "छोटी",
+                    "लहान", "ছোট", "சின்ன", "சிறிய", "chinna"])
+BIG_WORDS = L._n(["bada", "bade", "badi", "big", "bigger", "large", "बड़ा", "बड़े", "बड़ी", "बडा", "बडे", "बडी", "मोठा",
+                  "মোঠা", "বড়", "বড", "பெரிய", "periya"])
 
 
 # ----------------------------------------------------------------- bill: adding items
@@ -1766,6 +1809,12 @@ def _fill_missing(sess, text) -> bool:
             l["qty"] = q.value * billing.BASE[q.unit][1] / 1000
     else:
         q = next((x for x in spans if x.kind == "qty" and x.unit in billing.BASE), None)
+        money = next((x for x in spans if x.kind == "amount"), None)
+        if q is None and money is not None and l.get("amount") is None:
+            # "50 रुपये की": sold by money, not weight - the amount is the line
+            l["amount"], l["price_said"], l["by_money"] = round(money.value, 2), True, True
+            l["need"] = None
+            return True
         v = q.value * billing.BASE[q.unit][1] / 1000 if q else next((x.value for x in spans if x.value > 0), None)
         if not v:
             return False
@@ -1775,7 +1824,8 @@ def _fill_missing(sess, text) -> bool:
         if l.get("product_id"):
             p = ledger.get_product(l["product_id"])
             l["short"] = bool(p and p.get("counted", True) and p["stock"] < l["qty"])
-    l["need"] = "amount" if l.get("amount") is None else ("qty" if l.get("qty") is None and l.get("product_id") else None)
+    l["need"] = "amount" if l.get("amount") is None else (
+        "qty" if l.get("qty") is None and l.get("product_id") and not l.get("by_money") else None)
     return True
 
 
@@ -1799,6 +1849,11 @@ def _line_notes(lines: list[dict], lang: str) -> list[dict]:
     return notes
 
 
+# said at the very end of an items sentence, these close the list ("एक टाटा सॉल्ट और बस")
+ENDS_BILL = L._n(["bas", "bus", "done", "itna", "itnaa", "बस", "इतना", "hogaya", "एवढेच", "झाले", "ব্যস", "এইটুকু",
+                  "போதும்", "அவ்வளவுதான்", "podhum", "pothum"])
+
+
 def _bill_items(sess, p, text, lang, products, fresh=False) -> dict:
     b = sess.bill
     r = billing.parse_items(text, products)
@@ -1812,7 +1867,9 @@ def _bill_items(sess, p, text, lang, products, fresh=False) -> dict:
     sess.state = "bill"
     pay = billing.payment(text)
     paying = pay["cash"] or pay["upi"] or (pay["udhaar"] and b.get("pay"))
-    key = "bill_added_short" if paying else "bill_added"
+    last = normalize(text).split()[-1:]
+    done = not paying and bool(last) and last[0] in ENDS_BILL
+    key = "bill_added_short" if paying or done else "bill_added"
     head = []
     if added:
         head.append(_r(key, lang, lines="; ".join(_line_text(l, lang) for l in added), total=Money(_bill_total(b))))
@@ -1836,6 +1893,9 @@ def _bill_items(sess, p, text, lang, products, fresh=False) -> dict:
                 sess.bill, sess.state = None, "idle"
                 return _resp(sess, _join_r(*notes) if notes else _r("bill_empty", lang), parsed=p)
         return _resp(sess, _join_r(*notes, _r("bill_help", lang, total=Money(_bill_total(b)))), parsed=p)
+    # items and "that's all" in one breath: "एक टाटा सॉल्ट और बस" - straight on to the payment
+    if done:
+        return _bill_ask_pay(sess, p, lang, prefix=_join_r(*head, *notes))
     # items and payment in one breath: "maggi 2 packet, nakad"
     if paying:   # the numbers in this sentence were prices, not money paid now
         pay_text = " ".join(t for t in normalize(text).split()
