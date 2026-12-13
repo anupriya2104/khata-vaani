@@ -5,7 +5,7 @@ Run (PowerShell), typing your own key; never paste it anywhere else:
 
     $env:LLM_API_KEY = "<your key>"
     $env:LLM_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
-    $env:LLM_MODEL = "gemini-2.5-flash"
+    $env:LLM_MODEL = "gemini-3.5-flash-lite"
     python -m eval.offscript_live
 
 Each line: what was said -> what the app answered, and how long it took. 'OK' / 'CHECK' is a rough

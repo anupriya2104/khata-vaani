@@ -105,7 +105,7 @@ def ask(text: str, customers: list[dict], reply_lang: str, waiting_on: str | Non
     cfg = llm.config()
     if not cfg["key"]:
         return None
-    timeout = timeout or float(os.environ.get("LLM_TIMEOUT", "5"))
+    timeout = timeout or float(os.environ.get("LLM_TIMEOUT", "6"))
     sys_msg = SYSTEM.replace("REPLY_LANG", LANG_NAMES.get(reply_lang, "Hindi"))
     msgs = [{"role": "system", "content": sys_msg}]
     for u, a in SHOTS:
@@ -122,6 +122,7 @@ def ask(text: str, customers: list[dict], reply_lang: str, waiting_on: str | Non
     url = f"{cfg['base']}/chat/completions"
     # providers differ: try JSON mode with thinking off, then without JSON mode, then plain with more room
     tries = [llm._tune(dict(body), cfg["model"]),
+             {**body, "max_tokens": 2000},
              llm._tune({k: v for k, v in body.items() if k != "response_format"}, cfg["model"]),
              {**{k: v for k, v in body.items() if k != "response_format"}, "max_tokens": 2000}]
     j = None
