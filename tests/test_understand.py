@@ -204,3 +204,58 @@ def test_two_parts_from_the_ai_with_a_pronoun(ai):
     s = dialog.get_session("u")
     assert r["state"] == "multi_confirm", r["reply"]["text"]
     assert [ln["customer_id"] for ln in s.multi["lines"]] == [cid("Anu", "tailor")] * 2
+
+
+def _only(*names):
+    """A shop like a real one: no demo customers, only these."""
+    ledger.reset_demo()
+    dialog.reset_sessions()
+    conn = ledger.connect()
+    try:
+        for c in ledger.list_customers():
+            conn.execute("UPDATE customers SET name = ?, nickname = NULL WHERE id = ?", (f"Demo{c['id']}", c["id"]))
+        conn.commit()
+    finally:
+        conn.close()
+    for n in names:
+        ledger.create_customer(n)
+
+
+def test_full_names_in_one_sentence_are_two_new_accounts_when_asked():
+    _only("अनु", "रमेश")
+    r = dialog.handle("f", "अनु शर्मा को 500 उधार और अनु गुप्ता को 300 उधार", "hi", "hi")
+    assert r["state"] == "multi_choose" and "अनु शर्मा" in r["reply"]["text"] and "नया" in r["reply"]["text"]
+    r = dialog.handle("f", "नया", "hi", "hi")
+    assert "अनु गुप्ता" in r["reply"]["text"]
+    r = dialog.handle("f", "नया", "hi", "hi")
+    assert r["state"] == "multi_confirm"
+    dialog.handle("f", "हाँ", "hi", "hi")
+    names = {c["name"] for c in ledger.list_customers()}
+    assert {"अनु शर्मा", "अनु गुप्ता", "अनु"} <= names
+    # next time the full name is found directly
+    dialog.reset_sessions()
+    r = dialog.handle("f", "अनु शर्मा को 70 उधार", "hi", "hi")
+    assert r["state"] == "confirm" and dialog.get_session("f").pending["customer_name"] == "अनु शर्मा"
+
+
+def test_full_name_can_still_be_the_existing_account():
+    _only("अनु", "रमेश")
+    dialog.handle("g", "अनु शर्मा को 50 उधार और रमेश को 30 उधार", "hi", "hi")
+    r = dialog.handle("g", "1", "hi", "hi")
+    assert r["state"] == "multi_confirm"
+    lines = dialog.get_session("g").multi["lines"]
+    assert lines[0]["name"] == "अनु" and lines[1]["name"] == "रमेश"
+
+
+def test_talk_mistaken_for_a_question_gets_the_ai_reply(ai):
+    readings, seen = ai
+    t = "यह बताओ कि तुम काम क्या करते हो"
+    readings[t] = {"kind": "chat", "reply": "मैं आपका उधार-खाता बोलकर लिखता हूँ।"}
+    r = say(t)
+    assert "उधार-खाता" in r["reply"]["text"]
+
+
+def test_a_plain_question_is_not_sent_to_the_ai(ai):
+    readings, seen = ai
+    r = say("सबसे ज्यादा उधार किसका है भाई बताओ")
+    assert seen == [] and "₹" in r["reply"]["text"]

@@ -740,10 +740,11 @@ def add_batch(lines: list[dict], language: str | None = None, transcript: str | 
             for ln in lines:
                 cid = ln.get("customer_id")
                 if cid is None:
-                    key = ln["new_name"].strip().lower()
+                    nick = (ln.get("new_nick") or "").strip() or None
+                    key = (ln["new_name"].strip() + " " + (nick or "")).strip().lower()
                     if key not in new_ids:      # the same new name twice in one sentence is one customer
                         cur = conn.execute("INSERT INTO customers(shop_id, name, nickname, phone, lang, verified, created_at) "
-                                           "VALUES (?,?,?,?,?,?,?)", (shop_id(), ln["new_name"].strip(), None, None,
+                                           "VALUES (?,?,?,?,?,?,?)", (shop_id(), ln["new_name"].strip(), nick, None,
                                                                       language or "hi", 0, _now()))
                         new_ids[key] = cur.lastrowid
                     cid = new_ids[key]
