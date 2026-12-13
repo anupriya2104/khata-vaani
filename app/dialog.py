@@ -1461,6 +1461,8 @@ def _bill_start(sess: Session, p: Parsed, text: str, lang: str, customers: list[
     known_words = billing.BILL_WORDS | BILL_START | L.STOPWORDS | L.PARTICLES | L._n(
         ["naam", "नाम", "name", "liye", "लिए", "for", "a", "the", "please", "pe", "par", "पे", "पर"])
     rest = [t for t in toks if t not in known_words]
+    if rest and billing.match(toks, ledger.list_products())[1]:
+        return None             # "मैगी और टाटा सॉल्ट का बिल बनाओ": goods were named, not a customer called "टाटा सॉल्ट"
     name_toks = set(normalize(p.customer or "").split())
     if p.customer and name_toks <= billing.BILL_WORDS:
         p.customer, name_toks = None, set()           # "new bill": no customer called "Bill"
@@ -1742,6 +1744,11 @@ def _line_notes(lines: list[dict], lang: str) -> list[dict]:
     return notes
 
 
+# said at the very end of an items sentence, these close the list ("एक टाटा सॉल्ट और बस")
+ENDS_BILL = L._n(["bas", "bus", "done", "itna", "itnaa", "बस", "इतना", "hogaya", "एवढेच", "झाले", "ব্যস", "এইটুকু",
+                  "போதும்", "அவ்வளவுதான்", "podhum", "pothum"])
+
+
 def _bill_items(sess, p, text, lang, products, fresh=False) -> dict:
     b = sess.bill
     r = billing.parse_items(text, products)
@@ -1755,7 +1762,9 @@ def _bill_items(sess, p, text, lang, products, fresh=False) -> dict:
     sess.state = "bill"
     pay = billing.payment(text)
     paying = pay["cash"] or pay["upi"] or (pay["udhaar"] and b.get("pay"))
-    key = "bill_added_short" if paying else "bill_added"
+    last = normalize(text).split()[-1:]
+    done = not paying and bool(last) and last[0] in ENDS_BILL
+    key = "bill_added_short" if paying or done else "bill_added"
     head = []
     if added:
         head.append(_r(key, lang, lines="; ".join(_line_text(l, lang) for l in added), total=Money(_bill_total(b))))
@@ -1779,6 +1788,9 @@ def _bill_items(sess, p, text, lang, products, fresh=False) -> dict:
                 sess.bill, sess.state = None, "idle"
                 return _resp(sess, _join_r(*notes) if notes else _r("bill_empty", lang), parsed=p)
         return _resp(sess, _join_r(*notes, _r("bill_help", lang, total=Money(_bill_total(b)))), parsed=p)
+    # items and "that's all" in one breath: "एक टाटा सॉल्ट और बस" - straight on to the payment
+    if done:
+        return _bill_ask_pay(sess, p, lang, prefix=_join_r(*head, *notes))
     # items and payment in one breath: "maggi 2 packet, nakad"
     if paying:   # the numbers in this sentence were prices, not money paid now
         pay_text = " ".join(t for t in normalize(text).split()
