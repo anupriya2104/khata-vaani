@@ -633,8 +633,10 @@ def _second_look(sid: str, before: Session, said: str, out: dict, lang_hint, rep
     if asked is not None:
         asked[0] = True                            # one AI call per turn at most
     j = understand.ask(said, customers, lang, waiting_on=None if was_idle else (before.last_q or None))
+    understand.LAST["used"] = "no reading"
     if not j:
         return None
+    understand.LAST["used"] = f"{j.get('kind')}: not used"
     after = copy.deepcopy(sess)
     kind = j.get("kind")
 
@@ -654,8 +656,10 @@ def _second_look(sid: str, before: Session, said: str, out: dict, lang_hint, rep
     if kind == "entries":
         r = understand.entries_to_sentence(j, said, customers)
         if not r:
+            understand.LAST["used"] = "entries: failed a guard rail"
             return None
         canon, ids = r
+        understand.LAST["used"] = f"entries -> {canon}"
         if was_idle and sess.multi and len(ids) < len(sess.multi.get("lines", [])):
             return None                            # the AI heard fewer things than the rules did
         o = run(canon, fresh=not was_idle)          # while a card waits: a new sentence starts fresh
@@ -676,16 +680,20 @@ def _second_look(sid: str, before: Session, said: str, out: dict, lang_hint, rep
         return o
     if kind == "answer" and not was_idle:
         canon = understand.answer_to_sentence(j, len(before.candidates or []))
+        understand.LAST["used"] = f"answer -> {canon}"
         return run(canon) if canon else None
     if kind == "question" and was_idle:
         canon = str(j.get("rewrite") or "").strip()
         if not canon or normalize(canon) == normalize(said):
             return None
+        understand.LAST["used"] = f"question -> {canon}"
         return run(canon)
     if kind == "chat" and not answered:
         reply = understand.chat_reply(j)
         if not reply:
+            understand.LAST["used"] = "chat: reply refused"
             return None
+        understand.LAST["used"] = "chat reply"
         _put_back(sid, before)                     # talking changes nothing that was waiting
         s = get_session(sid)
         s.not_understood = False

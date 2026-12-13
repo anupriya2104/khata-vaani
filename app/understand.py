@@ -118,13 +118,67 @@ def ask(text: str, customers: list[dict], reply_lang: str, waiting_on: str | Non
         headers["api-subscription-key"] = cfg["key"]
     body = {"model": cfg["model"], "messages": msgs, "temperature": 0, "max_tokens": 500,
             "response_format": {"type": "json_object"}}
+    LAST.clear()
+    url = f"{cfg['base']}/chat/completions"
+    # providers differ: try JSON mode with thinking off, then without JSON mode, then plain with more room
+    tries = [llm._tune(dict(body), cfg["model"]),
+             llm._tune({k: v for k, v in body.items() if k != "response_format"}, cfg["model"]),
+             {**{k: v for k, v in body.items() if k != "response_format"}, "max_tokens": 2000}]
+    j = None
     try:
         with httpx.Client(timeout=timeout) as client:
-            r = llm._post(client, cfg, headers, body)
-            j = llm._extract_json(r.json()["choices"][0]["message"]["content"])
-    except Exception:
+            for b in tries:
+                r = client.post(url, headers=headers, json=b)
+                if r.status_code >= 400:
+                    LAST["error"] = f"HTTP {r.status_code}: {r.text[:300]}"
+                    if r.status_code in (400, 422):
+                        continue
+                    return None
+                msg = (r.json().get("choices") or [{}])[0].get("message") or {}
+                content = msg.get("content") or ""
+                LAST["raw"] = content[:600]
+                j = llm._extract_json(content)
+                if isinstance(j, dict):
+                    break
+    except Exception as e:                       # timeout, no network: the rules' answer stands
+        LAST["error"] = f"{type(e).__name__}: {e}"[:300]
         return None
-    return j if isinstance(j, dict) else None
+    return _tidy(j) if isinstance(j, dict) else None
+
+
+LAST: dict = {}          # what the AI last said, or why it failed (eval/offscript_live.py prints it)
+
+
+def _tidy(j: dict) -> dict:
+    """Numbers and ids sometimes come back as text ("3", "300", "₹300"): make them numbers."""
+    def num(v):
+        if isinstance(v, str):
+            v = re.sub(r"[^\d.]", "", v)
+            try:
+                return float(v) if v else None
+            except ValueError:
+                return None
+        return v
+    j["kind"] = str(j.get("kind") or "").strip().lower()
+    acts = j.get("actions")
+    if isinstance(acts, list):
+        for a in acts:
+            if not isinstance(a, dict):
+                continue
+            a["kind"] = str(a.get("kind") or "").strip().lower()
+            cid = a.get("customer_id")
+            if isinstance(cid, str) and cid.strip().isdigit():
+                a["customer_id"] = int(cid.strip())
+            elif isinstance(cid, float) and cid.is_integer():
+                a["customer_id"] = int(cid)
+            a["amount"] = num(a.get("amount"))
+            a["quantity"] = num(a.get("quantity"))
+    ch = j.get("choice")
+    if isinstance(ch, str) and ch.strip().isdigit():
+        j["choice"] = int(ch.strip())
+    elif isinstance(ch, float) and ch.is_integer():
+        j["choice"] = int(ch)
+    return j
 
 
 # ---------------------------------------------------------------- checking what the AI said
@@ -167,22 +221,27 @@ def _num(v) -> str:
     return str(int(v)) if v.is_integer() else str(v)
 
 
+def _no(why: str):
+    LAST["why"] = why
+    return None
+
+
 def entries_to_sentence(j: dict, text: str, customers: list[dict]) -> tuple[str, list[int | None]] | None:
     """A standard sentence the rules read reliably, and the customer id meant for each part (None = new / ask).
     None when anything fails a guard rail."""
     acts = j.get("actions")
     if not isinstance(acts, list) or not 1 <= len(acts) <= 8:
-        return None
+        return _no("no actions")
     by_id = {c["id"]: c for c in customers}
     heard = heard_amounts(text)
     parts, ids, prev_who, prev_id = [], [], None, None
     for a in acts:
         if not isinstance(a, dict) or a.get("kind") not in KINDS:
-            return None
+            return _no(f"unknown kind {a!r}"[:120])
         amt = a.get("amount")
         if amt is not None:
             if not isinstance(amt, (int, float)) or amt <= 0 or round(float(amt), 2) not in heard:
-                return None                              # an amount nobody said
+                return _no(f"amount {amt} not said (heard {sorted(heard)})")
         name = str(a.get("name") or "").strip()
         cid = a.get("customer_id")
         who, wid = None, None
@@ -200,7 +259,7 @@ def entries_to_sentence(j: dict, text: str, customers: list[dict]) -> tuple[str,
         if who is None and prev_who is not None and not name:
             who, wid = prev_who, prev_id
         if not who:
-            return None
+            return _no(f"name {name!r} / id {cid!r} not said")
         qty = a.get("quantity")
         goods = ""
         if a.get("item") and str(a["item"]).strip() and said_name(str(a["item"]), text):
@@ -211,15 +270,15 @@ def entries_to_sentence(j: dict, text: str, customers: list[dict]) -> tuple[str,
             when = str(a.get("when") or "").strip()
             f = dates.find_due(normalize(dates.rewrite_numeric(when)).split()) if when else None
             if amt is None or not f or f[0] <= dates.today_ist():
-                return None
+                return _no(f"promise date {when!r} not understood")
             parts.append(f"{who} {_num(amt)} {when} dega")
         elif a["kind"] == "credit_given":
             if amt is None and not goods:
-                return None
+                return _no("credit with no amount and no goods")
             parts.append(f"{who} ko {goods}{_num(amt) + ' ' if amt is not None else ''}udhaar".replace("  ", " "))
         else:
             if amt is None:
-                return None
+                return _no("payment with no amount")
             parts.append(f"{who} ne {_num(amt)} diye")
         ids.append(wid)
         prev_who, prev_id = who, wid

@@ -87,7 +87,9 @@ NOT_A_NAME = (PRONOUNS | dates.DATE_MARKERS | frozenset(dates.MONTH) | frozenset
                       "आया", "आई", "आए", "आये", "aaya", "aya", "aayi", "aaye", "aye", "आला", "आली", "এসেছিল", "வந்தார்",
                       # "Ramesh came today, he took..." had made a customer called "Ramesh Came"
                       "came", "come", "comes", "went", "visited", "stopped", "dropped", "এসে", "வந்து",
-                      "க்கு", "கு"]))
+                      "க்கு", "கு",
+                      # "said that": "रमेश भाई बोले कि बाकी..." had made "रमेश बोले कि बाकी", "...जैसा बोला" a customer "बो"
+                      "बोला", "बोले", "बोली", "बोलो", "कहा", "कहे", "कहती", "कि", "bola", "bole", "boli", "kaha", "kahe"]))
 
 
 def _promise_words(s: set) -> bool:

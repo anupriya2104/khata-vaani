@@ -21,7 +21,7 @@ os.environ["DB_PATH"] = os.path.join(tempfile.mkdtemp(prefix="kv-live-"), "live.
 os.environ.update(DEMO_MODE="true", OTP_MODE="demo", DEMO_PER_VISITOR="false")
 sys.path.insert(0, os.getcwd())
 
-from app import dialog, ledger, llm  # noqa: E402
+from app import dialog, ledger, llm, understand  # noqa: E402
 
 # (conversation, what the last answer should contain - any of these words)
 CASES = [
@@ -69,6 +69,11 @@ def main():
             r = dialog.handle("live", said, lang, lang)
             ms = int((time.time() - t0) * 1000)
             print(f"> {said}\n    [{r['state']}, {ms} ms] {r['reply']['text'][:220]}")
+            if understand.LAST:
+                for k in ("error", "raw", "used", "why"):
+                    if understand.LAST.get(k):
+                        print(f"      AI {k}: " + " ".join(str(understand.LAST[k]).split())[:300])
+                understand.LAST.clear()
         text = r["reply"]["text"]
         good = all(w in text for w in want) if want else "साफ़ नहीं" not in text and "again" not in text.lower()
         ok += good
