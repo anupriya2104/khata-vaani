@@ -109,7 +109,8 @@ def create(name: str, phone: str | None = None, upi: str | None = None) -> dict:
     if not name:
         raise ValueError("supplier needs a name")
     same = find_by_name(name)
-    if same:
+    # "Gupta Agencies" is not "Gupta Wholesale": a different word in the name means a different supplier
+    if same and not (set(normalize(name).split()) - set(normalize(same["name"]).split())):
         return same
     with ledger._lock:
         cur = ledger.db().execute("INSERT INTO suppliers(shop_id, name, phone, upi, created_at) VALUES (?,?,?,?,?)",
@@ -396,7 +397,7 @@ def understand(text: str, customers: list[dict] | None = None) -> dict | None:
     if supword and s & NEW and not arrive:
         words = [w for w in re.sub(r"[,.!?।]", " ", raw).split()]
         nm = [w for w in words if normalize(w) not in SUP_WORDS | NEW and not re.search(r"\d", w)
-              and normalize(w) not in GLUE]
+              and normalize(w) not in GLUE and normalize(w) not in {"a", "an", "the", "add", "please", "called", "named"}]
         phone = re.search(r"(?:\+?91)?[6-9]\d{9}", re.sub(r"[\s-]", "", raw))
         return {"kind": "add", "name": " ".join(nm[:4]), "phone": phone.group(0) if phone else None} if nm else None
     if not sup:

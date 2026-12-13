@@ -522,11 +522,27 @@ def _new_pending(p: Parsed, text: str) -> dict:
 SUPPORTED_LANGS = ("hi", "en", "ta", "mr", "bn")
 
 
+# scripts the app does not speak: Gurmukhi, Gujarati, Odia, Malayalam, Sinhala (Telugu/Kannada only on their screens)
+_OTHER_SCRIPT = re.compile(r"[\u0A00-\u0B7F\u0D00-\u0DFF\u0C00-\u0CFF]")
+_SCRIPT_OF = {"te": r"[\u0C00-\u0C7F]", "kn": r"[\u0C80-\u0CFF]"}
+
+
+def _shop_script(lang: str | None):
+    return re.compile(_SCRIPT_OF.get(lang or "", r"(?!x)x"))
+
+
 def handle(sid: str, text: str, lang_hint: str | None = None, reply_lang: str | None = None,
            button: bool = False) -> dict:
     """One turn. 'heard' is the sentence after fixing common speech-recognition slips ("सऊदी" -> "सौ दिए");
     the app shows it in place of the raw transcript."""
     heard = L.fix_stt((text or "").strip())
+    if _OTHER_SCRIPT.search(heard) and not _shop_script(reply_lang).search(heard):
+        # Chrome's English recogniser sometimes writes Odia / Gujarati / Punjabi / Malayalam: never a name from it
+        sess = get_session(sid)
+        lang = reply_lang if reply_lang in SUPPORTED_LANGS else (sess.lang or "en")
+        out = _resp(sess, render("retry", lang))
+        out["heard"] = heard
+        return out
     rest, named = L.strip_wake(heard)
     if named and not rest:                      # just the app's name: "जी, बोलिए" (never "आवाज़ साफ़ नहीं आई")
         sess = get_session(sid)
@@ -612,6 +628,18 @@ def _risky(sess: Session, words: list[str], said: str, customers: list[dict]) ->
 def _put_back(sid: str, snap: Session) -> None:
     with _lock:
         _sessions[sid] = copy.deepcopy(snap)
+
+
+_HINGLISH = frozenset("hai hain aap aapko aapne mein main mujhe kya ko ke ki ka nahi nahin kar karo kijiye boliye bataiye "
+                      "sakte sakta lagta thoda thodi gadbad diya liya paise jaise ya aur toh bhi kiske kisko hua".split())
+
+
+def _not_english(text: str) -> bool:
+    """A reply meant for an English shop that came back in Hindi, Hinglish or another script."""
+    if re.search(r"[^\x00-\x7F₹–—’‘“”…•]", text.replace("₹", "")):
+        return True
+    words = re.findall(r"[a-z]+", text.lower())
+    return bool(words) and sum(w in _HINGLISH for w in words) >= max(2, len(words) // 8)
 
 
 def _names_something(said: str, out: dict, customers: list[dict]) -> bool:
@@ -717,6 +745,9 @@ def _second_look(sid: str, before: Session, said: str, out: dict, lang_hint, rep
         return None                                # "How what stock of Maggie is left": the rules' answer stands
     if kind == "chat" and (not answered or odd):
         reply = understand.chat_reply(j)
+        if reply and lang == "en" and _not_english(reply):
+            understand.LAST["used"] = "chat: not in English"
+            return None                            # an English shop hears English only (the rules' reply stands)
         if not reply:
             understand.LAST["used"] = "chat: reply refused"
             return None
@@ -2721,12 +2752,26 @@ def _navigate(sess: Session, nav: tuple, p: Parsed, text: str, lang: str, custom
     return _resp(sess, render("nav_tab_" + tab, lang), {"type": "show_tab", "tab": tab, "nav": True}, parsed=p)
 
 
+SMALL_HELLO = L._n(["hello", "hi", "hey", "hii", "namaste", "namaskar", "good", "morning", "evening", "afternoon",
+                    "नमस्ते", "नमस्कार", "हेलो", "हाय", "নমস্কার", "வணக்கம்"])
+SMALL_THANKS = L._n(["thanks", "thank", "thankyou", "dhanyavad", "dhanyawad", "shukriya", "धन्यवाद", "शुक्रिया", "थैंक्यू",
+                     "থ্যাংক", "ধন্যবাদ", "நன்றி"])
+SMALL_FILL = L._n(["you", "so", "much", "very", "ji", "bhai", "bhaiya", "sir", "there", "khata", "vaani", "जी", "आपका",
+                   "बहुत", "a", "lot"])
+
+
 def handle_parsed(sess: Session, p: Parsed, text: str, lang: str, customers: list[dict]) -> dict:
     """Route an already-parsed sentence from idle (also used after an offer was answered by saying
     something new): a promise, the counter (bill / stock), several entries, or one entry."""
     nav = navigate.understand(text)
     if nav is not None:
         return _navigate(sess, nav, p, text, lang, customers)
+    small = set(normalize(text).split())
+    if small and len(small) <= 4 and p.amount is None and not p.customer_candidates:
+        if small & SMALL_HELLO and small <= SMALL_HELLO | SMALL_FILL:
+            return _resp(sess, render("small_hello", lang), parsed=p)
+        if small & SMALL_THANKS and small <= SMALL_THANKS | SMALL_FILL:
+            return _resp(sess, render("small_thanks", lang), parsed=p)
     out_sms = upi_sms.parse_out(text)
     if out_sms:
         # a pasted DEBIT SMS ("A/c debited by Rs. 2.00 via UPI ... Total Bal Rs. 29.11"): money that left, not a

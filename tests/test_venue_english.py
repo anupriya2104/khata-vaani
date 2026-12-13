@@ -99,3 +99,33 @@ def test_goods_from_a_supplier_without_came(said):
     assert "Goods from Sharma Traders" in r["reply"]["text"] and "new account" not in r["reply"]["text"]
     r = talk("450 on credit", "yes")
     assert "Sharma Traders" in r["reply"]["text"] and "Chawal" not in [c["name"] for c in ledger.list_customers()]
+
+
+@pytest.mark.parametrize("said,want", [
+    ("Give Ramesh 50 on credit", "Ramesh (chai stall): ₹50 on credit"),
+    ("Ramesh paid everything", "paid the full"),
+    ("Ramesh cleared his dues", "paid the full"),
+    ("What did I sell today?", "sales ₹"),
+    ("How much did I spend today?", "expenses"),
+    ("How much did I receive today?", "payments"),
+    ("Sell 2 Maggi for cash", "Maggi Noodles 70 g 2 packet = ₹28"),
+    ("20 Parle G came", "Stock in: Parle-G +20"),
+    ("Add 10 packets of Maggi to stock", "Stock in: Maggi Noodles 70 g +10"),
+    ("Add a new supplier Gupta Agencies 9876543210", "New supplier added: Gupta Agencies"),
+    ("Hello", "Hello!"),
+    ("Thank you", "welcome"),
+])
+def test_english_sweep(said, want):
+    r = talk(said)
+    assert want in r["reply"]["text"], r["reply"]["text"]
+
+
+def test_other_scripts_are_not_names():
+    r = talk("ଏ 52 ରେ ମିଳିଛି।")
+    assert "new account" not in r["reply"]["text"] and r["state"] == "idle"
+
+
+def test_hinglish_ai_reply_refused_in_english():
+    from app.dialog import _not_english
+    assert _not_english("Lagta hai aapko samajhne mein thodi gadbad ho gayi. Aap mujhe bata sakte hain")
+    assert not _not_english("I keep your shop's credit ledger. Try: 'Ramesh 50 credit'.")

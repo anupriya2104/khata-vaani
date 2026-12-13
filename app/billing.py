@@ -50,9 +50,10 @@ _GENERIC = {phonetic_key(w): cat for cat, ws in CATEGORY_WORDS.items() for w in 
 STOCK_IN_WORDS = L._n(["aaya", "aayi", "aaye", "aya", "aayaa", "aagaya", "aagaye", "arrived", "kharida", "kharide",
                        "kharidi", "mangaya", "mangwaya", "restock", "आया", "आई", "आए", "आये", "खरीदा", "खरीदे",
                        "मंगाया", "आला", "आली", "आले", "এসেছে", "এল", "vandhuchu", "vanthathu", "வந்தது", "வந்துச்சு",
-                       "வாங்கினேன்", "घेतले", "কিনলাম", "এসেছে"])
+                       "வாங்கினேன்", "घेतले", "কিনলাম", "এসেছে",
+                       "came", "come", "delivered", "received", "bought", "purchased", "restocked", "got"])
 STOCK_WORDS = L._n(["stock", "स्टॉक", "maal", "माल", "inventory", "ஸ்டாக்", "স্টক", "சரக்கு"])
-STOCK_ADD = L._n(["add", "jodo", "जोड़ो", "daalo", "dalo", "badhao", "बढ़ाओ"])
+STOCK_ADD = L._n(["add", "added", "in", "into", "refill", "increase", "jodo", "जोड़ो", "daalo", "dalo", "badhao", "बढ़ाओ"])
 LEFT_WORDS = L._n(["bacha", "bache", "bachi", "bachaa", "बचा", "बचे", "बची", "left", "remaining", "baaki", "बाकी",
                    "kitna", "kitne", "kitni", "कितना", "कितने", "कितनी", "how", "many", "much", "மீதி", "எவ்வளவு",
                    "எத்தனை", "किती", "उरले", "उरला", "उरली", "কত", "কতটা", "বাকি", "আছে"])

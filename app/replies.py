@@ -1123,3 +1123,11 @@ def describe_entry(e: dict, lang: str, speak: bool = False) -> str:
     typ = TYPE_WORD.get(e["type"], {}).get(lang, e["type"])
     extra = item_part(e.get("item"), e.get("quantity"), e.get("unit"), lang)
     return f"{who + ' — ' if who else ''}{amt} {typ}{extra}"
+
+T["small_hello"] = {"hi": "नमस्ते! बोलिए, जैसे 'रमेश को 50 उधार' या 'आज की बिक्री'।",
+                    "en": "Hello! Just say it, like 'Ramesh 50 credit' or 'today's sales'.",
+                    "mr": "नमस्कार! बोला, जसे 'रमेशला 50 उधार'.", "bn": "নমস্কার! বলুন, যেমন 'রমেশকে 50 বাকি'।",
+                    "ta": "வணக்கம்! சொல்லுங்க, 'ரமேஷ் 50 கடன்' போல."}
+T["small_thanks"] = {"hi": "आपका स्वागत है! और कुछ लिखना हो तो बोलिए।", "en": "You're welcome! Say the next one whenever you're ready.",
+                     "mr": "स्वागत आहे! अजून काही असेल तर सांगा.", "bn": "স্বাগত! আর কিছু থাকলে বলুন।",
+                     "ta": "நன்றி! அடுத்தது சொல்லுங்க."}
