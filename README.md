@@ -1,13 +1,13 @@
 # खाता वाणी · Khata Vaani
 
-**A voice-first udhaar (credit) ledger for kirana shops.** The shopkeeper speaks in Hindi, Hinglish, English, Marathi, Bengali or Tamil.
+**A voice-first udhaar (credit) ledger for kirana shops.** The shopkeeper speaks in English, Hindi, Hinglish, Marathi, Bengali or Tamil (screens also in Telugu and Kannada).
 The app reads the entry back in the same language and saves it only after a spoken "haan".
 
 > "Anup ko dedh sau ka udhaar" → *"Anup — ₹150 उधार। पहले ₹450 बाकी, अब ₹600 हो जाएगा। सही है?"* → "haan" → saved.
 
 Built for **India Runs on Voice** (Scaler × Wispr Flow), Small business track.
 
-**▶ Demo video:** https://youtu.be/i4tM-flPsFE · **Live app:** https://khata-vaani.onrender.com (free hosting: the first load can take about a minute; open it in Chrome and allow the microphone)
+**▶ Demo video:** https://youtu.be/i4tM-flPsFE · **Live app:** https://khata-vaani-finale.onrender.com (tap **Try demo**, no OTP needed; free hosting: the first load can take about a minute; open it in Chrome and allow the microphone)
 
 <p align="center"><img src="docs/demo.gif" alt="Saying 'Ramesh ne 500 rupaye diye': the app reads it back, the shopkeeper says haan, and the balance updates" width="300"></p>
 
@@ -31,8 +31,8 @@ copy `.env.example` to `.env` and add keys.
 
 ## Choose the shop's language
 
-On first launch a picker asks for the shop's language: **Hindi, English, Marathi (beta), Bengali (beta) or Tamil (beta)**.
-Telugu and Kannada are shown as "coming soon". Marathi and Bengali include their own spoken numbers (दीडशे / দেড়শো = 150,
+On first launch a picker asks for the shop's language: **Hindi, English, Marathi (beta), Bengali (beta), Tamil (beta), Telugu (beta) or Kannada (beta)**.
+Telugu and Kannada have full screens and replies; speech for them is heard as Hindi/Hinglish for now. Marathi and Bengali include their own spoken numbers (दीडशे / দেড়শো = 150,
 अडीचशे / আড়াইশো = 250), case endings glued to names (अनुपला, অনুপকে, রমেশের), and "taka" for rupees in Bengali. The choice (changeable from the 🌐 button in the header) controls:
 
 - the microphone: speech recognition listens in that language (hi-IN / en-IN / mr-IN / bn-IN / ta-IN; Hinglish words still work),
@@ -63,7 +63,7 @@ Reminder messages still go out in each **customer's** own language.
 
 | You say | What happens |
 |---|---|
-| `tata namak 2 packet 56, maggi 3 packet 42 aur cheeni 2 kilo 90` | One bill with three lines and a running total. The app keeps no prices: every rupee is what the shopkeeper says |
+| `tata namak 2 packet 56, maggi 3 packet 42 aur cheeni 2 kilo 90` | One bill with three lines and a running total. The last price said for an item is saved, so next time `maggi 3 packet` fills the price itself; a new price updates it |
 | `tata salt 1 kg 90 Rs` | Tata Salt 1 kg pack, ₹90 |
 | `maggi 3 packet, 14 wala` | 3 × ₹14 = ₹42 |
 | `amul doodh 2` / `cheeni 90 ka` | Price or weight missing: "Amul Taaza 2 packet — how much?" / "Cheeni ₹90 — how many kg?" (the weight is needed for stock) |
@@ -80,6 +80,16 @@ The 📦 Stock tab lists every product with its stock (low items first), takes n
 (brand, pack size, quantity, optional purchase cost; no selling price), lets the shopkeeper fix a count after checking the shelf, and shows
 today's bills. Bills and stock moves are append-only like the ledger: a mistake is corrected with a reversing move.
 Bill and stock replies are written in Hindi and English; Marathi falls back to Hindi, Tamil and Bengali to English for now.
+
+### Suppliers, purchases and GST invoices
+
+| You say / do | What happens |
+|---|---|
+| `Got 12 Maggi from Sharma Traders` / `Sharma se 12 maggi aaye` | Stock +12 and Sharma's due goes up, read back first |
+| `Sharma ko 2000 diye` / `Sharma ka kitna dena hai?` | Supplier payment, or how much the shop owes the supplier |
+| Purchase invoice (form) | Rate × quantity fills the total; stock and supplier dues update; stock is valued at weighted-average cost |
+| `Make a bill for Ramesh` / `Ramesh ke naam pe bill banao` | A bill linked to the customer; a **PDF GST invoice** with the shop's GSTIN, total in words and a UPI QR |
+| Shop setup | Optional GSTIN, checked by its check digit; bill numbers start at 1 for every shop |
 
 ### New customers in one step, and closing time
 
@@ -269,8 +279,9 @@ Real Wispr transcripts shaped the parser: for example, Flow writes "do sau" as "
 
 - Tamil, Marathi and Bengali are beta: replies and screens are fully translated, and parsing covers common phrasing and
   numbers, but they have been tested only on typed sentences. They need native speakers and real recordings next.
-- No offline mode yet. A UPI ID cannot be checked with a bank without a payment provider, so the shopkeeper confirms it by scanning the QR. Reminders are sent by the shopkeeper; the WhatsApp Business API and SMS (DLT) are future work.
-- Speech recognition (Wispr Flow, browser, or Sarvam) needs internet. A shopkeeper we visited asked for offline use; it is the first item on our roadmap.
+- Offline notebook: with no network, typed entries wait on the phone and are confirmed one by one when it returns. A UPI ID cannot be checked with a bank without a payment provider, so the shopkeeper confirms it by scanning the QR. Reminders are sent by the shopkeeper; the WhatsApp Business API and SMS (DLT) are future work.
+- Speech recognition (Wispr Flow, browser, or Sarvam) needs internet; offline, the shopkeeper types into the notebook instead.
+- Real SMS OTP needs Firebase's paid plan; the demo uses on-screen OTP or **Try demo**.
 - New customers take three extra steps (name, phone, nickname). Making this faster at a busy counter is next.
 
-Team: Ctrl Alt Victory by Ajeet Kumar and Anu Priya.
+Team Ctrl Alt Victory: Ajeet Kumar and Anu Priya.
