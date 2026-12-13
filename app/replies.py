@@ -424,6 +424,13 @@ T.update({
         "ta": "{amount} பதிவு யாருடையது? {options}. எண் சொல்லுங்க.", "mr": "{amount} ची नोंद कोणाची? {options}. क्रमांक सांगा.",
         "bn": "{amount}-এর এন্ট্রি কার? {options}। নম্বর বলুন।",
     },
+    "multi_same_or_new": {
+        "hi": "{amount} वाली एंट्री — {new}: इनमें से कोई है, {options}, या नया खाता? नंबर बोलिए या 'नया'।",
+        "en": "The {amount} entry — {new}: is it one of these, {options}, or a new account? Say the number or 'new'.",
+        "ta": "{amount} பதிவு — {new}: இவர்களில் ஒருவரா, {options}, அல்லது புது கணக்கா? எண் அல்லது 'புது' சொல்லுங்க.",
+        "mr": "{amount} ची नोंद — {new}: यांपैकी कोणी आहे, {options}, की नवीन खाते? क्रमांक किंवा 'नवीन' सांगा.",
+        "bn": "{amount}-এর এন্ট্রি — {new}: এঁদের কেউ, {options}, না নতুন খাতা? নম্বর বা 'নতুন' বলুন।",
+    },
     "multi_saved": {"hi": "{n} एंट्री सेव हुईं। {bals}।", "en": "{n} entries saved. {bals}.", "ta": "{n} பதிவுகள் சேமிக்கப்பட்டன. {bals}.",
                     "mr": "{n} नोंदी जतन झाल्या. {bals}.", "bn": "{n}টি এন্ট্রি সেভ হয়েছে। {bals}।"},
     "multi_bal": {"hi": "{name} का अब {bal} बाकी", "en": "{name} now owes {bal}", "ta": "{name} மீதி இப்போது {bal}",

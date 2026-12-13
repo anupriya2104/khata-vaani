@@ -308,6 +308,11 @@ def _name_with_landmark(p: Parsed, text: str, customers: list[dict]):
     for c in same:
         if c.get("nickname") and (phonetic_key(c["nickname"]) == lk or set(normalize(c["nickname"]).split()) & set(land)):
             return ("ok", c)
+    # "டெய்லர்" / "टेलर" / "Taylor" for "tailor": compared by sound and consonant outline
+    near = [c for c in same if c.get("nickname") and any(
+        understand._close(w, t) for w in normalize(c["nickname"]).split() for t in land)]
+    if len(near) == 1:
+        return ("ok", near[0])
     return ("same", same, display, landmark)
 
 
@@ -689,7 +694,9 @@ def _second_look(sid: str, before: Session, said: str, out: dict, lang_hint, rep
             return None
         understand.LAST["used"] = f"question -> {canon}"
         return run(canon)
-    if kind == "chat" and not answered:
+    # the rules can mistake talk for a question ("यह बताओ कि तुम काम क्या करते हो" got the day's totals):
+    # when the sentence had words the rules do not know (odd) and the AI says it is talk, the AI wins
+    if kind == "chat" and (not answered or odd):
         reply = understand.chat_reply(j)
         if not reply:
             understand.LAST["used"] = "chat: reply refused"
@@ -2368,13 +2375,25 @@ def _multi_start(sess: Session, parts: list[dict], text: str, lang: str, custome
               "due": promise.isoformat() if promise else None,
               "item": q.item, "quantity": q.quantity, "unit": q.unit, "customer_id": None, "label": None,
               "name": None, "new_name": None, "cands": None, "guard": None, "spoken": nlu_pretty(q.customer)}
-        kind, val = _resolve(q, customers)
-        if kind == "ok":
-            ln.update(customer_id=val["id"], label=val["label"], name=val["name"])
-        elif kind == "choose":
-            ln["cands"] = [ledger.customer_row(c) for c in val]
+        # a full name or a place after the name ("अनु शर्मा", "अनु गुप्ता", "Kavya mandir gali"): the same rules as
+        # for one entry - an existing 'अनु' is offered, but 'अनु शर्मा' can also be a new account of her own
+        nl = _name_with_landmark(q, part["text"], customers) if q.customer else None
+        if nl and nl[0] == "ok":
+            ln.update(customer_id=nl[1]["id"], label=nl[1]["label"], name=nl[1]["name"])
+        elif nl and nl[0] == "new":
+            ln.update(new_name=nl[1], new_nick=nl[2], name=nl[1], label=f"{nl[1]} ({nl[2]})" if nl[2] else nl[1])
+        elif nl and nl[0] == "same":
+            ln["cands"] = [ledger.customer_row(c) for c in nl[1]]
+            ln["hint"] = {"name": nl[2], "nickname": nl[3]}
+            ln["spoken"] = f"{nl[2]} {nl[3] or ''}".strip()
         else:
-            ln["new_name"] = ln["label"] = ln["name"] = q.customer
+            kind, val = _resolve(q, customers)
+            if kind == "ok":
+                ln.update(customer_id=val["id"], label=val["label"], name=val["name"])
+            elif kind == "choose":
+                ln["cands"] = [ledger.customer_row(c) for c in val]
+            else:
+                ln["new_name"] = ln["label"] = ln["name"] = q.customer
         lines.append(ln)
     sess.multi = {"lines": lines, "transcript": text}
     return _multi_next(sess, lang, p)
@@ -2413,6 +2432,10 @@ def _multi_next(sess: Session, lang: str, p: Parsed | None, prefix: dict | None 
         if ln.get("cands"):
             sess.state, m["choosing"], sess.candidates = "multi_choose", i, ln["cands"]
             opts = "; ".join(f"{k + 1}. {c['label']}, {money(c['balance'], lang)}" for k, c in enumerate(ln["cands"]))
+            if ln.get("hint"):          # "अनु शर्मा" while only "अनु" exists: one of these, or a new account?
+                h = ln["hint"]
+                new = f"{h['name']} ({h['nickname']})" if h.get("nickname") else h["name"]
+                return out(render("multi_same_or_new", lang, amount=Money(ln["amount"]), new=new, options=opts))
             return out(render("multi_choose", lang, amount=Money(ln["amount"]), options=opts))
     untyped = [ln for ln in lines if not ln.get("type")]
     if untyped:
@@ -2476,6 +2499,14 @@ def _multi_state(sess: Session, p: Parsed, text: str, lang: str, customers: list
             ids = {c["id"]: c for c in cands}
             hits = [ids[cid] for cid, _ in p.customer_candidates if cid in ids]
             pick = hits[0] if len(hits) == 1 else None
+        cur = lines[m["choosing"]]
+        if not pick and cur.get("hint") and (p.new_customer or set(normalize(text).split()) & L.NEW_CUSTOMER_WORDS):
+            h = cur.pop("hint")                    # "नया": a new account under the full name said
+            m.pop("choosing")
+            cur.update(cands=None, new_name=h["name"], new_nick=h.get("nickname"), name=h["name"],
+                       label=f"{h['name']} ({h['nickname']})" if h.get("nickname") else h["name"])
+            sess.candidates, sess.fails = [], 0
+            return _multi_next(sess, lang, p)
         if not pick:            # "Anu Taylor" / "टेलर वाली": the describing word picks one
             pick = understand.pick_by_words(text, cands)
         if p.cancel and not pick:
@@ -2484,12 +2515,12 @@ def _multi_state(sess: Session, p: Parsed, text: str, lang: str, customers: list
         if not pick:
             return _multi_fail(sess, lang, p)
         ln = lines[m.pop("choosing")]
-        ln.update(customer_id=pick["id"], label=pick["label"], name=pick["name"], cands=None)
+        ln.update(customer_id=pick["id"], label=pick["label"], name=pick["name"], cands=None, hint=None)
         # the same name said again in the sentence ("अनु को 300 ... उसने 500") is the same person: ask once
         for other in lines:
             if (other.get("cands") and other.get("spoken") == ln.get("spoken")
                     and any(c["id"] == pick["id"] for c in other["cands"])):
-                other.update(customer_id=pick["id"], label=pick["label"], name=pick["name"], cands=None)
+                other.update(customer_id=pick["id"], label=pick["label"], name=pick["name"], cands=None, hint=None)
         sess.candidates, sess.fails = [], 0
         return _multi_next(sess, lang, p)
     if state in ("multi_ask_type", "multi_confirm"):
@@ -2545,7 +2576,7 @@ def _multi_save(sess: Session, lang: str, p: Parsed) -> dict:
     lines = m["lines"]
     money_lines = [ln for ln in lines if ln["type"] != "promise"]
     saved = ledger.add_batch([{"type": ln["type"], "amount": ln["amount"], "customer_id": ln.get("customer_id"),
-                               "new_name": ln.get("new_name"), "item": ln.get("item"), "quantity": ln.get("quantity"),
+                               "new_name": ln.get("new_name"), "new_nick": ln.get("new_nick"), "item": ln.get("item"), "quantity": ln.get("quantity"),
                                "unit": ln.get("unit")} for ln in money_lines], language=lang, transcript=m["transcript"])
     # a promise in the same sentence ("…बाकी 300 अगले हफ्ते देगा"): saved after the money, for the same person
     by_name = {}
