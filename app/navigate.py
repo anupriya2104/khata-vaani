@@ -14,7 +14,7 @@ def _n(words):
     return frozenset(normalize(w) for w in words)
 
 
-OPEN = _n(["open", "show", "go", "goto", "see", "view", "display", "take", "dikhao", "dikha", "dikhaao", "kholo", "khol",
+OPEN = _n(["open", "show", "go", "goto", "take", "jao", "chalo", "जाओ", "चलो", "see", "view", "display", "take", "dikhao", "dikha", "dikhaao", "kholo", "khol",
            "दिखाओ", "दिखा", "दिखाइए", "दिखाना", "खोलो", "खोल", "खोलिए", "ले", "चलो", "उघडा", "उघड", "दाखवा", "दाखव",
            "দেখাও", "খোলো", "খুলুন", "காட்டு", "காட்டுங்க", "திற", "திறங்க"])
 TABS = {
@@ -25,7 +25,7 @@ TABS = {
     "bahi": _n(["ledger", "bahi", "entries", "history", "बही", "एंट्री", "एंट्रियाँ", "नोंदी", "বহি", "লেজার", "பதிவுகள்"]),
     "khata": _n(["accounts", "customers", "khate", "grahak", "ग्राहक", "खाते", "ग्राहकों", "हिसाब-किताब", "গ্রাহক",
                  "খদ্দের", "வாடிக்கையாளர்"]),
-    "talk": _n(["home", "होम", "मुख्य"]),
+    "talk": _n(["home", "homepage", "main", "back", "होम", "मुख्य", "मेन", "वापस", "पीछे", "मुखपृष्ठ", "হোম", "முகப்பு"]),
     "settings": _n(["settings", "setting", "सेटिंग", "सेटिंग्स", "सेटिंग्ज", "সেটিং", "செட்டிங்"]),
 }
 HELP = _n(["help", "madad", "मदद", "सहायता", "मदत", "সাহায্য", "உதவி"])

@@ -186,7 +186,7 @@ RECEIVED_VERBS = _n([
 ])
 GIVEN_WORDS = _n([
         "udhaar", "udhar", "udha", "kaudha", "kaudhaar", "kaudhar","kowdha", "kodha", "samanudhaar", "saamanudhaar", "dudhaar", "doodhudhaar", "teludha", "teludhaar", "udhaari", "udhari", "udaar", "udar", "उधार", "उधारी", "उधर", "उदार",
-    "credit", "khata", "khate", "khaate", "khaata", "खाता", "खाते",
+    "credit", "credits", "khata", "khate", "khaate", "khaata", "खाता", "खाते",
     "likh", "likho", "likhna", "likhdo", "likhiye", "लिख", "लिखो", "लिखिए", "लिखना",
     "borrowed", "borrow", "owes", "owe", "loan",
     "kadan", "kadana", "கடன்", "kanakku", "கணக்கு", "ezhuthu", "ezhuthunga", "எழுது", "எழுதுங்க",
@@ -625,4 +625,46 @@ CREDIT_VERBS = _n(["chadha", "chadhao", "chadhado", "chadhaa", "chadhaao", "char
                    "jod", "jodd", "joddo", "jor", "jorh", "joro", "jodna", "jodiye", "add", "daal", "daaldo", "daalna",
                    "चढ़ा", "चढा", "चढ़ाओ", "चढाओ", "चढ़ा दो", "जोड़", "जोड", "जोड़ो", "जोड़िए", "डाल", "डालो", "डाल दो",
                    "put", "note", "record", "enter"])
+# 13 Dec venue test (English): "I said Anup paid 100" -> "Said Anup", "Um, can you change the amount to 80?" -> "Can",
+# "it's actually Anokh": words of speech around the real content, never a customer's name
+SPEECH = _n(["said", "say", "saying", "told", "tell", "telling", "mean", "meant", "i", "im", "i'm", "me", "my", "we",
+             "you", "your", "can", "could", "would", "will", "shall", "should", "may", "might", "it", "its", "it's",
+             "is", "was", "that", "this", "these", "those", "there", "here", "about", "know", "think", "guess",
+             "sorry", "wait", "hold", "on", "uh", "umm", "erm", "kindly", "sir", "madam", "maam", "bhaiya", "didi",
+             # commands and shop words: never a customer's name ("Give Ramesh 50", "Add 10 Maggi to stock")
+             "give", "put", "write", "take", "make", "start", "show", "open", "sell", "send", "stock", "inventory",
+             "goods", "items", "item", "account", "accounts", "please", "kindly", "also", "then", "now"])
+CHATTER = CHATTER | (SPEECH - _n(["on", "will"]))
+FILLER = FILLER | (SPEECH - _n(["on", "will", "is", "was", "can", "may", "should"]))
 STOPWORDS = all_keywords() | CHATTER | CREDIT_VERBS
+
+
+# English venue mishearings: "what to buy tomorrow" -> "what's the Y tomorrow", "spoiled 2 milk" -> "spoil to milk",
+# "Maggi" -> "Maggie" / "Nagal", "tell me" read as "tel" (oil)
+_EN_FIXES = [
+    # questions the rules know in other words
+    (re.compile(r"\bwhat\s+(?:did|have)\s+i\s+(?:sell|sold)\s+today\b|\bwhat\s+(?:was|got)\s+sold\s+today\b|\btoday'?s\s+sale\b", re.I), "sales today"),
+    (re.compile(r"\bhow\s+much\s+(?:did|have)\s+i\s+(?:spend|spent)(?:\s+today)?\b|\bwhat\s+did\s+i\s+spend(?:\s+today)?\b", re.I), "how much expense today"),
+    (re.compile(r"\bhow\s+much\s+(?:did|have)\s+i\s+(?:receive|received|get|got|collect|collected)\s+today\b", re.I), "how much was received today"),
+    (re.compile(r"\bhow\s+much\s+(?:did|have)\s+i\s+(?:give|given|gave)\s+(?:on\s+credit\s+)?today\b", re.I), "how much did I give on credit today"),
+    # "Sell 2 Maggi for cash" is a bill of 2 Maggi (it became a ₹2 cash sale)
+    (re.compile(r"^\s*(?:please\s+)?(?:sell|sold)\s+(?=\d|one|two|three|four|five|a\s)", re.I), ""),
+    # "Ramesh paid everything", "cleared his dues": the whole balance
+    (re.compile(r"\b(paid|pays|has\s+paid)\s+(?:everything|it\s+all|all\s+of\s+it|all(?:\s+his|\s+her)?\s+(?:dues|money)|in\s+full|(?:his|her)\s+(?:dues|balance|account))\b", re.I), r"\1 full"),
+    (re.compile(r"\bcleared\s+(?:his|her|the)?\s*(?:dues|balance|account|khata|udhaar|udhar)\b", re.I), "paid full"),
+    (re.compile(r"\b(?:what'?s|what\s+is|what)?\s*(?:the|to|2)?\s*(?:y|why|bye|by)\s+tomorrow\b", re.I), " what to buy tomorrow"),
+    (re.compile(r"\b(spoil(?:ed|t|s)?|damaged?|broken?|broke|expired?|rotten|bad)\s+(?:to|too|two)\b", re.I), r"\1 2"),
+    (re.compile(r"\b(?:maggie|maggy|magie|magee|nagal|naggi)\b", re.I), "Maggi"),
+    (re.compile(r"\b(?:can|could|would)\s+you\s+(?:please\s+)?tell\s+(?:me|us)\b", re.I), " "),
+    (re.compile(r"\btell\s+(?:me|us)\b", re.I), " "),
+]
+_fix_stt_base = fix_stt
+
+
+def fix_stt(text: str) -> str:
+    text = _fix_stt_base(text)
+    if re.search(r"[A-Za-z]", text or ""):
+        for pat, rep in _EN_FIXES:
+            text = pat.sub(rep, text)
+        text = re.sub(r"\s{2,}", " ", text).strip()
+    return text

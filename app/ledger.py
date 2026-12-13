@@ -1301,11 +1301,16 @@ def seed_catalogue(conn, target_shop: int = DEMO_SHOP_ID) -> None:
                               aliases, active, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,1,?,?)""",
                            (target_shop, cat, brand, name, size, su, unit, low, aliases or None, now, now))
         pids[name] = cur.lastrowid
-        # opening stock 20 days ago covers last week's sales, so today's stock is the CATALOGUE figure
+        # opening stock 20 days ago covers last week's sales, so today's stock is the CATALOGUE figure;
+        # bought at a cost, so every item shows its cost and the shop's stock value is complete
         week = sum(DEMO_WEEK.get(name, (0, ()))[1])
+        cost, sell = DEMO_PRICES.get(name, (None, None))
         conn.execute("""INSERT INTO stock_moves(shop_id, product_id, qty, kind, cost_paise, note, created_at)
-                        VALUES (?,?,?,?,?,?,?)""", (target_shop, cur.lastrowid, stock + week, "purchase", None,
+                        VALUES (?,?,?,?,?,?,?)""", (target_shop, cur.lastrowid, stock + week, "purchase",
+                                                    int(cost * 100 * (stock + week)) if cost else None,
                                                     "opening stock", now))
+        if sell:
+            conn.execute("UPDATE products SET sell_paise = ? WHERE id = ?", (int(sell * 100), cur.lastrowid))
     # last week's cash sales, one bill a day: they feed "kal kya lana hai?" and "is hafte kya bika?"
     for ago in range(7, 0, -1):
         when = (now_ist() - timedelta(days=ago)).replace(hour=18, minute=30, second=0).isoformat(timespec="seconds")
@@ -1329,6 +1334,13 @@ def seed_catalogue(conn, target_shop: int = DEMO_SHOP_ID) -> None:
 
 
 # the demo shop's last 7 days of sales: price a unit, and how many each day (oldest first)
+# demo shop: (cost a unit, selling price a unit) in rupees
+DEMO_PRICES = {
+    "Tata Salt": (24, 28), "Annapurna Salt": (22, 26), "Aashirvaad Atta": (230, 260), "Fortune Sunflower Oil": (145, 165),
+    "Amul Taaza": (24, 27), "Parle-G": (8, 10), "Maggi Noodles": (12, 14), "Surf Excel": (110, 125), "Lux Soap": (32, 38),
+    "Red Label Tea": (120, 140), "Cheeni": (40, 45), "Chawal": (45, 55), "Toor Dal": (140, 160),
+}
+
 DEMO_WEEK = {
     "Maggi Noodles": (14, (2, 3, 2, 3, 2, 3, 3)),
     "Amul Taaza": (27, (4, 4, 4, 4, 4, 4, 4)),

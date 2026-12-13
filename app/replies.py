@@ -207,8 +207,9 @@ T["nav_tab_bahi"] = {"hi": "यह रही बही, सारी एंट�
                      "mr": "ही घ्या वही, सगळ्या नोंदी.", "bn": "এই যে বহি, সব এন্ট্রি।"}
 T["nav_tab_khata"] = {"hi": "यह रहे सारे ग्राहकों के खाते।", "en": "Here are all your customers.",
                       "ta": "இதோ எல்லா வாடிக்கையாளர்களும்.", "mr": "हे घ्या सगळ्या ग्राहकांचे खाते.", "bn": "এই যে সব খদ্দেরের খাতা।"}
-T["nav_tab_talk"] = {"hi": "बोलिए, क्या लिखना है?", "en": "Go ahead, what should I write?", "ta": "சொல்லுங்க, என்ன எழுதணும்?",
-                     "mr": "बोला, काय लिहायचे?", "bn": "বলুন, কী লিখব?"}
+T["nav_tab_talk"] = {"hi": "होम पेज। बोलिए, क्या लिखना है?", "en": "Home page. Go ahead, what should I write?",
+                     "ta": "முகப்பு. சொல்லுங்க, என்ன எழுதணும்?", "mr": "होम पेज. बोला, काय लिहायचे?",
+                     "bn": "হোম পেজ। বলুন, কী লিখব?"}
 T["nav_settings"] = {"hi": "सेटिंग खोल दी।", "en": "Settings are open.", "ta": "செட்டிங் திறந்தது.", "mr": "सेटिंग उघडली.",
                      "bn": "সেটিং খুলে দিলাম।"}
 T["nav_customer"] = {"hi": "{name} का खाता खोल दिया।", "en": "Here's {name}'s account.", "ta": "{name} கணக்கு திறந்தது.",
@@ -989,6 +990,10 @@ T.update({
         "hi": "सबसे ज़्यादा बाकी {name} का है: {amt}।", "en": "{name} owes the most: {amt}.",
         "mr": "सर्वात जास्त बाकी {name} यांचे आहे: {amt}.", "bn": "সবচেয়ে বেশি বাকি {name}-এর: {amt}।",
         "ta": "அதிக மீதி {name}: {amt}."},
+    "q_rank_bal": {
+        "hi": "बाकी में नंबर {n} पर {name} हैं: {amt}।", "en": "Number {n} on the dues list is {name}: {amt}.",
+        "mr": "बाकीमध्ये क्रमांक {n} वर {name}: {amt}.", "bn": "বাকির তালিকায় {n} নম্বরে {name}: {amt}।",
+        "ta": "மீதி பட்டியலில் {n}வது {name}: {amt}."},
     "q_top_item": {
         "hi": "{p} सबसे ज़्यादा बिका: {item}, {amt}।", "en": "{p}: best seller {item}, {amt}.",
         "mr": "{p} सर्वात जास्त विकले: {item}, {amt}.", "bn": "{p} সবচেয়ে বেশি বিক্রি: {item}, {amt}।",
@@ -1118,3 +1123,11 @@ def describe_entry(e: dict, lang: str, speak: bool = False) -> str:
     typ = TYPE_WORD.get(e["type"], {}).get(lang, e["type"])
     extra = item_part(e.get("item"), e.get("quantity"), e.get("unit"), lang)
     return f"{who + ' — ' if who else ''}{amt} {typ}{extra}"
+
+T["small_hello"] = {"hi": "नमस्ते! बोलिए, जैसे 'रमेश को 50 उधार' या 'आज की बिक्री'।",
+                    "en": "Hello! Just say it, like 'Ramesh 50 credit' or 'today's sales'.",
+                    "mr": "नमस्कार! बोला, जसे 'रमेशला 50 उधार'.", "bn": "নমস্কার! বলুন, যেমন 'রমেশকে 50 বাকি'।",
+                    "ta": "வணக்கம்! சொல்லுங்க, 'ரமேஷ் 50 கடன்' போல."}
+T["small_thanks"] = {"hi": "आपका स्वागत है! और कुछ लिखना हो तो बोलिए।", "en": "You're welcome! Say the next one whenever you're ready.",
+                     "mr": "स्वागत आहे! अजून काही असेल तर सांगा.", "bn": "স্বাগত! আর কিছু থাকলে বলুন।",
+                     "ta": "நன்றி! அடுத்தது சொல்லுங்க."}

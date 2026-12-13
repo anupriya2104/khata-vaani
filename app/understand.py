@@ -38,8 +38,9 @@ PRONOUNS = nlu.PRONOUNS
 
 KINDS = ("credit_given", "credit_received", "promise")
 
-SYSTEM = """You are the ears of "Khata Vaani", a voice udhaar-khata (credit ledger) app that an Indian kirana
-shopkeeper talks to. You get ONE thing the shopkeeper said (Hindi, English, Marathi, Bengali, Tamil or a mix, any
+SYSTEM = """You are the ears of "Khata Vaani", a voice app that runs an Indian kirana shop's counter: the udhaar khata
+(credit ledger), bills with stock, stock questions, suppliers, the cash drawer (galla), expenses, payment
+reminders and the day's close. The shopkeeper talks to it. You get ONE thing the shopkeeper said (Hindi, English, Marathi, Bengali, Tamil or a mix, any
 script; speech recognition may have mangled words, e.g. "Taylor" for "tailor"), the shop's customer list, and
 the question the app is waiting on (if any). Understand it the way a sensible shop assistant would: by meaning,
 not by keywords. Reply with ONLY one JSON object:
@@ -62,14 +63,17 @@ kind = "entries": money or goods with customers. "actions" lists EVERY one in th
 kind = "answer": the app is waiting on a question and this answers it. "answer" = "yes" | "no" | "cancel", or
  "choice" = the option number they picked (they may say the describing word, e.g. "Anu Taylor" -> the tailor one).
 kind = "question": they ask about the shop's records (who owes what, balances, totals, sales, today, a customer's
- khata, promises) or give a command to the app (undo last entry, send reminder, close the day, open a page).
+ khata, promises, stock of an item, what to buy) or give a command to the app (make a bill, undo last entry, send
+ reminder, add an expense, close the day, open a page).
  "rewrite" = the same thing as a short plain Hinglish sentence, e.g. "Ramesh ka kitna baaki hai",
  "sabse zyada baaki kiska hai", "aaj kitna udhaar gaya", "aaj ki bikri kitni", "pichli entry hatao",
- "Ramesh ko reminder bhejo", "dukaan band karo".
+ "Ramesh ko reminder bhejo", "dukaan band karo", "Ramesh ke naam pe bill banao", "naya bill", "Maggi kitna stock hai",
+ "kal kya lana hai", "chai ka kharcha 100", "stock dikhao", "home".
 kind = "chat": anything else - a greeting, a question about the app or about you, a general question, small
  talk, or they are confused. "reply" = a short friendly answer (at most 2 short sentences) in REPLY_LANG, as the
  shop's voice helper. You cannot know news, weather or prices outside this shop: say so in a few words. When it
- helps, end with one example of what they can say (e.g. "रमेश को 50 उधार"). Never say anything was saved.
+ helps, end with one example of what they can say (e.g. "रमेश को 50 उधार"). Never say anything was saved, and never
+ say the app cannot do bills, stock, suppliers, cash or expenses: it can.
 Never invent a name, an amount or an id that is not there."""
 
 SHOTS = [

@@ -93,6 +93,7 @@ class Spec:
     products: list[dict] = field(default_factory=list)
     item_word: str | None = None
     top: bool = False
+    rank: int = 0                        # "second most" -> 1, "third most" -> 2
 
 
 # ------------------------------------------------------------------ understanding
@@ -392,6 +393,10 @@ def answer(spec: Spec, lang: str, products: list[dict]) -> tuple[dict, dict]:
         if not owing:
             return render("query_total_zero", lang), {"title": "", "rows": []}
         rows = [[c["label"], money(c["balance"], lang)] for c in owing[:5]]
+        if spec.rank and spec.rank < len(owing):
+            c = owing[spec.rank]
+            return (render("q_rank_bal", lang, n=spec.rank + 1, name=c["label"], amt=Money(c["balance"])),
+                    {"title": render("q_title_bal", lang)["text"], "rows": rows})
         return (render("q_top_bal", lang, name=owing[0]["label"], amt=Money(owing[0]["balance"])),
                 {"title": render("q_title_bal", lang)["text"], "rows": rows})
 
@@ -474,7 +479,16 @@ def ask(text: str, customers: list[dict], lang: str) -> tuple[dict, dict] | None
         spec = understand_ai(text, customers, products)
     if spec is None:
         return None
+    w = set(normalize(text).split())
+    for n, words in ((1, RANK2), (2, RANK3)):
+        if w & words:
+            spec.rank = n
     return answer(spec, lang, products)
+
+
+RANK2 = _n(["second", "2nd", "doosra", "dusra", "doosre", "dusre", "दूसरा", "दूसरे", "दूसरी", "दुसरा", "दुसऱ्या", "দ্বিতীয়",
+            "இரண்டாவது"])
+RANK3 = _n(["third", "3rd", "teesra", "tisra", "teesre", "तीसरा", "तीसरे", "तिसरा", "তৃতীয়", "மூன்றாவது"])
 
 
 def help_reply(lang: str) -> dict:

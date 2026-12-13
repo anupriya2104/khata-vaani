@@ -16,6 +16,8 @@ from .replies import money
 
 # set per request by the web layer, so pay links point at the address the shop actually uses
 BASE_URL: contextvars.ContextVar[str] = contextvars.ContextVar("base_url", default="")
+# the language the shopkeeper picked in the app (sent by the app with every request)
+APP_LANG: contextvars.ContextVar[str] = contextvars.ContextVar("app_lang", default="")
 
 TEMPLATES = {
     "hi": "नमस्ते {name} जी 🙏\n{shop} में आपके खाते में {bal} बाकी है।\nसुविधा हो तो जल्द चुका दीजिए। धन्यवाद!",
@@ -84,7 +86,18 @@ def base_url() -> str:
 
 
 def draft(c: dict, since: str | None = None) -> dict:
-    lang = c.get("lang") if c.get("lang") in TEMPLATES else ("en" if c.get("lang") in ("te", "kn") else "hi")
+    # The shop's own language (the one picked in the app), so an English shop sends English reminders. A customer
+    # saved with another regional language (Lakshmi: Tamil) still gets theirs: that is their language, not a default.
+    cl = c.get("lang")
+    app = APP_LANG.get() or current_shop().get("lang") or ""
+    if cl in TEMPLATES and cl not in ("hi", "en"):
+        lang = cl
+    elif app in TEMPLATES:
+        lang = app
+    elif app in ("te", "kn"):
+        lang = "en"
+    else:
+        lang = cl if cl in TEMPLATES else ("en" if cl in ("te", "kn") else "hi")
     shop = current_shop()
     if since is None and c["balance"] > 0:
         since = limits.unpaid_since({c["id"]: c["balance"]}).get(c["id"])
