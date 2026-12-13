@@ -121,8 +121,9 @@ def test_goods_on_credit_for_a_new_customer(ai):
                                                    "amount": None, "item": "चीनी", "quantity": 2, "unit": "kg"}]}
     r = say(t)
     s = dialog.get_session("u")
-    assert r["state"] in ("ask_field", "confirm")
-    assert s.pending["type"] == "credit_given" and "सुरेश" in ((s.pending.get("new_customer") or {}).get("name") or "")
+    # goods on credit become a bill on a new khata for Suresh, priced from the shop's rates
+    assert r["state"] == "bill_confirm", r["reply"]["text"]
+    assert s.bill["pay"]["new_name"] == "सुरेश" and s.bill["lines"][0]["amount"] == 90
 
 
 def test_promise_date_is_worked_out_by_our_code(ai):
