@@ -26,12 +26,19 @@ def _key() -> str:
     return k
 
 
-def stt_enabled() -> bool:
+def stt_available() -> bool:
+    """A Sarvam key is set: /api/stt works for a phone that turned on 'Sarvam mic' in Settings."""
     return bool(os.environ.get("SARVAM_API_KEY", "").strip())
 
 
+def stt_enabled() -> bool:
+    """Sarvam is the mic for everyone only with SARVAM_STT=on. With just the key set, the tested browser mic
+    stays the default, and the key gives the Sarvam voice for replies (SARVAM_TTS) and an opt-in Sarvam mic."""
+    return stt_available() and os.environ.get("SARVAM_STT", "off").lower() in ("on", "true", "1", "yes")
+
+
 def tts_enabled() -> bool:
-    return stt_enabled() and os.environ.get("SARVAM_TTS", "on").lower() != "off"
+    return stt_available() and os.environ.get("SARVAM_TTS", "on").lower() != "off"
 
 
 def transcribe(audio: bytes, filename: str, content_type: str, lang: str | None = None) -> dict:
@@ -43,7 +50,7 @@ def transcribe(audio: bytes, filename: str, content_type: str, lang: str | None 
     data["language_code"] = LANG_CODES.get(lang or "", "unknown") if os.environ.get("SARVAM_FORCE_LANG") else "unknown"
     with httpx.Client(timeout=30) as client:
         r = client.post(f"{SARVAM_BASE}/speech-to-text", headers={"api-subscription-key": _key()},
-                        data=data, files={"file": (filename, audio, content_type or "audio/webm")})
+                        data=data, files={"file": (filename, audio, (content_type or "audio/webm").split(";")[0].strip())})
     if r.status_code >= 400:
         raise RuntimeError(f"Sarvam STT error {r.status_code}: {r.text[:300]}")
     j = r.json()

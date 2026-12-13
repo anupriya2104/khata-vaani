@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 100 100">
+ <defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8e2616"/><stop offset="1" stop-color="#561409"/></linearGradient>
+  <linearGradient id="pgL" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#efe2bf"/><stop offset=".75" stop-color="#fffbf1"/><stop offset="1" stop-color="#e6d6ad"/></linearGradient>
+  <linearGradient id="pgR" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#e6d6ad"/><stop offset=".25" stop-color="#fffbf1"/><stop offset="1" stop-color="#ecdcb5"/></linearGradient>
+  <linearGradient id="mic" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffe7a0"/><stop offset=".45" stop-color="#f6c453"/><stop offset="1" stop-color="#b9790c"/></linearGradient>
+  <radialGradient id="glow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffd166" stop-opacity=".5"/><stop offset="1" stop-color="#ffd166" stop-opacity="0"/></radialGradient>
+  <radialGradient id="rays" cx=".5" cy=".62" r=".6"><stop offset="0" stop-color="#ffcf70" stop-opacity=".45"/><stop offset=".6" stop-color="#ffcf70" stop-opacity=".05"/><stop offset="1" stop-color="#ffcf70" stop-opacity="0"/></radialGradient>
+  <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe29a"/><stop offset=".5" stop-color="#f0a81c"/><stop offset="1" stop-color="#b9790c"/></linearGradient>
+  <pattern id="mesh" width="2.2" height="2.2" patternUnits="userSpaceOnUse"><circle cx="1.1" cy="1.1" r=".45" fill="#a86f0c" opacity=".45"/></pattern>
+ </defs>
+ <rect width="100" height="100" rx="22" fill="url(#bg)"/>
+ <g opacity=".09" fill="none" stroke="#f6c453" stroke-width=".6">
+  <circle cx="50" cy="44" r="40"/><circle cx="50" cy="44" r="34" stroke-dasharray="1.5 2.5"/>
+  <g id="pet"><path d="M50 4 q4 6 0 12 q-4 -6 0 -12z"/></g>
+  <use xlink:href="#pet" transform="rotate(30 50 44)"/><use xlink:href="#pet" transform="rotate(60 50 44)"/><use xlink:href="#pet" transform="rotate(90 50 44)"/>
+  <use xlink:href="#pet" transform="rotate(120 50 44)"/><use xlink:href="#pet" transform="rotate(150 50 44)"/><use xlink:href="#pet" transform="rotate(180 50 44)"/>
+  <use xlink:href="#pet" transform="rotate(210 50 44)"/><use xlink:href="#pet" transform="rotate(240 50 44)"/><use xlink:href="#pet" transform="rotate(270 50 44)"/>
+  <use xlink:href="#pet" transform="rotate(300 50 44)"/><use xlink:href="#pet" transform="rotate(330 50 44)"/></g>
+ <rect width="100" height="100" rx="22" fill="url(#rays)"/>
+ <g stroke="#ffd98a" stroke-width=".5" opacity=".1">
+  <path d="M50 56 L14 14"/><path d="M50 56 L30 8"/><path d="M50 56 L70 8"/><path d="M50 56 L86 14"/><path d="M50 56 L6 34"/><path d="M50 56 L94 34"/></g>
+ <ellipse cx="50" cy="66" rx="40" ry="16" fill="url(#glow)"/>
+ <!-- shadow + red cover (seen at an angle from above, slightly turned) -->
+ <path d="M9 74 L19 50 L83 47 L92 72 Z" fill="#000" opacity=".25" transform="translate(1.5 3)"/>
+ <path d="M8 73 L18 49 L84 46 L93 71 Z" fill="#a52a1b" stroke="url(#gold)" stroke-width="1.1"/>
+ <path d="M8 73 l4 0 l-1.6 -3.6 z M93 71 l-4 0 l1.6 -3.6 z" fill="#f0a81c"/>
+ <!-- page stacks (thickness) -->
+ <path d="M11 70 L20 50 L50 52 L50 76 Q30 70 11 74 Z" fill="#d9c79c"/>
+ <path d="M89 68 L81 48 L50 52 L50 76 Q70 69 89 72 Z" fill="#d5c296"/>
+ <g stroke="#bfa97a" stroke-width=".35" fill="none" opacity=".8">
+  <path d="M11.5 71.5 Q30 67.5 50 73.5"/><path d="M12 73 Q30 69 50 75"/>
+  <path d="M88.5 69.5 Q70 66 50 73.5"/><path d="M88.8 71 Q70 67.5 50 75"/></g>
+ <!-- curved open pages -->
+ <path d="M12 69 Q16 58 21 47 Q37 44 50 51 L50 73 Q31 64 12 69 Z" fill="url(#pgL)"/>
+ <path d="M88 67 Q84 56 80 45 Q63 43 50 51 L50 73 Q69 63 88 67 Z" fill="url(#pgR)"/>
+ <path d="M50 51 L50 73" stroke="#cdb88a" stroke-width=".9"/>
+ <path d="M21.5 50.5 Q20 60 16 69" stroke="#d62d20" stroke-width=".4" opacity=".5" fill="none"/>
+ <!-- red ribbon bookmark down the middle, hanging over the edge -->
+ <path d="M49.4 51 L49.4 82 L48.3 86 M50.8 51 L50.8 82 L52 86" stroke="#d62d20" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+ <!-- mic rising out of the book, turned in 3D -->
+ <g transform="translate(51 55) rotate(16)">
+  <path d="M-1.5 0 h3 v-10 h-3z" fill="#9c6a0b"/>
+  <path d="M-10.5 -22 a10.5 10.5 0 0 0 21 0" fill="none" stroke="#e0a321" stroke-width="2.8"/>
+  <path d="M-10.5 -22 a10.5 10.5 0 0 0 21 0" fill="none" stroke="#fff2c4" stroke-width=".7" opacity=".6" transform="translate(-.6 -.6)"/>
+  <rect x="-6.6" y="-40" width="13.2" height="24" rx="6.6" fill="url(#mic)"/>
+  <rect x="-6.6" y="-40" width="13.2" height="13" rx="6.6" fill="url(#mesh)"/>
+  <rect x="-7.2" y="-27.5" width="14.4" height="2.4" rx="1.2" fill="#fff0bd" stroke="#b9790c" stroke-width=".4"/>
+  <g stroke="#a86f0c" stroke-width=".7" opacity=".5"><path d="M-6 -33 h12"/><path d="M-6 -29.5 h12"/><path d="M-6 -26 h12"/></g>
+  <ellipse cx="-2.6" cy="-33.5" rx="1.5" ry="4.5" fill="#fffbe6" opacity=".75"/>
+ </g>
+ <g font-family="Tiro Devanagari Hindi,serif" fill="#ffd98a">
+  <text x="27" y="38" font-size="5" opacity=".85" transform="rotate(-12 27 38)">ख</text>
+  <text x="19" y="27" font-size="4" opacity=".6" transform="rotate(10 19 27)">₹</text>
+  <text x="36" y="22" font-size="3.4" opacity=".55">वा</text></g>
+ <g fill="#fff3c4"><path d="M31 44 l.8 2 2 .8 -2 .8 -.8 2 -.8 -2 -2 -.8 2 -.8z" opacity=".9"/>
+  <path d="M77 42 l.6 1.5 1.5 .6 -1.5 .6 -.6 1.5 -.6 -1.5 -1.5 -.6 1.5 -.6z" opacity=".8"/>
+  <path d="M23 34 l.5 1.2 1.2 .5 -1.2 .5 -.5 1.2 -.5 -1.2 -1.2 -.5 1.2 -.5z" opacity=".7"/></g>
+ <g fill="none" stroke="#f6c453" stroke-width="2.1" stroke-linecap="round" opacity=".9">
+  <path d="M73 20 q5 7 0 14"/><path d="M78.5 16 q8 11 0 22"/></g>
+</svg>

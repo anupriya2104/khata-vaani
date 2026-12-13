@@ -5,6 +5,8 @@ and chandrabindu variants (ज़/ज, हाँ/हां) match whatever the S
 """
 from __future__ import annotations
 
+import re
+
 from .textnorm import normalize
 
 
@@ -103,6 +105,12 @@ for _w, _v in [("irunooru", 200), ("munnooru", 300), ("naanooru", 400), ("ainoor
                ("இருநூறு", 200), ("முந்நூறு", 300), ("நானூறு", 400), ("ஐநூறு", 500),
                ("அறுநூறு", 600), ("எழுநூறு", 700), ("எண்ணூறு", 800), ("தொள்ளாயிரம்", 900)]:
     COMPOUND_HUNDREDS[normalize(_w)] = _v
+# "सोळाशे ऐंशी" (1680), "ষোলশো" (1600): hundreds from 11 to 19 said as one word
+for _w, _v in [("अकराशे", 1100), ("बाराशे", 1200), ("तेराशे", 1300), ("चौदाशे", 1400), ("पंधराशे", 1500),
+               ("सोळाशे", 1600), ("सतराशे", 1700), ("अठराशे", 1800), ("एकोणीसशे", 1900),
+               ("এগারোশো", 1100), ("বারোশো", 1200), ("তেরোশো", 1300), ("চোদ্দশো", 1400), ("পনেরোশো", 1500),
+               ("ষোলশো", 1600), ("ষোলোশো", 1600), ("সতেরোশো", 1700), ("আঠারোশো", 1800), ("উনিশশো", 1900)]:
+    COMPOUND_HUNDREDS[normalize(_w)] = _v
 
 # fraction prefixes: sava = +1/4, saade = +1/2, paune = -1/4 (applied to the next number)
 FRACTION_PREFIX: dict[str, float] = {}
@@ -178,7 +186,7 @@ RECEIVED_VERBS = _n([
 ])
 GIVEN_WORDS = _n([
         "udhaar", "udhar", "udha", "kaudha", "kaudhaar", "kaudhar","kowdha", "kodha", "samanudhaar", "saamanudhaar", "dudhaar", "doodhudhaar", "teludha", "teludhaar", "udhaari", "udhari", "udaar", "udar", "उधार", "उधारी", "उधर", "उदार",
-    "credit", "khata", "khate", "khaate", "khaata", "खाता", "खाते",
+    "credit", "credits", "khata", "khate", "khaate", "khaata", "खाता", "खाते",
     "likh", "likho", "likhna", "likhdo", "likhiye", "लिख", "लिखो", "लिखिए", "लिखना",
     "borrowed", "borrow", "owes", "owe", "loan",
     "kadan", "kadana", "கடன்", "kanakku", "கணக்கு", "ezhuthu", "ezhuthunga", "எழுது", "எழுதுங்க",
@@ -195,9 +203,9 @@ SALE_WORDS = _n([
 ])
 
 # ----------------------------------------------------------------- dialogue cues
-YES_WORDS = _n([
+YES_WORDS = _n(["aamaam", "aamaa", "amam", "aamanga", "aamaanga", 
     "haan", "han", "ha", "haa", "haanji", "hanji", "ji", "jee", "theek", "thik", "thick", "sahi", "bilkul",
-    "yes", "yeah", "yep", "yup", "ok", "okay", "okk", "correct", "right", "done", "save", "sure", "confirm",
+    "yes", "yeah", "yep", "yup", "ok", "okay", "okk", "correct", "right", "done", "save", "sure", "confirm", "good", "fine", "perfect",
     "हां", "हाँ", "हा", "जी", "ठीक", "सही", "बिल्कुल", "हांजी",
     "aama", "aamaa", "aam", "amam", "aamam", "sari", "seri", "சரி", "ஆமா", "ஆமாம்", "ஆம்",
 ])
@@ -220,6 +228,13 @@ REMOVE_WORDS = _n(["hata", "hatao", "hatado", "hataiye", "delete", "cancel", "re
                    "हटा", "हटाओ", "हटाइए", "मिटा", "मिटाओ", "रद्द", "neekku", "neekkunga", "நீக்கு", "நீக்குங்க",
                    "azhi", "அழி"])
 UNDO_WORDS = _n(["undo", "अनडू"])
+# "एंट्री हटाए", "पिछली एंट्री हटा दो": the way people really say it, and how Chrome writes it
+REMOVE_WORDS = REMOVE_WORDS | _n(["हटाए", "हटाएं", "हटाएँ", "हटाइये", "हटादो", "हटाना", "hatae", "hataye", "hatayein",
+                                  "hatana", "मिटाए", "मिटाएं", "मिटा", "डिलीट", "dilit", "remove"])
+ENTRY_WORDS = _n(["entry", "एंट्री", "एन्ट्री", "इंट्री", "entri", "नोंद", "এন্ট্রি", "பதிவு"])
+# command verbs that follow a name or a cancel word: never a customer's name ("रद्द करें")
+COMMAND_VERBS = _n(["करें", "करो", "करिए", "कीजिए", "कीजिये", "करना", "करे", "karo", "karein", "karen", "kijiye",
+                    "दो", "दीजिए", "दें", "do", "dijiye", "please", "प्लीज"])
 WRONG_WORDS = _n(["galat", "wrong", "badlo", "badal", "change", "correct", "sudhaaro", "sudharo",
                   "गलत", "बदलो", "बदल", "सुधारो", "thappu", "தப்பு", "maathu", "மாத்து", "fix"])
 
@@ -278,7 +293,7 @@ for _v, _ws in {
     17: ["सतरा", "সতেরো"], 18: ["अठरा", "আঠারো"], 19: ["एकोणीस", "উনিশ"], 20: ["वीस", "কুড়ি", "বিশ"],
     21: ["एकवीस", "একুশ"], 22: ["बावीस", "বাইশ"], 25: ["पंचवीस", "পঁচিশ"], 30: ["तीस", "তিরিশ", "ত্রিশ"],
     35: ["पस्तीस", "পঁয়ত্রিশ"], 40: ["चाळीस", "চল্লিশ"], 45: ["पंचेचाळीस", "পঁয়তাল্লিশ"], 50: ["पन्नास", "পঞ্চাশ"],
-    60: ["साठ", "ষাট"], 70: ["सत्तर", "সত্তর"], 75: ["पंचाहत्तर", "পঁচাত্তর"], 80: ["ऐंशी", "আশি"],
+    60: ["साठ", "ষাট"], 70: ["सत्तर", "সত্তর"], 75: ["पंचाहत्तर", "পঁচাত্তর"], 80: ["ऐंशी", "ऐशी", "एैंशी", "आशि", "আশি"],
     90: ["नव्वद", "নব্বই"], 99: ["नव्याण्णव", "নিরানব্বই"],
 }.items():
     for _w in _ws:
@@ -329,13 +344,45 @@ NO_WORDS = NO_WORDS | _n(["नाही", "नको", "चूक", "না", "�
 CANCEL_WORDS = CANCEL_WORDS | _n(["नको", "राहू", "বাতিল", "থাক"])
 SKIP_WORDS = SKIP_WORDS | _n(["सोडा", "नको", "नंतर", "বাদ", "থাক", "পরে"])
 NEW_CUSTOMER_WORDS = NEW_CUSTOMER_WORDS | _n(["नवीन", "नवा", "नवी", "নতুন"])
+
+# More ways of saying yes / cancel, as shopkeepers say them and as Chrome writes them (from a sweep of
+# ~200 phrasings across 5 languages). "Write it" / "save it" on a read-back card means yes.
+YES_WORDS = YES_WORDS | _n(["ओके", "ओक", "ओकै", "सेव", "लिख", "लिखो", "लिखिए", "likh", "likho",
+                            "लिहा", "लिहून", "হাঁ", "হুম", "ওকে", "লিখে", "লেখো", "লিখুন", "ஓகே", "ஆமாங்க", "சரிங்க",
+                            "சரிதான்", "எழுது", "எழுதுங்க", "pakka", "पक्का"])
+CANCEL_WORDS = CANCEL_WORDS | _n(["कैंसल", "कैंसिल", "केंसल", "कैन्सल", "छोड़", "छोड", "छोड़ दो", "chhoddo", "सोडा", "सोड",
+                                  "ছাড়ো", "ছাড়", "বাদ", "ரத்து", "கேன்சல்", "விடுங்க", "விடு", "radd", "रद्द"])
+# a "don't" word with "write / save" means cancel, never yes: "मत लिखो", "don't save", "नको लिहू", "লিখো না"
+NEGATION_WORDS = _n(["मत", "mat", "don't", "dont", "not", "नको", "নয়", "না", "வேண்டாம்", "வேணாம்", "नहीं", "nahi"])
+WRITE_WORDS = _n(["लिख", "लिखो", "लिखना", "likh", "likho", "likhna", "save", "सेव", "write", "लिहू", "लिहा", "লিখো",
+                  "লিখবেন", "লিখে", "எழுத", "எழுது", "எழுதாதே"])
+CANCEL_PHRASES = ("never mind", "forget it", "leave it", "don't save", "do not save", "dont save", "don't write",
+                  "मत लिखो", "mat likho", "नको लिहू", "লিখো না", "লিখবেন না", "எழுத வேண்டாம்", "வேண்டாம் விடு",
+                  "रहने दो", "rehne do", "छोड़ दो", "chhod do", "जाने दो", "jaane do", "बाद दाओ", "বাদ দাও")
+# English answers as Chrome's Hindi (hi-IN) recogniser writes them: "yes" -> "यस", "no" -> "नो". Without these, "नो"
+# was taken as a customer's name ("नो (नया खाता)"). Also the words of an English entry heard in Hindi script.
+YES_WORDS = YES_WORDS | _n(["यस", "येस", "एस", "यस्", "येस्", "यप", "येप", "राइट", "करेक्ट", "कॉरेक्ट", "कोरेक्ट", "डन", "ओके।"])
+NO_WORDS = NO_WORDS | _n(["नो", "नॉट", "रॉन्ग", "रोंग"])
+CANCEL_WORDS = CANCEL_WORDS | _n(["कैंसल", "कैन्सिल"])
+GIVEN_WORDS = GIVEN_WORDS | _n(["क्रेडिट", "टुक", "टूक", "तोक", "टोक", "टेक", "टेकन", "बॉरोड"])
+RECEIVED_VERBS = RECEIVED_VERBS | _n(["पेड", "पैड", "गेव", "रिटर्न्ड", "रिसीव्ड", "sent", "transferred", "gpayed", "gpay"])
+YES_PHRASES = ("go ahead", "save it", "write it", "हाँ लिख दो", "लिख दो", "likh do", "सेव कर दो", "सेव करो",
+               "save karo", "লিখে দাও", "சரி எழுது")
+# "the one I just wrote": with a remove word, it means undo the last entry
+JUST_WRITTEN = _n(["अभी", "abhi", "लिखा", "likha", "शेवटचं", "শেষেরটা", "শেষেরটাকে", "கடைசியை", "கடைசியா", "கடைசி"])
 LAST_WORDS = LAST_WORDS | _n(["मागचा", "मागची", "मागील", "शेवटचा", "शेवटची", "আগের", "শেষ", "শেষের"])
 REMOVE_WORDS = REMOVE_WORDS | _n(["काढा", "काढून", "खोडा", "মুছে", "মুছো", "কাটো", "সরাও", "বাতিল"])
 WRONG_WORDS = WRONG_WORDS | _n(["चूक", "चुकीचा", "चुकीची", "बदला", "दुरुस्त", "ভুল", "বদলাও", "পাল্টাও"])
 QUERY_WORDS = QUERY_WORDS | _n(["किती", "কত", "কতো"])
 TOTAL_WORDS = TOTAL_WORDS | _n(["एकूण", "सगळे", "सगळ्यांचे", "सर्व", "মোট", "সব", "সবার", "আজ"])
 BALANCE_WORDS = BALANCE_WORDS | _n(["थकबाकी", "येणे", "বাকি", "পাওনা"])
-REMIND_WORDS = REMIND_WORDS | _n(["आठवण", "মনে", "রিমাইন্ডার", "তাগাদা"])
+REMIND_WORDS = REMIND_WORDS | _n(["आठवण", "মনে", "রিমাইন্ডার", "তাগাদা", "reminders", "reminding", "आठवणी"])
+# "remind everyone", "send reminders to all": everybody who owes, never a customer named "Everyone"
+TOTAL_WORDS = TOTAL_WORDS | _n(["everyone", "everybody", "all", "customers", "सबको", "सगळ्यांना", "सर्वांना"])
+# "sabko yaad dilao", "সবাইকে রিমাইন্ডার পাঠাও", "எல்லாருக்கும் நினைவூட்டு": same, in the other languages
+TOTAL_WORDS = TOTAL_WORDS | _n(["sabko", "sabhi", "sabhiko", "सभी", "सभीको", "sarvanna", "saglyanna", "সবাইকে", "সবাই",
+                                "எல்லாருக்கும்", "எல்லோருக்கும்", "ellarukkum"])
+FILLER = FILLER | _n(["পাঠাও", "পাঠান", "পাঠিয়ে", "அனுப்பு", "அனுப்புங்க", "anuppu"])
 FULL_WORDS = FULL_WORDS | _n(["पूर्ण", "सगळे", "পুরো", "সব"])
 CLEAR_WORDS = CLEAR_WORDS | _n(["हिशोब", "চুকতা", "হিসাব", "পরিষ্কার"])
 for _v, _ws in {1: ["पहिला", "पहिली", "প্রথম"], 2: ["दुसरा", "दुसरी", "দ্বিতীয়"], 3: ["तिसरा", "तिसरी", "তৃতীয়"]}.items():
@@ -347,6 +394,9 @@ FILLER = FILLER | _n(["आहे", "आहेत", "होते", "केले
                       "आता", "आज", "আছে", "হয়েছে", "করো", "করুন", "দাও", "দিন", "এবং", "আর", "টা", "টি",
                       "এখন", "এন্ট্রি", "एंट्री", "नोंद", "नोंदी", "আমি", "আমার", "ওর", "ওনার", "থেকে", "কাছে", "কাছ", "টাকা", "গেল", "করে"])
 PARTICLES = PARTICLES | _n(["कडे", "कडून", "থেকে"])
+# "याद दिलाओ" / "yaad dilao": the verb after yaad is never a customer name
+FILLER = FILLER | _n(["दिलाओ", "दिला", "दिलादो", "दिला दो", "दिलाना", "दिलाइए", "दिलाएं", "दिलाएँ", "दिलवाओ",
+                      "dilao", "dila", "dilado", "dilana", "dilaiye", "dilwao"])
 
 MARATHI_MARKERS = _n(["आहे", "नाही", "किती", "दिले", "दिली", "उधारी", "मिळाले", "हो", "होय", "बरोबर", "आणि",
                       "घेतले", "परत", "खात्यात", "एकूण", "सगळे", "दीडशे", "अडीचशे", "शंभर", "दोन", "पाच", "दहा",
@@ -356,6 +406,26 @@ HINDI_DEV_MARKERS = _n(["है", "हैं", "नहीं", "कितना"
 MARATHI_SUFFIXES = tuple(normalize(x) for x in ("च्या", "कडून", "कडे", "ला", "ने", "चे", "चा", "ची", "ना"))
 BENGALI_SUFFIXES = tuple(normalize(x) for x in ("দের", "কে", "ের", "দা", "দি", "বাবু", "র"))
 TO_SUFFIXES = {"mr": (normalize("ला"), normalize("ना")), "bn": (normalize("কে"),)}
+
+
+# "हद हो गई, रमेश को 100 उधार": an exclamation in front of the entry, never a customer's name
+FILLER = FILLER | _n(["हद", "हद्द", "गई", "गयी", "यार", "अरे", "बाप", "रे"])
+
+# "all / everything": part of "सब सही", "सगळं बरोबर", "all correct", never a customer's name
+FILLER = FILLER | _n(["सगळं", "सगळ", "सगळा", "सगळी", "सगळ्या", "sagla", "sagle", "सारे", "सारा", "saare", "saara",
+                      "everything", "every", "all", "সবই", "সবকিছু", "எல்லாமே", "ellame", "எல்லா"])
+# "who owes the most", "who owes me money": what is still owed
+BALANCE_WORDS = BALANCE_WORDS | _n(["owes", "owe", "owing", "outstanding", "pending"])
+# "send reminders", "Ramesh ko hisaab bhejo", "रमेशला पाठवा": the verb, never a customer's name
+FILLER = FILLER | _n(["send", "sending", "bhejo", "bhej", "bhejna", "भेजो", "भेज", "भेजना", "भेजिए", "पाठवा", "पाठव",
+                      "पाठवून", "পাঠাও", "পাঠান"])
+
+
+# "Ramesh च्या खात्यावर 2 maggi", "Ramesh கணக்கில்", "Ramesh-এর খাতায়": on the customer's khata (like Hindi
+# "Ramesh ke khate me"); the case word standing alone is never part of the name
+PARTICLES = PARTICLES | _n(["च्या", "चा", "ची", "चे", "এর", "র", "இன்", "ஓட"])
+GIVEN_WORDS = GIVEN_WORDS | _n(["खात्यावर", "खात्यात", "खात्याला", "खात्यावरती", "khatyavar", "khatyat",
+                                "கணக்கில்", "கணக்குல", "கணக்கிலே", "kanakkil", "kanakkula", "খাতাতে", "khatay", "khatate"])
 
 
 def all_keywords() -> frozenset[str]:
@@ -386,3 +456,248 @@ ENGLISH_MARKERS = _n(["the", "paid", "credit", "owes", "how", "much", "add", "to
                       "sold", "rupees", "gave", "account", "balance", "remind", "undo", "last", "entry",
                       "cash", "sugar", "rice", "milk", "oil", "kg", "of", "and", "please", "is", "what", "does",
                       "returned", "full", "settled", "wrong", "cancel", "delete", "who", "owe", "today"])
+
+
+# Known speech-recognition slips, seen in our own tests. Whole words only, applied before parsing.
+# "sau diye" (100 given) was heard by the browser as "सऊदी" (Saudi).
+# What browser speech recognition writes for common shop words. The fixed sentence is also what the
+# shopkeeper sees in the chat, so "सऊदी" never shows up on screen as if they had said it.
+STT_FIXES = {"सऊदी": "सौ दिए", "सउदी": "सौ दिए", "सौदी": "सौ दी", "saudi": "sau diye",
+             "सो दिए": "सौ दिए", "सो दिये": "सौ दिए", "सो दी": "सौ दी", "so diye": "sau diye",
+             "जामा": "जमा", "ज़मा": "जमा", "उधारि": "उधारी", "दिए है": "दिए हैं", "दिये है": "दिए हैं"}
+_B, _E = r"(?<!\S)", r"(?![^\s,।.?!])"          # word edges that work for Indian scripts too
+_MONEYISH = r"\d[\d,]*|सौ|शंभर|हज़ार|हजार|रुपये|रुपए|रुपया|का|के|की|को|पर|ने"
+STT_RULES = [
+    # English "credit" said into the Hindi recogniser right after an amount: "250 ग्रेड", "251 कैरेट" (2+ digits, so
+    # "2 कैरेट" can still be carrots)
+    (re.compile(r"(\d{2,}[\d,]*)\s+(?:ऑन\s+)?(?:ग्रेड|कैरेट|क्रेडिड|केडिट|क्रेडिट्स)" + _E), r"\1 उधार"),
+    # "उधार" right after an amount, heard as a near word: उद्धार (salvation), आधार (Aadhaar), उतार, उदहार; Latin too.
+    # Only after a number, so "आधार कार्ड" elsewhere is left alone.
+    (re.compile(r"(\d[\d,]*)\s+(?:उद्धार|आधार|उतार|उदहार|उधड़|उदधार)" + _E), r"\1 उधार"),
+    (re.compile(r"(\d[\d,]*)\s+(?:uddhar|udhhar|uthar|uthaar|aadhar|adhar|aadhaar)\b", re.I), r"\1 udhaar"),
+    # "जमा" heard with a nasal mark: जमां / जमाँ / जमें
+    (re.compile(r"(?<=\s)(?:जमां|जमाँ|जमें)" + _E), "जमा"),
+    # "दो सो रुपये", "पांच सो का उधार": सो (so) is सौ (hundred) next to money words
+    (re.compile(_B + r"सो(?= (?:रुपये|रुपए|रूपए|रुपया|दिए|दिये|दी|दिले|का|के|की|उधार|उधर|जमा|मिले)" + _E + ")"), "सौ"),
+    (re.compile(r"((?:दो|तीन|चार|पांच|पाँच|छह|छः|सात|आठ|नौ|डेढ़|ढाई|ग्यारह|बारह|तेरह|चौदह|पंद्रह|पन्द्रह|सोलह|सत्रह|अठारह|उन्नीस)) सो" + _E), r"\1 सौ"),
+    # "याद दिलाओ" heard as "मत / यार / बात दिलाओ": at the start, or after "X को", it is याद
+    (re.compile(r"(^|को )(?:मत|यार|बात|यात|याद्|जाद) (दिला)"), r"\1याद \2"),
+    # "16 सो अस्सी बाकी": a number written in digits, then सो, then more of the number
+    (re.compile(r"(\d+) सो(?= \S)"), r"\1 सौ"),
+    # "शर्मा से पारा मैगी आए": पारा (mercury) is बारह (twelve) in front of goods that came
+    (re.compile(_B + r"पारा(?= \S+ (?:आए|आये|आई|आया|आले|आली|पैकेट|पाकीट|किलो)" + _E + ")"), "बारह"),
+    # "12 मई आए": मैगी heard as मई (May) right before "came" / a pack word
+    (re.compile(r"((?:\d+|बारह|दस|बीस|पांच|पाँच|छह|आठ|चार|तीन|दो)) मई(?= (?:आए|आये|आई|आया|आले|पैकेट|पाकीट)" + _E + ")"),
+     r"\1 मैगी"),
+    # "200 का उधर": उधर (there) is उधार (credit) next to an amount or before "लिखो / दिया"
+    (re.compile("(" + _MONEYISH + r") उधर" + _E), r"\1 उधार"),
+    (re.compile(_B + r"उधर(?= (?:लिखो|लिख|लिखिए|दिया|दिए|दे|देना|बाकी|खाते|में|पर)" + _E + ")"), "उधार"),
+    # "अनूप को 30 उदाहरण लिखो": Chrome writes उधार as उदाहरण (example) after an amount or before "लिखो"
+    (re.compile("(" + _MONEYISH + r") (?:उदाहरण|उधारण|उदार)" + _E), r"\1 उधार"),
+    (re.compile(_B + r"(?:उदाहरण|उधारण)(?= (?:लिखो|लिख|लिखिए|दिया|दिए|दे|बाकी)" + _E + ")"), "उधार"),
+    # "मैगी आठ पैकेट" heard as "आर्ट" / "art": next to a count word or an amount it is आठ (eight)
+    (re.compile(_B + r"(?:आर्ट|आर्ट्स|art|arth)(?= (?:पैकेट|पैकेट्स|पेकेट|पीस|किलो|kilo|kg|लीटर|डिब्बा|डिब्बे|बोतल|"
+                r"packet|packets|piece|pieces|सौ|हज़ार|हजार|रुपये|रुपए|का|के|की|को)" + _E + ")", re.I), "आठ"),
+    # ---- English, as Chrome's en-IN recogniser writes it in a shop
+    # "send Ramesh his hisabling": hisaab link run together
+    (re.compile(r"\b(?:hisaab|hisab|hisa|his ab)\s?(?:ling|link|lynk|lin)s?\b", re.I), "hisaab link"),
+    # "ped Sharma 500": paid, in front of a name and an amount
+    (re.compile(r"(^|\s)(?:ped|pade|payed)(?= \S+ (?:rs\.? |rupees |₹)?\d)", re.I), r"\1paid"),
+    # "soul to Maggi and one milk": sold two
+    (re.compile(r"\b(?:soul|sole|sold|sol) (?:to|too)\b(?= (?:maggi|milk|tea|sugar|rice|atta|oil|soap|biscuits?|bread|"
+                r"eggs?|dal|salt|parle|amul|packets?)\b)", re.I), "sold two"),
+    # "12th packet Maggi arrived": a count, not an ordinal, in front of a pack word
+    (re.compile(r"\b(\d+)(?:st|nd|rd|th) (?=(?:packets?|packs?|pieces?|kg|kilo|kilos|litres?|liters?|boxes?|bottles?)\b)",
+                re.I), r"\1 "),
+    # "opening test 2000": opening cash
+    (re.compile(r"\bopening (?:test|cast|catch|kesh|kash)\b", re.I), "opening cash"),
+    # "cash in Raw is 1950", "casan Roar is 1950": cash in (the) drawer
+    (re.compile(r"\b(?:cash in|casan|cashing|cash and|kashin|cash on) (?:the )?(?:raw|roar|draw|drawers?|drover|dror|"
+                r"rower|drawer's)\b", re.I), "cash in drawer"),
+    # "spent Rs 20 on tea", "spend rupees 20": the shop's own expense
+    (re.compile(r"\b(?:spent|spend|spending)\s+(?:(?:rs\.?|rupees|rupee|₹)\s*)?(\d[\d,]*)\b", re.I), r"expense \1"),
+    # "अनूप ने सौ दिए" heard as "अनूप ने सॉरी": सौ दी run together
+    (re.compile(r"(ने|नी) (?:सॉरी|सोरी|सौरी|सारी)(?=[\s।.,!?]|$)"), r"\1 सौ दिए"),
+    # ---- Marathi
+    # "सुनीताला तीस उधार" heard as "सुनीता लाती सुधार" / "सुनीताला ती सुधार"
+    (re.compile(r"ला ?ती सुधार"), "ला तीस उधार"),
+]
+
+
+# said on its own, "रद्द" (cancel) comes out as "रेड", "रद", "red" ...
+_CANCEL_ALONE = re.compile(r"^\s*(?:रेड|रैड|रद|रद्|रद्ध|रड|red|rad|radd)(\s+(?:करें|करो|कर|कर दो|करिए|karo|karein))?\s*[.!।]?\s*$",
+                           re.I)
+# "गले में 2000" is the galla (cash drawer), not the throat, when money is in the sentence
+_GALLE = re.compile(_B + r"गले(?= (?:में|मे)" + _E + r")(?=.*(?:\d|शुरू|कितना|कितने|गिन|बचा))")
+
+# in a question about the shop ("कितना / कितनी ..."), a few more words are safe to fix
+_ASKING = re.compile(_B + r"(?:कितना|कितनी|कितने|kitna|kitni|kitne|सबसे|sabse)" + _E)
+QUESTION_RULES = [
+    (re.compile(_B + r"बकरी" + _E), "बिक्री"),                       # "आज कितनी बिक्री" heard as "बकरी" (goat)
+    (re.compile(_B + r"(?:बिकरी|बीक्री|बिकी री)" + _E), "बिक्री"),
+    (re.compile(_B + r"उधर(?= (?:गया|गई|गए|दिया|लिया|लिए|हुआ)" + _E + ")"), "उधार"),   # "कितना उधर गया"
+]
+
+
+# The app's name, said first to get its attention in hands-free mode. Chrome writes it many ways ("खटवानी",
+# "खटाबरी", "कथा वाणी", "khatavani", "खतौनी"). Kept in step with WAKE_RE in static/app.js.
+WAKE_RE = re.compile(r"^\s*(?:(?:ok|okay|hey|hello|arey?|अरे|ओके|हे|हेलो)\s+)?(?:"
+                     r"[kcgq]h?[aou]{1,2}t+h?[aeo]*(?:\s+a)?\s*-?\s*[vwb]a*[nr]+(?:i|ee|y|e)"   # Khata Vaani, Catawani, Kata Vani, Cut a Vani, Katha Bani
+                     r"|(?:ख|खा|का|क|प|पा|गा|ग)(?:ता|त|टा|ट|था|थ|ठा)\s*-?\s*(?:वा|व|बा|ब|भा)(?:णी|नी|णि|नि|री|ली|ड़ी)"
+                     # Chrome also hears the real word "खतौनी" (a land record): खतौनी, खटौनी, कटौनी, खतोनी, खातौनी
+                     r"|(?:ख|खा|क|का)(?:त|ट|ता|टा)(?:ौ|ो|ाउ|उ|ऊ)न(?:ी|ि)"
+                     r"|[kc]h?a+t+(?:au|ou|o|aw)n+(?:i|ee|y)"
+                     r"|(?:খাতা|খাটা|কাতা|খাটো|খতা)\s*(?:বাণী|বানী|ভানী|বাণি|বানি|মানি)"
+                     r"|(?:காதா|கத்தா|கதா|காத்தா|கட்டா|கத|காத)\s*(?:வாணி|வானி|பானி|வாணீ)"
+                     r")(?=$|[\s,.!।:-])[\s,.!।:-]*", re.I)
+
+
+def strip_wake(text: str) -> tuple[str, bool]:
+    """'खटवानी रमेश को 50 उधार' -> ('रमेश को 50 उधार', True); text without the name -> (text, False)"""
+    m = WAKE_RE.match(text or "")
+    return ((text[m.end():].strip(), True) if m else (text, False))
+
+
+_SPLIT_LA = re.compile(r"([\u0900-\u097F]{2,}) (ला|ना) (?=\d|एक|दोन|तीन|चार|पाच|दहा|वीस|तीस|चाळीस|पन्नास|पचास|साठ|सत्तर|ऐंशी|नव्वद|शंभर|सौ)")
+_HAJAR_END = re.compile(r"((?:को|ला|ना|ले|कडे|\S+ला)\s+(?:\d{1,3}|एक|दो|तीन|चार|पांच|पाँच|पाच|दस|बीस|वीस|तीस|चालीस|चाळीस|पचास|पन्नास|साठ|सत्तर|अस्सी|ऐंशी|नब्बे|नव्वद|सौ|शंभर))\s+(?:हजार|हज़ार)[\s।.!?]*$")
+_KIND_WORD = re.compile(r"उधार|उधारी|जमा|दिए|दिये|दिया|दिले|दिली|लिए|लिया|घेतले|मिले|मिळाले|बाकी|रुपये\s+हजार|हजार\s+रुपये|udh|jama|diye|liye")
+# "UPI" said aloud: Chrome writes it spelled out ("U.P.I.", "u p i") or as a near word ("you pay", "UBI")
+_UPI_SPELT = re.compile(r"(?<![A-Za-z])(?:u\.?\s*p\.?\s*i\.?|you\s*p\.?\s*i|yu\s*pi|you\s*pee|u\s*b\s*i|"
+                        r"यू\.?\s*पी\.?\s*आई|यू\s*पी\s*आय)(?![A-Za-z])", re.I)
+_UPI_ALONE = re.compile(r"^\W*(?:by\s+|in\s+|through\s+)?(?:you\s*pay|ubi|upa|up|you\s*be|eupi|u\s*pay|"
+                        r"you\s*p|google\s*pay|g\s*pay|phone\s*pa?y?e?|paytm|online|यूपीए|यूबीआई|फोन\s*पे|फ़ोन\s*पे|गूगल\s*पे)\W*$", re.I)
+
+
+# Chrome's Hindi engine writes "साढ़े तीन" as the clock time "3:30", "ढाई" as "2:30", "सवा तीन" as "3:15",
+# "पौने चार" as "3:45". Before a month / week / day / year word that is a count: "3:30 महीना बाद" = 3.5 months
+# (it was read as 3 and 30 months, and the 3 became the amount). A clock time ("5:30 बजे") is left alone.
+_CLOCK_COUNT = re.compile(r"(?<![\d:.])(\d{1,2})\s*[:.]\s*(15|30|45)(?![\d:])(?=\s*(?:mahin|mahee|month|महीन|महिन|"
+                          r"maas|মাস|மாத|மாச|saal|sal\b|साल|year|yr|वर्ष|বছর|வருட|वरुष|ஆண்டு|din|दिन|दिव|day|দিন|"
+                          r"நாள|haft|हफ|हफ़|week|आठवड|সপ্তাহ|வார))", re.I)
+
+
+def _clock_count(m: re.Match) -> str:
+    h, mm = int(m.group(1)), int(m.group(2))
+    return f"{h}.{ {15: '25', 30: '5', 45: '75'}[mm] }".replace(" ", "")
+
+
+# a sentence cut off right after "और / and / फिर" (the phone stopped at the pause): drop the dangling word
+_DANGLING = re.compile(r"[\s,]+(?:और|फिर|तथा|aur|or|phir|fir|and|then|आणि|आর|এবং|மற்றும்)[\s,।.]*$", re.I)
+
+
+_EN_N = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+         "a": 0, "an": 0}
+_EN_UNIT = r"(?:kilos?|kgs?|kilograms?|grams?|gms?|litres?|liters?|ltrs?|packets?|packs?|dozens?|pieces?|bottles?|ml)"
+_AND_HALF = re.compile(r"\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+and\s+a\s+half\b", re.I)
+_HALF_A = re.compile(r"\bhalf\s+(?:a|an)\s+(?=" + _EN_UNIT + r"\b)", re.I)
+_QUARTER = re.compile(r"\b(?:a\s+)?quarter\s+(?:of\s+)?(?:a\s+)?(?=" + _EN_UNIT + r"\b)", re.I)
+_THREE_Q = re.compile(r"\bthree\s+quarters?\s+(?:of\s+)?(?:a\s+)?(?=" + _EN_UNIT + r"\b)", re.I)
+_A_UNIT = re.compile(r"\b(?:a|an)\s+(?=" + _EN_UNIT + r"\b)", re.I)
+
+
+def _en_amounts(text: str) -> str:
+    """English quantities the number reader does not know: 'one and a half kilo' -> '1.5 kilo', 'half a kilo' ->
+    '0.5 kilo', 'a quarter kilo' -> '0.25 kilo', 'three quarters of a litre' -> '0.75 litre', 'a dozen' -> '1 dozen'."""
+    if not re.search(r"[a-z]", text, re.I):
+        return text
+    def half(m):
+        w = m.group(1).lower()
+        n = int(w) if w.isdigit() else _EN_N[w]
+        return f"{n + 0.5:g}"
+    text = _AND_HALF.sub(half, text)
+    text = _HALF_A.sub("0.5 ", text)
+    text = _THREE_Q.sub("0.75 ", text)
+    text = _QUARTER.sub("0.25 ", text)
+    text = _A_UNIT.sub("1 ", text)
+    # "on Ramesh's account" -> "on Ramesh account": the name without the possessive
+    return re.sub(r"\b([A-Za-z]{2,})['’]s\b", r"\1", text)
+
+
+def fix_stt(text: str) -> str:
+    text = _DANGLING.sub("", text) if len(text.split()) > 2 else text
+    text = _en_amounts(text)
+    text = _CLOCK_COUNT.sub(_clock_count, text)
+    if _UPI_ALONE.match(text):          # the whole answer to "cash or UPI?" was a near-miss of UPI
+        return "UPI"
+    text = _UPI_SPELT.sub("UPI", text)
+    for wrong, right in STT_FIXES.items():
+        text = re.sub(_B + re.escape(wrong) + _E, right, text, flags=re.I)
+    for pat, rep in STT_RULES:
+        text = pat.sub(rep, text)
+    if _CANCEL_ALONE.match(text):
+        return "रद्द"
+    # "रमेशला पन्नास उधार" heard as "रमेश ला पचास हजार": a sentence that ends in a small number + "हजार", with
+    # no उधार/जमा/दिए word anywhere and a name before it, means उधार - no kirana writes ₹50,000 like that
+    # Marathi "रमेशला 50" written by the phone as "रमेश ला 50": the suffix belongs to the name
+    text = _SPLIT_LA.sub(r"\1\2 ", text)
+    if _HAJAR_END.search(text) and not _KIND_WORD.search(text):
+        text = _HAJAR_END.sub(r"\1 उधार", text)
+    text = _GALLE.sub("गल्ले", text)
+    if _ASKING.search(text):
+        for pat, rep in QUESTION_RULES:
+            text = pat.sub(rep, text)
+    return text
+
+# ----------------------------------------------------------------- off-script talk (12 Dec phone test)
+# Words people put around an entry ("likh lo yaar", "arre 60 tha", "bhai ramesh ka 50 chadha do"): never a name.
+CHATTER = _n(["yaar", "yar", "yaara", "yaaar", "arre", "are", "arey", "areh", "acha", "accha", "achha", "acchha",
+              "boss", "dekho", "dekh", "suno", "suniye", "zara", "jara", "bhaisahab", "bhaiyaji", "chalo", "chal",
+              "lo", "le", "lijiye", "dijiye", "jaldi", "fatafat", "bas", "okay", "ok", "haan", "matlab", "mtlb", "wese",
+              "waise", "vaise", "toh", "to", "tho", "hi", "bhi", "na", "naa", "re", "ji", "please", "pls", "plz",
+              "यार", "अरे", "अच्छा", "देखो", "सुनो", "सुनिए", "ज़रा", "जरा", "चलो", "लो", "ले", "लीजिए", "जल्दी", "बस",
+              "मतलब", "वैसे", "तो", "भी", "ना", "रे", "hey", "oh", "um", "uh", "hmm", "well", "so", "like", "just",
+              "actually", "basically", "dude", "bro", "buddy", "likha", "likhi", "likhe", "likhaa", "लिखा", "लिखी",
+              "लिखे", "ho", "gaya", "gayi", "hogaya", "हो", "गया", "गई", "hua", "hui", "हुआ", "हुई"])
+FILLER = FILLER | (CHATTER - _n(["bas", "na", "naa", "ok", "okay", "haan", "to", "so", "ji", "le"]))
+# "Ramesh ke 50 chadha do", "Ramesh ka 50 jod do", "Ramesh ke khate mein daal do": credit
+CREDIT_VERBS = _n(["chadha", "chadhao", "chadhado", "chadhaa", "chadhaao", "charha", "charhao", "chadhana", "chadhaya",
+                   "jod", "jodd", "joddo", "jor", "jorh", "joro", "jodna", "jodiye", "add", "daal", "daaldo", "daalna",
+                   "चढ़ा", "चढा", "चढ़ाओ", "चढाओ", "चढ़ा दो", "जोड़", "जोड", "जोड़ो", "जोड़िए", "डाल", "डालो", "डाल दो",
+                   "put", "note", "record", "enter"])
+# 13 Dec venue test (English): "I said Anup paid 100" -> "Said Anup", "Um, can you change the amount to 80?" -> "Can",
+# "it's actually Anokh": words of speech around the real content, never a customer's name
+SPEECH = _n(["said", "say", "saying", "told", "tell", "telling", "mean", "meant", "i", "im", "i'm", "me", "my", "we",
+             "you", "your", "can", "could", "would", "will", "shall", "should", "may", "might", "it", "its", "it's",
+             "is", "was", "that", "this", "these", "those", "there", "here", "about", "know", "think", "guess",
+             "sorry", "wait", "hold", "on", "uh", "umm", "erm", "kindly", "sir", "madam", "maam", "bhaiya", "didi",
+             # commands and shop words: never a customer's name ("Give Ramesh 50", "Add 10 Maggi to stock")
+             "give", "put", "write", "take", "make", "start", "show", "open", "sell", "send", "stock", "inventory",
+             "goods", "items", "item", "account", "accounts", "please", "kindly", "also", "then", "now"])
+CHATTER = CHATTER | (SPEECH - _n(["on", "will"]))
+FILLER = FILLER | (SPEECH - _n(["on", "will", "is", "was", "can", "may", "should"]))
+STOPWORDS = all_keywords() | CHATTER | CREDIT_VERBS
+
+
+# English venue mishearings: "what to buy tomorrow" -> "what's the Y tomorrow", "spoiled 2 milk" -> "spoil to milk",
+# "Maggi" -> "Maggie" / "Nagal", "tell me" read as "tel" (oil)
+_EN_FIXES = [
+    # "bill done" heard as one word: "building", "build done", "bill dun", "bilding"
+    (re.compile(r"^\s*(?:okay\s+|ok\s+)?(?:building|bilding|build\s+done|bill\s+dun|bill\s+don|billdone|bill\s+then)\s*[.!]?\s*$", re.I), "bill done"),
+    # "two" heard as "to" / "too" before a count word: "give Himesh to packets", "to kilo sugar"
+    (re.compile(r"\b(?:to|too)\s+(?=(?:packets?|packs?|kilos?|kgs?|kilograms?|grams?|litres?|liters?|pieces?|bottles?|dozens?|more)\b)", re.I), "2 "),
+    # questions the rules know in other words
+    (re.compile(r"\bwhat\s+(?:did|have)\s+i\s+(?:sell|sold)\s+today\b|\bwhat\s+(?:was|got)\s+sold\s+today\b|\btoday'?s\s+sale\b", re.I), "sales today"),
+    (re.compile(r"\bhow\s+much\s+(?:did|have)\s+i\s+(?:spend|spent)(?:\s+today)?\b|\bwhat\s+did\s+i\s+spend(?:\s+today)?\b", re.I), "how much expense today"),
+    (re.compile(r"\bhow\s+much\s+(?:did|have)\s+i\s+(?:receive|received|get|got|collect|collected)\s+today\b", re.I), "how much was received today"),
+    (re.compile(r"\bhow\s+much\s+(?:did|have)\s+i\s+(?:give|given|gave)\s+(?:on\s+credit\s+)?today\b", re.I), "how much did I give on credit today"),
+    # "Sell 2 Maggi for cash" is a bill of 2 Maggi (it became a ₹2 cash sale)
+    (re.compile(r"^\s*(?:please\s+)?(?:sell|sold)\s+(?=\d|one|two|three|four|five|a\s)", re.I), ""),
+    # "Ramesh paid everything", "cleared his dues": the whole balance
+    (re.compile(r"\b(paid|pays|has\s+paid)\s+(?:everything|it\s+all|all\s+of\s+it|all(?:\s+his|\s+her)?\s+(?:dues|money)|in\s+full|(?:his|her)\s+(?:dues|balance|account))\b", re.I), r"\1 full"),
+    (re.compile(r"\bcleared\s+(?:his|her|the)?\s*(?:dues|balance|account|khata|udhaar|udhar)\b", re.I), "paid full"),
+    (re.compile(r"\b(?:what'?s|what\s+is|what)?\s*(?:the|to|2)?\s*(?:y|why|bye|by)\s+tomorrow\b", re.I), " what to buy tomorrow"),
+    (re.compile(r"\b(spoil(?:ed|t|s)?|damaged?|broken?|broke|expired?|rotten|bad)\s+(?:to|too|two)\b", re.I), r"\1 2"),
+    (re.compile(r"\b(?:maggie|maggy|magie|magee|nagal|naggi)\b", re.I), "Maggi"),
+    (re.compile(r"\b(?:can|could|would)\s+you\s+(?:please\s+)?tell\s+(?:me|us)\b", re.I), " "),
+    (re.compile(r"\btell\s+(?:me|us)\b", re.I), " "),
+]
+_fix_stt_base = fix_stt
+
+
+def fix_stt(text: str) -> str:
+    text = _fix_stt_base(text)
+    if re.search(r"[A-Za-z]", text or ""):
+        for pat, rep in _EN_FIXES:
+            text = pat.sub(rep, text)
+        text = re.sub(r"\s{2,}", " ", text).strip()
+    return text

@@ -4,26 +4,44 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#7a1f12">
-  <title>खाता वाणी · Khata Vaani</title>
+  <title>Khata Vaani</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;700;800&family=Noto+Sans+Tamil:wght@400;600&family=Noto+Sans+Bengali:wght@400;600;800&family=Tiro+Devanagari+Hindi&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/style.css">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%237a1f12'/><text x='50' y='68' font-size='54' text-anchor='middle' fill='%23f6c453'>ख</text></svg>">
+  <link rel="stylesheet" href="/static/style.css?v=__V__">
+  <link rel="stylesheet" href="/static/ui.css?v=__V__">
+  <link rel="stylesheet" href="/static/dark.css?v=__V__">
+  <script>
+    // light / dark before the first paint (no white flash): Settings → Theme; "auto" follows the phone
+    (function () { try { var t = JSON.parse(localStorage.getItem("kv_theme") || '"light"');
+      var d = t === "dark" || (t === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+      document.documentElement.dataset.theme = d ? "dark" : "light"; } catch (e) {} })();
+  </script>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/static/icons/apple-touch-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Khata Vaani">
+  <link rel="icon" type="image/svg+xml" href="/static/icons/logo.svg">
+  <link rel="icon" type="image/png" sizes="64x64" href="/static/icons/logo-64.png">
 </head>
 <body>
+<script src="/static/intro.js?v=__V__"></script>
 <div class="app">
   <header class="top">
     <div class="brand">
-      <span class="brand-mark">ख</span>
+      <span class="brand-mark"><img class="brand-logo" src="/static/icons/logo-128.png" alt="" width="40" height="40"></span>
       <div>
-        <h1 data-i18n="app_name">खाता वाणी</h1>
+        <h1 data-i18n="app_name">Khata Vaani</h1>
+        <h1 class="top-title" id="topTitle"></h1>
         <p class="shop" id="shop">Khata Vaani</p>
       </div>
     </div>
     <div class="top-actions">
+      <button class="icon-btn home-btn" id="homeBtn" aria-label="Home">🏠</button>
       <button class="lang-btn" id="langBtn" aria-label="Language">🌐 <span id="langBtnText">भाषा</span></button>
       <button class="icon-btn" id="settingsBtn" aria-label="Settings">⚙</button>
+      <button class="avatar-btn" id="profileBtn" aria-label="Profile"><span id="avatarLetter">●</span></button>
     </div>
   </header>
 
@@ -36,18 +54,25 @@
     <div class="today">
       <div><small data-i18n="today_given">आज उधार</small><b id="todayGiven" class="red">₹0</b></div>
       <div><small data-i18n="today_recv">आज मिले</small><b id="todayRecv" class="green">₹0</b></div>
+      <div><small data-i18n="today_sales">आज बिक्री</small><b id="todaySales">₹0</b></div>
     </div>
   </section>
 
-  <nav class="tabs" role="tablist">
-    <button class="tab-btn active" data-tab="talk" role="tab" data-i18n="tab_talk">🎙 बोलो</button>
-    <button class="tab-btn" data-tab="khata" role="tab" data-i18n="tab_khata">📒 खाते</button>
-    <button class="tab-btn" data-tab="remind" role="tab"><span data-i18n="tab_remind">🔔 याद दिलाओ</span> <span id="remindCount" class="badge"></span></button>
-    <button class="tab-btn" data-tab="bahi" role="tab" data-i18n="tab_bahi">🧾 बही</button>
-  </nav>
 
   <main>
     <section class="tab active" id="tab-talk">
+      <div class="hero" id="hero">
+        <div class="hero-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <p class="hero-say" data-i18n="hero_say">दबाइए और बोलिए</p>
+        <p class="hero-or" data-i18n="hero_try">जैसे —</p>
+        <div class="hero-chips">
+          <button type="button" class="chip" data-try data-i18n="hero_ex1">रमेश को 50 उधार</button>
+          <button type="button" class="chip" data-try data-i18n="hero_ex2">अनूप ने 100 दिए</button>
+          <button type="button" class="chip" data-try data-i18n="hero_ex3">रमेश का कितना बाकी है</button>
+          <button type="button" class="chip" data-try data-i18n="hero_ex4">याद दिलाओ</button>
+        </div>
+        <div class="hero-arrow" aria-hidden="true">↓</div>
+      </div>
       <div class="chat" id="chat" aria-live="polite"></div>
       <div id="card"></div>
       <details class="debug" id="debugBox">
@@ -57,26 +82,65 @@
     </section>
 
     <section class="tab" id="tab-khata">
-      <div class="section-head"><h2 data-i18n="h_customers">ग्राहक खाते</h2><button class="ghost" id="addManual" data-i18n="manual_btn">+ हाथ से लिखें</button></div>
+      <div class="section-head"><h2 data-i18n="h_customers">ग्राहक खाते</h2><span class="head-btns"><button class="ghost" id="smsPaste" data-i18n="sms_btn">📩 UPI SMS</button><button class="ghost" id="addManual" data-i18n="manual_btn">+ हाथ से लिखें</button></span></div>
+      <button class="remind-link" id="openRemind" type="button"><span>🔔 <span class="nav-lbl" data-i18n="tab_remind"></span></span><span><span id="remindCount" class="badge"></span> ›</span></button>
+      <div id="questionBox"></div>
       <ul class="list" id="custList"></ul>
     </section>
 
+    <section class="tab" id="tab-stock">
+      <div class="sales-strip" id="salesStrip"></div>
+      <div class="buy-box" id="buyBox"></div>
+      <div class="section-head"><h2 data-i18n="h_stock">स्टॉक</h2><div class="head-btns"><button class="ghost" id="addPurchase" data-i18n="pur_btn">🧾 खरीद बिल</button><button class="ghost" id="addProduct" data-i18n="new_product">+ नया सामान</button></div></div>
+      <div class="stock-value" id="stockValue" hidden></div>
+      <div class="gst-box" id="gstBox" hidden></div>
+      <input class="search" id="stockSearch" type="search" data-i18n-ph="search_ph" placeholder="खोजें…" aria-label="Search products">
+      <ul class="list" id="productList"></ul>
+      <div class="section-head"><h2 data-i18n="h_bills">आज के बिल</h2></div>
+      <ul class="list" id="billList"></ul>
+    </section>
+
+    <section class="tab" id="tab-supplier">
+      <div class="sup-head" id="supHead"></div>
+      <div id="supDueBox"></div>
+      <div class="section-head"><h2><span data-i18n="h_sup">सप्लायर</span> <button class="info-btn" type="button" data-tip="supplier" aria-label="Help">ⓘ</button></h2><button class="ghost" id="addSupplier" data-i18n="new_sup">+ नया सप्लायर</button></div>
+      <form class="sup-form" id="supForm" hidden>
+        <input id="supName" maxlength="60" required data-i18n-ph="sup_name_ph" placeholder="नाम">
+        <input id="supPhone" inputmode="tel" maxlength="14" data-i18n-ph="sup_phone_ph" placeholder="मोबाइल">
+        <input id="supUpi" maxlength="60" data-i18n-ph="sup_upi_ph" placeholder="UPI">
+        <input id="supGst" maxlength="20" autocapitalize="characters" spellcheck="false" data-i18n-ph="gst_ph" placeholder="GSTIN">
+        <small class="gst-hint" id="supGstHint"></small>
+        <button class="yes" data-i18n="sup_save">सेव</button>
+      </form>
+      <ul class="list" id="supList"></ul>
+      <p class="note tip-src" data-tip-src="supplier" data-i18n="sup_note"></p>
+    </section>
+
     <section class="tab" id="tab-remind">
-      <div class="section-head"><h2 data-i18n="h_remind">याद दिलाओ</h2></div>
-      <p class="note" data-i18n="remind_note"></p>
+      <div class="section-head"><h2><button class="back-btn" id="remindBack" type="button" aria-label="Back">←</button> <span data-i18n="h_remind">याद दिलाओ</span> <button class="info-btn" type="button" data-tip="remind" aria-label="Help">ⓘ</button></h2></div>
+      <p class="note tip-src" data-tip-src="remind" data-i18n="remind_note"></p>
+      <div id="vaadaStrip" class="vaada-strip" hidden></div>
       <ul class="list" id="remindList"></ul>
     </section>
 
     <section class="tab" id="tab-bahi">
-      <div class="section-head"><h2 data-i18n="h_bahi">बही</h2><span class="lock" data-i18n="lock">🔒 append-only</span></div>
-      <p class="note" data-i18n="bahi_note"></p>
+      <div class="section-head"><h2><span data-i18n="h_bahi">बही</span> <button class="info-btn" type="button" data-tip="bahi" aria-label="Help">ⓘ</button></h2><span class="lock" data-i18n="lock">🔒 append-only</span></div>
+      <button class="ghost wide close-day" id="closeDay" data-i18n="close_day">🌙 दुकान बंद — आज का हिसाब</button>
+      <div id="gallaBox"></div>
+      <div id="closingsBox"></div>
+      <p class="note tip-src" data-tip-src="bahi" data-i18n="bahi_note"></p>
       <ul class="list ledger" id="entryList"></ul>
     </section>
   </main>
 
   <footer class="dock">
     <div class="langs"><span class="engine" id="engine"></span></div>
-    <div class="live" id="live"></div>
+    <div class="off-banner" id="offBanner" hidden></div>
+    <div class="wake-banner" id="wakeBanner" hidden><span class="wake-say" data-i18n="wake_banner_say">पहले बोलिए</span> <b data-i18n="wake_word">“खाता वाणी”</b></div>
+  <div class="live" id="live"></div>
+    <!-- Telugu / Kannada (beta): which Chrome recogniser listens - Hindi for Hinglish, English for English.
+         Above the input row: below it, the big mic covered it and a tap on the chip started the mic -->
+    <button class="voice-chip" id="voiceChip" type="button" hidden></button>
     <div class="dock-row">
       <form id="typeForm" class="type-form" autocomplete="off">
         <input id="typeIn" type="text" placeholder="या लिखें / Wispr Flow से डिक्टेट करें…" data-i18n-ph="type_ph" aria-label="Type or dictate">
@@ -88,6 +152,14 @@
       </button>
     </div>
     <p class="mic-hint" id="micHint"></p>
+    <nav class="tabs bottom-nav" role="tablist">
+      <button class="tab-btn active" data-tab="talk" role="tab"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10M10 20v-5.5h4V20"/></svg><span class="nav-lbl" data-i18n="tab_talk"></span></button>
+      <button class="tab-btn" data-tab="khata" role="tab"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h12a3 3 0 0 1 3 3v13H7a3 3 0 0 1-3-3Z"/><path d="M4 17a3 3 0 0 1 3-3h12M9 8h6"/></svg><span class="nav-lbl" data-i18n="tab_khata"></span> <span id="qCount" class="badge"></span></button>
+      <button class="tab-btn" data-tab="stock" role="tab"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l9-4 9 4-9 4-9-4Z"/><path d="M3 7v10l9 4 9-4V7M12 11v10"/></svg><span class="nav-lbl" data-i18n="tab_stock"></span> <span id="lowCount" class="badge"></span></button>
+      <span class="nav-gap" aria-hidden="true"></span>
+      <button class="tab-btn" data-tab="supplier" role="tab"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6h12v10H2zM14 10h4l3 3v3h-7"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg><span class="nav-lbl" data-i18n="tab_sup"></span> <span id="supDue" class="badge"></span></button>
+      <button class="tab-btn" data-tab="bahi" role="tab"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2Z"/><path d="M9 7h6M9 11h6M9 15h4"/></svg><span class="nav-lbl" data-i18n="tab_bahi"></span></button>
+    </nav>
   </footer>
 </div>
 
@@ -122,31 +194,220 @@
         <select id="mUnit"><option value="">—</option><option>kg</option><option>g</option><option>l</option><option>packet</option><option>dozen</option><option>piece</option><option>bottle</option></select>
       </label>
     </div>
+    <p id="mGuard" class="guard" role="alert" hidden></p>
     <button class="primary" type="submit" data-i18n="f_save">सेव करें</button>
     <p class="note" data-i18n="f_note"></p>
   </form>
 </dialog>
 
-<dialog id="settingsSheet" class="sheet">
+<dialog id="productSheet" class="sheet">
   <form method="dialog" class="sheet-close"><button aria-label="Close">✕</button></form>
-  <h2 data-i18n="settings">सेटिंग</h2>
-  <button class="ghost wide" id="settingsLang" data-i18n="s_lang">भाषा बदलें</button>
-  <label class="toggle"><input type="checkbox" id="handsFree" checked> <span data-i18n="s_hands"></span></label>
-  <label class="toggle"><input type="checkbox" id="speakOn" checked> <span data-i18n="s_speak"></span></label>
-  <label class="toggle"><input type="checkbox" id="showJson"> <span data-i18n="s_json"></span></label>
-  <div class="status" id="statusBox"></div>
-  <button class="ghost danger" id="resetDemo" data-i18n="s_reset">डेमो डेटा रीसेट करें</button>
+  <h2 id="pTitle" data-i18n="product_title">सामान</h2>
+  <form id="productForm" class="mform" autocomplete="off">
+    <div class="grid2">
+      <label><span data-i18n="p_brand">ब्रांड</span><input id="pBrand" maxlength="40" placeholder="Tata"></label>
+      <label><span data-i18n="p_name">नाम</span><input id="pName" maxlength="60" required placeholder="Tata Salt"></label>
+    </div>
+    <div class="grid2">
+      <label><span data-i18n="p_category">किस्म (ग्राहक क्या माँगता है)</span><input id="pCat" maxlength="30" required list="catList" placeholder="salt"></label>
+      <label><span data-i18n="p_sell">कैसे बिकता है</span>
+        <select id="pUnit"><option value="packet">packet</option><option value="piece">piece</option><option value="bottle">bottle</option><option value="kg">kg (loose)</option><option value="l">litre (loose)</option></select>
+      </label>
+    </div>
+    <div class="grid2" id="pSizeBox">
+      <label><span data-i18n="p_size">पैक साइज़</span><input id="pSize" type="number" min="0" step="any" inputmode="decimal" placeholder="1"></label>
+      <label><span data-i18n="f_unit">इकाई</span><select id="pSizeUnit"><option value="">—</option><option>kg</option><option>g</option><option>l</option><option>ml</option></select></label>
+    </div>
+    <div class="grid2">
+      <label><span data-i18n="p_low">कम स्टॉक चेतावनी</span><input id="pLow" type="number" min="0" step="any" inputmode="decimal" value="5"></label>
+      <label><span data-i18n="p_aliases">और नाम जो लोग बोलते हैं</span><input id="pAliases" maxlength="200" placeholder="namak, नमक"></label>
+    </div>
+    <label><span data-i18n="p_price">बेचने का दाम ₹ (एक का)</span><input id="pPrice" type="number" min="0" step="0.01" inputmode="decimal"></label>
+    <p class="note" data-i18n="p_price_note">बिल में दाम न बोलें तो यही लगेगा। नया दाम बोलेंगे तो अपने-आप बदल जाएगा।</p>
+    <fieldset class="stockbox">
+      <legend data-i18n="p_stock_in">स्टॉक आया</legend>
+      <div class="grid3">
+        <label><span data-i18n="p_qty_in">कितना आया (+)</span><input id="pQtyIn" type="number" min="0" step="any" inputmode="decimal"></label>
+        <label><span data-i18n="p_rate">खरीद दाम ₹ (एक का)</span><input id="pRate" type="number" min="0" step="0.01" inputmode="decimal"></label>
+        <label><span data-i18n="p_total">कुल ₹</span><input id="pCost" type="number" min="0" step="0.01" inputmode="decimal"></label>
+      </div>
+      <label id="pCountBox" hidden><span data-i18n="p_count">गिनती सही करें: अभी असल में कितना है</span><input id="pCount" type="number" step="any" inputmode="decimal"></label>
+    </fieldset>
+    <button class="primary" type="submit" data-i18n="f_save">सेव करें</button>
+    <div class="damage-box" id="pDamageBox" hidden>
+      <b data-i18n="dmg_h">🗑 खराब / एक्सपायर माल हटाएँ</b>
+      <div class="damage-row">
+        <input id="dQty" type="number" min="0" step="any" inputmode="decimal" data-i18n-ph="dmg_qty" placeholder="कितना">
+        <select id="dReason">
+          <option value="spoiled" data-i18n="dmg_spoiled">खराब</option><option value="expired" data-i18n="dmg_expired">एक्सपायर</option>
+          <option value="broken" data-i18n="dmg_broken">टूटा/फूटा</option><option value="rats" data-i18n="dmg_rats">चूहों ने काटा</option>
+        </select>
+        <button type="button" class="ghost" id="dSave" data-i18n="dmg_save">हटाएँ</button>
+      </div>
+      <div class="sub muted" data-i18n="dmg_tip">या बोलिए: "2 Maggi खराब हो गए"</div>
+    </div>
+    <div id="pMoves"></div>
+  </form>
+  <datalist id="catList"></datalist>
+</dialog>
+
+<dialog id="purchaseSheet" class="sheet">
+  <form method="dialog" class="sheet-close"><button aria-label="Close">✕</button></form>
+  <h2 data-i18n="pur_title">🧾 खरीद बिल (सप्लायर से माल)</h2>
+  <form id="purchaseForm" class="mform" autocomplete="off">
+    <div class="grid2">
+      <label><span data-i18n="pur_sup">सप्लायर</span><input id="purSup" maxlength="60" required list="supList" autocomplete="off"></label>
+      <label><span data-i18n="pur_no">बिल नंबर</span><input id="purNo" maxlength="40" autocomplete="off"></label>
+    </div>
+    <div class="pur-head"><span data-i18n="pur_item">सामान</span><span data-i18n="p_qty_short">मात्रा</span><span data-i18n="p_rate_short">दाम</span><span data-i18n="p_total_short">कुल ₹</span><span></span></div>
+    <div id="purLines"></div>
+    <button type="button" class="ghost" id="purAdd" data-i18n="pur_add">+ और सामान</button>
+    <div class="pur-total"><span data-i18n="total">कुल</span><b id="purTotal">₹0</b></div>
+    <label><span data-i18n="pur_paid">अभी कितना दिया ₹ (बाकी सप्लायर के खाते में)</span><input id="purPaid" type="number" min="0" step="0.01" inputmode="decimal"></label>
+    <p class="note" data-i18n="pur_note">सेव करते ही हर सामान का स्टॉक बढ़ जाएगा।</p>
+    <button class="primary" type="submit" data-i18n="f_save">सेव करें</button>
+  </form>
+  <datalist id="supList"></datalist>
+  <datalist id="prodList"></datalist>
+</dialog>
+
+<dialog id="askSheet" class="sheet ask-sheet">
+  <form id="askForm" class="mform" novalidate>
+    <h2 id="askTitle"></h2>
+    <input id="askIn" autocomplete="off">
+    <div class="ask-btns"><button class="ghost" type="button" id="askNo" data-i18n="ask_cancel">रद्द</button>
+      <button class="primary" type="submit" data-i18n="ask_ok">ठीक है</button></div>
+  </form>
+</dialog>
+
+<dialog id="settingsSheet" class="sheet set-page">
+  <form method="dialog" class="sheet-close"><button aria-label="Close">✕</button></form>
+  <h2 data-i18n="settings" id="setTitle">सेटिंग</h2>
+  <!-- the shop at the top, like any app's settings: tap to see the profile and UPI QR -->
+  <button class="set-shop" id="setShop" type="button"><span class="set-shop-av" id="setShopAv">●</span>
+    <span class="set-shop-txt"><b id="setShopName"></b><small id="setShopOwner"></small></span><span class="set-go">›</span></button>
+  <div class="set-group">
+    <label class="set-row"><span class="set-ic">🌓</span><span class="set-txt" data-i18n="s_theme">रंग (थीम)</span>
+      <select id="themeSel"><option value="light" data-i18n="th_light">☀️ लाइट</option><option value="dark" data-i18n="th_dark">🌙 डार्क</option><option value="auto" data-i18n="th_auto">📱 फ़ोन जैसा</option></select></label>
+    <button class="set-row set-link" id="settingsLang" type="button"><span class="set-ic">🌐</span><span class="set-txt" data-i18n="s_lang">भाषा बदलें</span><span class="set-val" id="setLangVal"></span><span class="set-go">›</span></button>
+  </div>
+  <h3 class="set-h" data-i18n="set_voice">आवाज़</h3>
+  <div class="set-group">
+    <label class="set-row"><span class="set-ic">🔁</span><span class="set-txt"><span data-i18n="s2_listen"></span><small data-i18n="s2_listen_sub"></small></span><input type="checkbox" class="sw" id="handsFree" checked></label>
+    <label class="set-row"><span class="set-ic">👂</span><span class="set-txt"><span data-i18n="s2_hands"></span><small data-i18n="s2_hands_sub"></small></span><input type="checkbox" class="sw" id="alwaysOn" checked></label>
+    <label class="set-row"><span class="set-ic">🔊</span><span class="set-txt"><span data-i18n="s2_speak"></span></span><input type="checkbox" class="sw" id="speakOn" checked></label>
+    <label class="set-row" id="sarvamMicRow" hidden><span class="set-ic">🎙</span><span class="set-txt"><span data-i18n="s_sarvam_mic">Sarvam mic (test)</span><small data-i18n="s_sarvam_mic_sub"></small></span><input type="checkbox" class="sw" id="sarvamMic"></label>
+  </div>
+  <h3 class="set-h" data-i18n="set_entries">एंट्री</h3>
+  <div class="set-group">
+    <label class="set-row"><span class="set-ic">🧾</span><span class="set-txt"><span data-i18n="s2_receipt"></span><small data-i18n="s2_receipt_sub"></small></span><input type="checkbox" class="sw" id="askReceipt" checked></label>
+  </div>
+  <h3 class="set-h" data-i18n="s2_safety"></h3>
+  <div class="set-group set-pad">
+    <div class="set-row set-row-plain"><span class="set-ic">🔒</span><span class="set-txt" data-i18n="s2_pin"></span><span class="set-val" id="pinState"></span></div>
+    <div class="cust-actions" id="pinBtns">
+      <button class="ghost" id="pinSet" data-i18n="pin_set">PIN लगाएँ</button>
+      <button class="ghost" id="pinChange" data-i18n="pin_change">PIN बदलें</button>
+      <button class="ghost danger" id="pinRemove" data-i18n="pin_remove">PIN हटाएँ</button>
+      <button class="ghost" id="pinLockNow" data-i18n="pin_lock_now">अभी लॉक करें</button>
+    </div>
+    <label class="set-row" id="pinIdleBox" hidden><span class="set-txt" data-i18n="pin_idle">अपने-आप लॉक</span>
+      <select id="pinIdle"><option value="0" data-i18n="pin_idle_off">बंद (सिर्फ़ दुकान बंद पर)</option>
+        <option value="5">5 min</option><option value="15">15 min</option><option value="30">30 min</option></select></label>
+  </div>
+  <div id="installGroup">
+  <h3 class="set-h" data-i18n="install_h">📲 ऐप की तरह इस्तेमाल करें</h3>
+  <div class="set-group set-pad">
+    <button class="ghost wide" id="installBtn" hidden data-i18n="install_btn">होम स्क्रीन पर जोड़ें</button>
+    <div class="sub" id="installNote"></div>
+  </div>
+  </div>
+  <p class="set-foot">Khata Vaani · v1.0</p>
+  <details class="set-dev" id="setDev" hidden><summary data-i18n="set_dev">डेवलपर जानकारी</summary>
+    <button class="set-row set-link set-danger" id="resetDemo" type="button"><span class="set-ic">↺</span><span class="set-txt" data-i18n="s_reset">डेमो डेटा रीसेट करें</span></button>
+    <label class="set-row"><span class="set-txt" data-i18n="s_json"></span><input type="checkbox" class="sw" id="showJson"></label>
+    <div class="status" id="statusBox"></div>
+  </details>
+</dialog>
+
+<dialog id="meSheet" class="sheet">
+  <form method="dialog" class="sheet-close"><button aria-label="Close">✕</button></form>
+  <h2 data-i18n="profile">दुकान प्रोफ़ाइल</h2>
+  <div id="profileBox"></div>
+  <button class="ghost wide" id="editProfile" data-i18n="edit_profile">प्रोफ़ाइल बदलें</button>
+  <button class="ghost wide" id="shareMyQr" data-i18n="share_my_qr">मेरा UPI QR भेजें</button>
+  <button class="ghost wide" id="linkDevice" data-i18n="link_btn">📲 दूसरे डिवाइस पर खोलें</button>
+  <div class="link-box" id="linkBox" hidden></div>
+  <button class="ghost wide" id="meLang"></button>
+  <button class="ghost wide danger" id="logoutBtn" data-i18n="logout">लॉग आउट</button>
+</dialog>
+
+<dialog id="phoneAsk" class="sheet">
+  <form method="dialog" class="sheet-close"><button aria-label="Close">✕</button></form>
+  <h2 id="paTitle"></h2>
+  <div class="sub muted" id="paNote" data-i18n="pa_note"></div>
+  <form id="paForm" class="mform" novalidate>
+    <label><span data-i18n="pa_label">मोबाइल नंबर</span><input id="paPhone" type="tel" inputmode="numeric" maxlength="14" autocomplete="off" placeholder="98765 43210"></label>
+    <small class="err-line" id="paErr" role="alert"></small>
+    <button class="primary wide" type="submit" id="paSave"></button>
+    <button class="ghost wide" type="button" id="paSkip" data-i18n="pa_skip"></button>
+  </form>
+</dialog>
+
+<dialog id="profileSheet" class="sheet">
+  <form method="dialog" class="sheet-close"><button aria-label="Close">✕</button></form>
+  <h2 data-i18n="edit_profile">प्रोफ़ाइल बदलें</h2>
+  <form id="profileForm" class="mform" novalidate>
+    <label><span data-i18n="p_owner">आपका नाम</span> *<input name="owner_name" maxlength="50" required></label>
+    <label><span data-i18n="p_shop">दुकान का नाम</span> *<input name="shop_name" maxlength="60" required></label>
+    <label><span data-i18n="p_city">शहर / इलाका</span><input name="city" maxlength="60"></label>
+    <label><span data-i18n="p_email">ईमेल</span><input name="email" type="email" maxlength="254"></label>
+    <label>UPI ID *<input name="upi_id" maxlength="120" autocapitalize="off" spellcheck="false" required></label>
+    <label class="toggle"><input type="checkbox" name="upi_ok"> <span data-i18n="p_upi_ok">नया UPI ID मेरा है, मैंने जाँच लिया है</span></label>
+    <label><span data-i18n="p_gstin">GST नंबर (GST में रजिस्टर्ड हों तो)</span><input name="gstin" maxlength="15" autocapitalize="characters" spellcheck="false" placeholder="22AAAAA0000A1Z5"></label>
+    <small class="err-line" id="profileErr" role="alert"></small>
+    <button class="primary wide" type="submit" data-i18n="f_save">सेव करें</button>
+  </form>
 </dialog>
 
 <dialog id="langSheet" class="sheet lang-sheet">
   <form method="dialog" class="sheet-close" id="langClose"><button aria-label="Close">✕</button></form>
-  <h2 class="lang-title">Choose your language</h2>
-  <p class="note lang-sub">The app will listen and speak in the language you pick. You can change it later with the 🌐 button.</p>
+  <h2 class="lang-title">Choose language</h2>
+  <p class="note lang-sub"></p>
   <div class="lang-grid" id="langGrid"></div>
 </dialog>
 
+<div class="pinlock shut" id="shopShut" hidden role="dialog" aria-modal="true" aria-labelledby="shutTitle">
+  <div class="pin-box">
+    <div class="shut-moon">🌙</div>
+    <h2 id="shutTitle" data-i18n="shut_title">दुकान बंद</h2>
+    <p class="shut-note" data-i18n="shut_note">आज का हिसाब सेव है। कल सुबह दुकान खोलिए।</p>
+    <button class="yes shut-open" id="shutOpen" data-i18n="shut_open">☀️ दुकान खोलें</button>
+    <p class="shut-demo" data-i18n="shut_demo">डेमो दुकान: असली दुकान में PIN न हो तो यहाँ लॉगआउट होता है और OTP से खुलता है।</p>
+  </div>
+</div>
+<div class="pinlock" id="pinLock" hidden role="dialog" aria-modal="true" aria-labelledby="pinTitle">
+  <div class="pin-box">
+    <div class="pin-logo"><img src="/static/icons/logo-128.png" alt="" width="64" height="64"></div>
+    <div class="pin-shop" id="pinShop"></div>
+    <h2 id="pinTitle">PIN</h2>
+    <div class="pin-dots" id="pinDots" aria-live="polite"><i></i><i></i><i></i><i></i></div>
+    <div class="pin-msg" id="pinMsg" role="alert"></div>
+    <div class="pin-pad" id="pinPad">
+      <button>1</button><button>2</button><button>3</button><button>4</button><button>5</button><button>6</button>
+      <button>7</button><button>8</button><button>9</button><button class="pin-alt" data-k="cancel" id="pinCancel">✕</button>
+      <button>0</button><button class="pin-alt" data-k="back" aria-label="Delete">⌫</button>
+    </div>
+    <button class="pin-forgot" id="pinForgot" data-i18n="pin_forgot">PIN भूल गए?</button>
+  </div>
+</div>
+
+<div class="tip-pop" id="tipPop" role="dialog" aria-modal="true" aria-live="polite" hidden><div class="tip-card"><span class="tip-ic">💡</span><p id="tipText"></p><button class="tip-ok" id="tipOk" type="button" data-i18n="tip_ok">समझ गया</button></div></div>
 <div class="toast" id="toast" role="status"></div>
-<script src="/static/i18n.js"></script>
-<script src="/static/app.js"></script>
+<script src="/static/i18n.js?v=__V__"></script>
+<script src="/static/i18n-ui.js?v=__V__"></script>
+<script src="/static/i18n-gst.js?v=__V__"></script>
+<script src="/static/i18n-rev.js?v=__V__"></script>
+<script src="/static/app.js?v=__V__"></script>
 </body>
 </html>
