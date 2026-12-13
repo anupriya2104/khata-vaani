@@ -579,8 +579,9 @@ def _weak_reply(out: dict, lang: str) -> bool:
     t = (out.get("reply") or {}).get("text", "")
     for key in ("idle_yes", "not_found"):
         tpl = render(key, lang, name="\x00")["text"]
-        tail = tpl.split("\x00")[-1].strip()
-        if tail and tail[:25] in t:
+        # the longer fixed piece of the sentence: "No account found for {name}." -> "No account found for"
+        piece = max((x.strip() for x in tpl.split("\x00")), key=len)
+        if len(piece) >= 8 and piece[:25] in t:
             return True
     return False
 
