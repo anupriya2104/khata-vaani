@@ -7,7 +7,7 @@ The app reads the entry back in the same language and saves it only after a spok
 
 Built for **India Runs on Voice** (Scaler × Wispr Flow), Small business track.
 
-**▶ Demo video:** https://youtu.be/i4tM-flPsFE · **Live app:** https://khata-vaani-finale.onrender.com (tap **Try demo**, no OTP needed; free hosting: the first load can take about a minute; open it in Chrome and allow the microphone)
+**Live app:** https://khata-vaani-finale.onrender.com (tap **Try demo**, no OTP needed; free hosting: the first load can take about a minute; open it in Chrome and allow the microphone)
 
 <p align="center"><img src="docs/demo.gif" alt="Saying 'Ramesh ne 500 rupaye diye': the app reads it back, the shopkeeper says haan, and the balance updates" width="300"></p>
 
