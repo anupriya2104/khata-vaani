@@ -123,7 +123,7 @@ class PgConnection:
             # connection died with "Network is unreachable". hostaddr makes it use the IPv4 address, while the
             # name is still sent for TLS / SNI (which Neon needs to find the database).
             extra["hostaddr"] = ip4
-        self.raw = psycopg.connect(self.url, autocommit=True, connect_timeout=15, prepare_threshold=None,
+        self.raw = psycopg.connect(self.url, autocommit=True, connect_timeout=8, prepare_threshold=None,
                                    keepalives=1, keepalives_idle=30, keepalives_interval=10, keepalives_count=3,
                                    **extra)
         self.in_tx = False

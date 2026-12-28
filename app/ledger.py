@@ -513,11 +513,24 @@ def new_demo_shop() -> int:
     return int(sid)
 
 
+_db_error: str | None = "not connected yet"
+
+
+def db_state() -> tuple[bool, str | None]:
+    """(connected, last error) without trying to connect - for /api/health."""
+    return (_conn is not None, None if _conn is not None else _db_error)
+
+
 def db():
-    global _conn
+    global _conn, _db_error
     with _lock:
         if _conn is None:
-            _conn = connect()
+            try:
+                _conn = connect()
+            except Exception as e:                   # noqa: BLE001
+                _db_error = str(e).splitlines()[0][:300]
+                raise
+            _db_error = None
             if dbmod.is_postgres():
                 _conn.executescript(_pg_schema())
             else:
