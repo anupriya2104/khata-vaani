@@ -194,7 +194,19 @@ class StockIn(BaseModel):
 
 @app.on_event("startup")
 def _startup() -> None:
-    ledger.db()
+    # A database that is waking up (Neon suspends idle ones) or briefly unreachable must not crash the app into
+    # Render's "502 Bad Gateway": try a few times, then start anyway - every request tries again, and
+    # /api/health says what is wrong.
+    import logging
+    import time
+    for attempt in range(1, 6):
+        try:
+            ledger.db()
+            return
+        except Exception as e:                       # noqa: BLE001
+            logging.getLogger("khata").error("database not reachable (try %s of 5): %s", attempt, e)
+            time.sleep(3)
+    logging.getLogger("khata").error("starting without the database; it will be retried on every request")
 
 
 class MobileIn(BaseModel):
@@ -426,11 +438,27 @@ def customer_qr(cid: int, request: Request) -> Response:
                     media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
+@app.exception_handler(Exception)
+async def _db_down(request: Request, exc: Exception):
+    import psycopg
+    if isinstance(exc, (psycopg.OperationalError, psycopg.InterfaceError)):
+        return JSONResponse({"detail": "The shop's database is not reachable right now. Please try again in a minute."},
+                            status_code=503)
+    return JSONResponse({"detail": "Internal Server Error"}, status_code=500)
+
+
 @app.get("/api/health")
 def health(request: Request) -> dict:
     cfg = llm.config()
+    try:
+        ledger.db()
+        db_ok, db_err = True, None
+    except Exception as e:                           # noqa: BLE001
+        db_ok, db_err = False, str(e).splitlines()[0][:200]
     return {
         "ok": True,
+        "database_ok": db_ok,
+        "database_error": db_err,
         "features": {
             "server_stt": speech.stt_enabled(),
             "stt_available": speech.stt_available(),
