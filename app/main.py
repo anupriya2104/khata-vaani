@@ -46,6 +46,8 @@ class ShopSession:
             return await self.inner(scope, receive, send)
         req = Request(scope)
         path = scope["path"]
+        if path == "/api/health":       # answers without the database (Render's health check)
+            return await self.inner(scope, receive, send)
         shop = accounts.shop_for_session(req.cookies.get(accounts.COOKIE))
         scope.setdefault("state", {})["shop"] = shop
         if path.startswith("/api/") and not path.startswith(PUBLIC_API) and not shop:
@@ -199,13 +201,14 @@ def _startup() -> None:
     # /api/health says what is wrong.
     import logging
     import time
-    for attempt in range(1, 6):
+    for attempt in range(1, 4):
         try:
             ledger.db()
+            logging.getLogger("khata").warning("database connected")
             return
         except Exception as e:                       # noqa: BLE001
-            logging.getLogger("khata").error("database not reachable (try %s of 5): %s", attempt, e)
-            time.sleep(3)
+            logging.getLogger("khata").error("database not reachable (try %s of 3): %s", attempt, e)
+            time.sleep(2)
     logging.getLogger("khata").error("starting without the database; it will be retried on every request")
 
 
@@ -450,11 +453,9 @@ async def _db_down(request: Request, exc: Exception):
 @app.get("/api/health")
 def health(request: Request) -> dict:
     cfg = llm.config()
-    try:
-        ledger.db()
-        db_ok, db_err = True, None
-    except Exception as e:                           # noqa: BLE001
-        db_ok, db_err = False, str(e).splitlines()[0][:200]
+    # never touches the database itself: Render's health check must answer at once even while the database is
+    # unreachable (a 15 s connection attempt here kept the deploy "In progress" forever)
+    db_ok, db_err = ledger.db_state()
     return {
         "ok": True,
         "database_ok": db_ok,
@@ -471,7 +472,7 @@ def health(request: Request) -> dict:
             "server_stt": None if speech.stt_enabled() else "key not set (SARVAM_API_KEY) — using browser speech",
             "llm": None if llm.enabled() else "key not set (LLM_API_KEY) — using built-in Hinglish parser",
         },
-        "shop": (request.scope.get("state", {}).get("shop") or {}).get("shop_name") or reminders.shop_name(),
+        "shop": (request.scope.get("state", {}).get("shop") or {}).get("shop_name") or (reminders.shop_name() if db_ok else None),
         "logged_in": bool(request.scope.get("state", {}).get("shop")),
         "demo_mode": os.environ.get("DEMO_MODE", "true").lower() == "true",
     }
