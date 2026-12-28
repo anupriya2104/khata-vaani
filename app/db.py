@@ -88,6 +88,23 @@ class PgCursor:
         return self._cur.rowcount
 
 
+def ipv4_of(url: str) -> str | None:
+    """The IPv4 address of the database host in a postgres:// URL, or None (no IPv4, or not resolvable).
+    PGFORCE_IPV4=0 turns this off."""
+    if os.environ.get("PGFORCE_IPV4", "1") == "0":
+        return None
+    import socket
+    from urllib.parse import urlsplit
+    try:
+        host = urlsplit(url).hostname
+        if not host or host.replace(".", "").isdigit():
+            return None
+        infos = socket.getaddrinfo(host, None, socket.AF_INET, socket.SOCK_STREAM)
+        return infos[0][4][0] if infos else None
+    except (OSError, ValueError):
+        return None
+
+
 class PgConnection:
     def __init__(self, url: str):
         self.url = url
@@ -99,8 +116,16 @@ class PgConnection:
         self._psycopg = psycopg
         # prepare_threshold=None: no server-side prepared statements, so a pooled URL (Neon "-pooler",
         # PgBouncer in transaction mode) works too
+        extra = {}
+        ip4 = ipv4_of(self.url)
+        if ip4:
+            # Render's free servers have no IPv6 route: when the database's name also resolves to IPv6, the
+            # connection died with "Network is unreachable". hostaddr makes it use the IPv4 address, while the
+            # name is still sent for TLS / SNI (which Neon needs to find the database).
+            extra["hostaddr"] = ip4
         self.raw = psycopg.connect(self.url, autocommit=True, connect_timeout=15, prepare_threshold=None,
-                                   keepalives=1, keepalives_idle=30, keepalives_interval=10, keepalives_count=3)
+                                   keepalives=1, keepalives_idle=30, keepalives_interval=10, keepalives_count=3,
+                                   **extra)
         self.in_tx = False
 
     def execute(self, sql: str, args: tuple | list = ()):
